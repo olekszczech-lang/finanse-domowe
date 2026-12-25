@@ -1,0 +1,28 @@
+// Przy każdej zmianie plików podbij WERSJA, inaczej telefon zostanie przy starych.
+const WERSJA = '0.1.0';
+const PLIKI = [
+  './', 'manifest.webmanifest', 'css/app.css',
+  'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
+  'icons/ikona-192.png', 'icons/ikona-512.png',
+  'js/app.js', 'js/api.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/pieniadze.js', 'js/sync.js', 'js/util.js',
+  'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js', 'js/ekrany/wkrotce.js',
+];
+// Przedrostek jest własny: pod tym samym adresem github.io mogą działać inne aplikacje.
+const PRZEDROSTEK = 'finanse-domowe-';
+
+self.addEventListener('install', z => z.waitUntil((async () => {
+  const c = await caches.open(PRZEDROSTEK + WERSJA);
+  await c.addAll(PLIKI.map(p => new Request(p, { cache: 'reload' })));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', z => z.waitUntil((async () => {
+  for (const n of await caches.keys()) if (n.startsWith(PRZEDROSTEK) && n !== PRZEDROSTEK + WERSJA) await caches.delete(n);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', z => {
+  if (z.request.method !== 'GET' || !z.request.url.startsWith(self.registration.scope)) return;
+  z.respondWith((async () => {
+    const c = await caches.open(PRZEDROSTEK + WERSJA);
+    return await c.match(z.request.mode === 'navigate' ? './' : z.request, { ignoreSearch: true }) || fetch(z.request);
+  })());
+});

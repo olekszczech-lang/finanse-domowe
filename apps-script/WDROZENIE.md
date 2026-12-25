@@ -1,0 +1,32 @@
+# Uruchomienie serwera (około 10 minut, najlepiej na laptopie)
+
+Tokeny traktuj jak hasła: nie wklejaj ich do czatu ani do repozytorium.
+
+## 1. Arkusz i kod
+
+1. Otwórz [nowy Arkusz Google](https://sheets.new) i nazwij go „Finanse domowe”. Ma być nowy, bez związku z arkuszem firmowym.
+2. Wybierz **Rozszerzenia → Apps Script**.
+3. Usuń wszystko z pliku `Kod.gs` i wklej całą zawartość pliku [Kod.gs](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs). Zapisz (Ctrl+S).
+
+## 2. Pierwsze uruchomienie
+
+1. Na pasku nad kodem wybierz funkcję **przygotuj** i kliknij **Uruchom**.
+2. Google poprosi o uprawnienia do Arkusza (dane), Dysku (nocna kopia) i działania w tle. Przy ostrzeżeniu o niezweryfikowanej aplikacji wybierz **Zaawansowane → Otwórz projekt**. To Twój własny skrypt.
+3. Na dole, w dzienniku wykonywania, powinno pojawić się „Próba zapisu i odczytu: OK” i dwa tokeny. Tokeny zobaczysz ponownie, uruchamiając **pokazTokeny**.
+
+## 3. Wdrożenie
+
+1. Kliknij **Wdróż → Nowe wdrożenie**, a przy kole zębatym wybierz **Aplikacja internetowa**.
+2. Ustaw **Wykonaj jako: Ja** oraz **Kto ma dostęp: Każdy**. Danych i tak pilnuje token.
+3. Kliknij **Wdróż** i skopiuj adres kończący się na `/exec`.
+
+## 4. Połączenie
+
+1. W aplikacji otwórz **Ustawienia → Arkusz Google**, wklej adres i **token właściciela**, kliknij **Połącz**.
+2. Na telefonie drugiej osoby zrób to samo z **tokenem drugiej osoby**. Nie udostępniaj jej samego Arkusza: tam widać wszystko.
+
+## Później
+
+- **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.
+- **Zgubiony telefon:** uruchom **nowyTokenWlasciciela** albo **nowyTokenDrugiejOsoby**. Stary token od razu przestaje działać.
+- **Kopie:** co noc na Dysku w folderze „Finanse domowe – kopie”, zostaje 30 ostatnich.

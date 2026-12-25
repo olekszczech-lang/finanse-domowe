@@ -1,0 +1,107 @@
+// Start, nawigacja i przekazywanie zdarzeń do ekranów.
+import { wczytaj, gdyZmiana } from './dane.js';
+import * as sync from './sync.js';
+import { polaczenie } from './api.js';
+import { komunikat } from './util.js';
+import { ikona } from './ikony.js';
+import { ekran as start } from './ekrany/start.js';
+import { ekran as konta } from './ekrany/konta.js';
+import { ekran as kategorie } from './ekrany/kategorie.js';
+import { ekran as ustawienia } from './ekrany/ustawienia.js';
+import { wkrotce } from './ekrany/wkrotce.js';
+
+/*
+ * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
+ * <button data-akcja="x">, <form data-akcja="x"> i <input data-zmiana="x"> wywołują akcje.x(element).
+ * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
+ */
+const TRASY = {
+  start, konta, kategorie, ustawienia,
+  planowane: wkrotce('Planowane'),
+  transakcje: wkrotce('Transakcje'),
+  budzet: wkrotce('Budżet'),
+  pozyczki: wkrotce('Pożyczki i cele'),
+  dodaj: wkrotce('Dodaj transakcję'),
+  wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
+};
+const MENU = [
+  ['start', 'Start', 'dom'],
+  ['planowane', 'Planowane', 'kalendarz'],
+  ['transakcje', 'Transakcje', 'lista'],
+  ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
+  ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
+  ['pozyczki', 'Pożyczki i cele', 'cel', 'Kto komu ile i na co odkładasz'],
+  ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
+];
+const podWiecej = MENU.slice(3).map(m => m[0]);
+
+const widok = document.getElementById('widok');
+const trasa = () => { const t = location.hash.slice(1); return Object.hasOwn(TRASY, t) ? t : 'start'; };
+const klucz = el => el.name || (el.dataset.akcja && [el.dataset.akcja, el.dataset.id, el.dataset.wartosc, el.dataset.pole, el.dataset.filar, el.dataset.o].join('|'));
+
+function rysuj() {
+  const t = trasa(), e = TRASY[t];
+  // Niezapisany tekst i fokus przeżywają przerysowanie, np. gdy w tle przyszły zmiany z Arkusza.
+  const wpisane = new Map([...widok.querySelectorAll('input[name]:not([type=file])')].filter(i => i.value !== i.defaultValue).map(i => [i.name, i.value]));
+  const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
+  const zaznaczenie = f && document.activeElement.matches('input:not([type=url])') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1></div>`;
+  widok.innerHTML = naglowek + e.render();
+  for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
+  if (f) {
+    const el = [...widok.querySelectorAll('input,select,button')].find(x => klucz(x) === f);
+    el?.focus({ preventScroll: true });
+    if (zaznaczenie && el) el.setSelectionRange(...zaznaczenie);
+  }
+  document.title = e.tytul + ' – Finanse';
+}
+
+function nawigacja() {
+  const t = trasa();
+  const link = ([id, n, i], tu = id === t) => `<a href="#${id}"${tu ? ' aria-current="page"' : ''}>${ikona(i)}<span>${n}</span></a>`;
+  document.getElementById('boczne').innerHTML = '<b class="marka">Finanse</b>' + MENU.map(m => link(m)).join('') + '<p id="stan" role="status"></p>';
+  document.getElementById('dolne').innerHTML = MENU.slice(0, 2).map(m => link(m)).join('')
+    + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(t) || t === 'wiecej');
+  stanSynchronizacji();
+}
+
+function stanSynchronizacji() {
+  const { blad, czeka, odrzucone, trwa } = sync.stan;
+  const zle = polaczenie() && (blad || odrzucone);
+  document.getElementById('stan').textContent = !polaczenie() ? 'Tylko na tym urządzeniu' : odrzucone ? 'Arkusz odrzucił zmiany' : blad ? 'Bez połączenia z Arkuszem' : trwa ? 'Synchronizuję…' : czeka ? 'Czeka na wysłanie: ' + czeka : 'Zapisane w Arkuszu';
+  document.body.classList.toggle('problem', !!zle);
+  if (trasa() === 'ustawienia') rysuj();
+}
+
+async function wykonaj(nazwa, el) {
+  const akcja = TRASY[trasa()].akcje?.[nazwa];
+  if (!akcja || el.ariaBusy === 'true') return;
+  el.ariaBusy = 'true'; // drugie dotknięcie nie zapisze tego samego dwa razy
+  try { await akcja(el); } catch (e) { komunikat(e.message); } finally { el.ariaBusy = null; }
+  rysuj();
+}
+widok.addEventListener('click', z => { const el = z.target.closest('button[data-akcja]'); if (el) wykonaj(el.dataset.akcja, el); });
+widok.addEventListener('submit', z => { z.preventDefault(); wykonaj(z.target.dataset.akcja, z.target); });
+widok.addEventListener('change', z => { if (z.target.dataset.zmiana) wykonaj(z.target.dataset.zmiana, z.target); });
+
+addEventListener('hashchange', () => { nawigacja(); widok.innerHTML = ''; rysuj(); scrollTo(0, 0); });
+
+if ('serviceWorker' in navigator) {
+  const byla = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (byla) komunikat('Jest nowa wersja aplikacji.', () => location.reload(), 'Odśwież'); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+navigator.storage?.persist?.();
+
+try {
+  await wczytaj();
+  nawigacja();
+  rysuj();
+  gdyZmiana(rysuj);
+  sync.gdyStan(stanSynchronizacji);
+  await sync.start();
+  rysuj();
+} catch (e) {
+  widok.textContent = 'Nie udało się otworzyć danych na tym urządzeniu: ' + e.message;
+}

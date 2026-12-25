@@ -1,0 +1,66 @@
+// Reguły pieniężne. Bez DOM i bez bazy, żeby dało się je sprawdzić testem.
+// Kwoty to liczby całkowite w groszach, zawsze dodatnie. Kierunek wynika z typu.
+
+const ZNAK = {
+  'wydatek': -1,
+  'przychod': 1,
+  'przelew-wyplyw': -1,
+  'przelew-wplyw': 1,
+  'pozyczka-udzielona': -1,
+  'pozyczka-otrzymana': 1,
+  'splata-otrzymana': 1,
+  'splata-oddana': -1,
+};
+export const TYPY = Object.keys(ZNAK);
+export const FILARY = { potrzeby: 'Potrzeby', zachcianki: 'Zachcianki', majatek: 'Majątek' };
+
+/** "1 234,56", "1.234,56 zł", "-12.5" → grosze; null, gdy to nie kwota. */
+export function grosze(tekst) {
+  let t = String(tekst ?? '').replace(/zł|pln/gi, '').replace(/[\s\u00a0\u202f]/g, '').replace('−', '-');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');
+  const m = t.match(/^(-?)(\d{1,11})(?:[.,](\d{0,2}))?$/);
+  if (!m) return null;
+  const g = Number(m[2]) * 100 + Number((m[3] || '').padEnd(2, '0'));
+  return m[1] && g ? -g : g;
+}
+
+export function kwotaTxt(g, waluta = 'PLN') {
+  return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: waluta, useGrouping: 'always' }).format(g / 100).replace('-', '−');
+}
+
+export const czyLiczySie = t => t.status !== 'anulowana';
+
+/** Zmiana salda konta wywołana transakcją, ze znakiem. */
+export function ruch(t) {
+  if (!czyLiczySie(t)) return 0;
+  if (!(t.typ in ZNAK)) throw new Error('Nieznany typ transakcji: ' + t.typ);
+  return ZNAK[t.typ] * t.kwota;
+}
+
+/** Saldo = saldo_startowe + ruchy PO dniu data_salda. Wcześniejsza historia już w nim jest. */
+export function saldo(konto, transakcje) {
+  let s = konto.saldo_startowe || 0;
+  for (const t of transakcje)
+    if (t.konto_id === konto.id && (!konto.data_salda || t.data > konto.data_salda)) s += ruch(t);
+  return s;
+}
+
+/** Filar 50/30/20 wydatku albo null, gdy wpis jest poza budżetem (przelew, pożyczka, przychód). */
+export function filar(t, kategorie) {
+  if (!czyLiczySie(t) || t.typ !== 'wydatek') return null;
+  if (t.filar in FILARY) return t.filar;
+  let k = kategorie.get(t.kategoria_id);
+  if (k?.rodzic_id) k = kategorie.get(k.rodzic_id);
+  return k && k.grupa in FILARY ? k.grupa : null;
+}
+
+/** Przelew własny (także zasilenie karty krypto): dwa wiersze ze wspólnym id_pary. */
+export function przelew({ z, na, kwota, kwotaNa = kwota, data, nazwa = 'Przelew własny' }) {
+  if (z === na) throw new Error('Wybierz dwa różne konta.');
+  if (!(Number.isInteger(kwota) && Number.isInteger(kwotaNa) && kwota > 0 && kwotaNa > 0)) throw new Error('Kwota przelewu musi być większa od zera.');
+  const wspolne = { id_pary: crypto.randomUUID(), data, nazwa, status: 'zapisana' };
+  return [
+    { id: crypto.randomUUID(), ...wspolne, typ: 'przelew-wyplyw', konto_id: z, kwota },
+    { id: crypto.randomUUID(), ...wspolne, typ: 'przelew-wplyw', konto_id: na, kwota: kwotaNa },
+  ];
+}

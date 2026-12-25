@@ -1,0 +1,7 @@
+node_modules/
+# Prawdziwe dane nigdy nie trafiają do publicznego repozytorium.
+*.sqlite
+*.csv
+*.sql
+dane-startowe*.json
+finanse-domowe-*.json
