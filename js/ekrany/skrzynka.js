@@ -28,6 +28,14 @@ export async function pobierzMost() {
   } catch (e) { blad = e.message === 'Nieznana akcja.' ? 'stary-serwer' : e.message; }
 }
 
+// Po powrocie z panelu dokumenty pojawiają się same.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  const stan = () => blad + most?.czas, przed = stan();
+  await pobierzMost();
+  if (stan() !== przed) dispatchEvent(new Event('odrysuj'));
+});
+
 /** Adres panelu z aparatem, gdy panel choć raz przysłał dane. */
 export const adresPanelu = () => most?.panel;
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
@@ -117,9 +125,9 @@ function stanPanelu() {
   if (!kto.admin) return '<p>Paragony z panelu zatwierdza właściciel aplikacji.</p>';
   if (!polaczenie()) return '<p>Najpierw połącz aplikację z Arkuszem w <a href="#ustawienia">Ustawieniach</a>.</p>';
   const link = `<a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a>`;
-  return blad === 'stary-serwer' ? `<p class="uwaga">Serwer w Arkuszu jest w starej wersji i nie odczyta paragonów. ${link}</p>`
+  return blad === 'stary-serwer' ? `<p class="uwaga">Serwer w Arkuszu działa w starej wersji. W Apps Script wybierz Wdróż → Zarządzaj wdrożeniami → Edytuj → Nowa wersja → Wdróż. Samo wklejenie kodu nie wystarczy. ${link}</p>`
     : blad ? `<p class="uwaga">${esc(blad)}</p>`
-    : !most ? `<p>Panel nie przysłał jeszcze danych. ${link}</p>`
+    : !most ? `<p class="uwaga">Serwer działa, ale panel nic jeszcze nie wysłał. Otwórz panel „Rozliczenia z mamą” w Claude i u góry kliknij „Wyślij do aplikacji Finanse”. Potem wróć tutaj, dokumenty pojawią się same.</p>`
     : `<p class="cichy">Dane z panelu: ${esc(new Date(most.czas).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</p>`;
 }
 
