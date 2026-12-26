@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analiza, analizaPlanu, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
+import { analiza, analizaPlanu, potrzebyKont, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
 import { budzet } from '../js/budzet.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x]));
@@ -18,9 +18,27 @@ test('analiza liczy to samo co budżet i zostawia pożyczki poza wydatkami', () 
   const b = budzet('2026-01', { transakcje, ...dane, otwarte: [], podzial: {}, dzis: '2026-03-01' });
   assert.deepEqual([a.wydatki, a.wplywy, a.odlozone, a.inneWaluty], [b.wydatki, b.wplywy, b.odlozone, b.inneWaluty]);
   assert.deepEqual([a.wydatki, a.dlaInnych, a.slupki.length, a.slupki[30].zachcianki], [747, 80, 31, 500]);
-  assert.deepEqual(a.kategorie.get('jedzenie').pod, new Map([['obiady', 300], ['', 100]]));
+  const { kategorie } = a.strony.wydatki;
+  assert.deepEqual(kategorie.get('jedzenie').pod, new Map([['obiady', 300], ['', 100]]));
   assert.equal(a.slupki.reduce((s, x) => s + x.wydatki, 0), a.wydatki);
-  assert.equal([...a.kategorie.values()].reduce((s, x) => s + x.kwota, 0), a.wydatki);
+  assert.equal([...kategorie.values()].reduce((s, x) => s + x.kwota, 0), a.wydatki);
+  assert.deepEqual(['wpisy', 'kwota'].map(p => a.strony.wplywy.kategorie.get('bez')[p]), [[transakcje[0]], 9000]);
+});
+
+test('cashflow: wynik to zmiana pieniędzy domu, a rata z planu liczy się raz', () => {
+  const transakcje = [t('przychod', 1000, { data: '2026-01-01' }), t('wydatek', 300, { data: '2026-01-02' }), t('przelew-wyplyw', 100, { filar: 'majatek' }), t('przelew-wyplyw', 77), t('przelew-wplyw', 77, { konto_id: 'o' }),
+    t('pozyczka-udzielona', 200), t('splata-otrzymana', 50), t('splata-oddana', 40, { planowana_id: 'p' }), t('splata-oddana', 10), t('pozyczka-otrzymana', 9, { konto_id: 'd' }), t('pozyczka-otrzymana', 9, { konto_id: 'eur' })];
+  const a = analiza({ od: '2026-01-01', doDnia: '2026-01-31' }, { transakcje, ...dane });
+  assert.deepEqual([a.wplywy, a.wydatki, a.odlozone, a.pozyczki, a.wynik, a.inneWaluty], [1000, 340, 100, -160, 400, 1]);
+  assert.deepEqual([a.slupki[0].narastajaco, a.slupki[1].wynik, a.slupki.at(-1).narastajaco], [1000, -300, 400]);
+});
+
+test('konta: dołożyć trzeba na najgorszy dzień, a nie na sam koniec', () => {
+  const w = (typ, zostalo, kiedy, konto_id = 'k') => ({ kiedy, zostalo, p: { nazwa: 'x', typ, konto_id } });
+  const [k, eur, bez, ...reszta] = potrzebyKont([w('przychod', 900, '2026-01-20'), w('wydatek', 500, '2026-01-20'), w('wydatek', 100, '2026-01-02'), w('przychod', 70, '2026-01-02'), w('wydatek', 300, '2026-01-25'), w('wydatek', 200, '2026-01-12', 'eur'), w('przychod', 5, '2026-01-20', 'o'), w('wydatek', 5, '2026-01-20', 'd'), w('wydatek', 6, '2026-01-20', 'brak'), w('wydatek', 5, '2026-03-01')],
+    { dzis: '2026-01-10', doDnia: '2026-01-31', saldo: id => id === 'k' ? 350 : 200, ...dane });
+  assert.deepEqual([k.id, k.zaplata, k.wplywy, k.jest, k.brakuje, k.kiedyBrak, k.terminy.length], ['k', 900, 900, 350, 250, '2026-01-20', 4]);
+  assert.deepEqual([eur.id, eur.brakuje, eur.kiedyBrak, bez.id, bez.jest, bez.zaplata, reszta.length], ['eur', 0, null, '', null, 6, 0]);
 });
 
 test('poprzedni okres ma te same dni, a pełny miesiąc porównuje się z pełnym', () => {
@@ -45,7 +63,7 @@ test('plan: zaległe schodzą dziś, spóźniony wpływ nie poprawia stanu konta
     { dzis: '2026-01-10', doDnia: '2026-01-31', naKontach: 350, ...dane });
   assert.deepEqual([a.wydatki, a.wplywy, a.zalegle, a.spoznione, a.inneWaluty], [450, 500, 100, 900, 1]);
   assert.deepEqual([a.stan[0].kwota, a.stan[2].kwota, a.stan.at(-1).kwota, a.stan.length], [250, -50, 450, 22]);
-  assert.deepEqual([a.pozycje.get('czynsz').kwota, a.pozycje.get('czynsz').razy, a.slupki[0].wydatki], [450, 3, 100]);
+  assert.deepEqual([a.kategorie.get('bez').kwota, a.kategorie.get('raty').kwota, a.kategorie.get('bez').terminy.length, a.slupki[0].wydatki], [400, 50, 2, 100]);
 });
 
 test('oś ma okrągłe wartości, zero i mieści dane', () => {
