@@ -22,7 +22,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)` | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu) | `wpisy`, `transakcje` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
@@ -31,7 +31,9 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/pozyczki.js` | `ekran`: kto komu ile oddaje | `wpisy`, `planowane` |
 | `js/ekrany/budzet.js` | `ekran`, `kartaBudzetu()` (paski na Start) | `budzet`, `planowane`, `transakcje` |
 | `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `wpisy`, `planowane` |
-| `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
+| `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
+| `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
+| `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
 ## Jak dodać ekran
@@ -53,9 +55,10 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota) |
-| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
+| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `platnosc_id` (wspólny dla wpisów z jednej płatności: `paragon:<id>`, `mama:<RRRR-MM>`, `podzial:<id wpisu>`), `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
 | `PLANOWANE` | seria: `nazwa`, `typ`, `kwota`, `konto_id`, `kategoria_id`, `osoba_id`, `termin` (pierwszy), `powtarzanie` (`tydzien`, `miesiac`, `rok` albo puste), `co_ile`, `koniec` (ostatni możliwy dzień), `liczba_rat`, `status` (`aktywna`, `anulowana`) |
 | `PLANOWANE_WYJATKI` | zmiana jednego terminu, `id` = `<planowana_id>:<termin>`: `planowana_id`, `termin`, `konto_id` (jak w serii), `przelozono_na`, `kwota` (zapamiętana przy wpłacie), `status` (`pominieta`) |
+| `SKRZYNKA` | `id` = `platnosc_id` pozycji z panelu, `status` (`pominieta`) |
 
 Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_termin` sięga kwoty. Import albo inny moduł zamyka zaległość, wpisując te dwa pola do transakcji.
 
@@ -65,6 +68,13 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
+
+## Paragony i mama z panelu
+
+- Zdjęcia czyta osobny, prywatny panel. Zapisuje na Dysku właściciela plik `finanse-domowe-most.json` z całym stanem, a `Kod.gs` oddaje najnowszy. Aplikacja niczego do panelu nie odsyła.
+- Plik: `{ format: 'finanse-domowe-most', wersja: 1, panel, czas, paragony: [{ id, data, sklep, kwota, czesci: [{ co: 'dom'|'auto'|'mama'|'reszta', kat, kwota, opis }] }], mama: [{ miesiac, stan: 'otwarte'|'wyslane'|'rozliczone', raty: [{ nazwa, kwota, ile }], vat, zakupy }] }`. Kwoty w groszach, części dają kwotę paragonu.
+- Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
+- Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
 
 ## Reguły, które łatwo zepsuć
 

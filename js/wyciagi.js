@@ -103,14 +103,17 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   const historiaDo = tuTaj.filter(t => t.import_id === 'cashew').map(t => t.data).sort().at(-1) || '';
   const zajete = new Set(), waluta = id => konta.find(k => k.id === id)?.waluta || 'PLN';
   const wolne = transakcje.filter(t => czyLiczySie(t) && !t.odcisk);
-  const reczne = wolne.filter(t => t.konto_id === konto.id && t.import_id !== 'cashew');
+  // Wpisy z jednej płatności (`platnosc_id`) bank pokazuje jako jedną operację na ich sumę.
+  const razem = new Map();
+  for (const t of wolne) if (t.konto_id === konto.id && t.import_id !== 'cashew') razem.set(t.platnosc_id || t.id, [...(razem.get(t.platnosc_id || t.id) || []), t]);
+  const reczne = [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
   const strony = transakcje.filter(t => czyLiczySie(t) && t.konto_id !== konto.id && t.typ.startsWith('przelew') && !t.id_pary && waluta(t.konto_id) === waluta(konto.id));
   const domownicy = osoby.filter(o => o.rola === 'domownik').map(o => uprosc(o.nazwa)).filter(Boolean);
   const gotowka = konta.find(k => !k.ukryte && k.wlasciciel_id === kto && /portfel|gotowk/.test(uprosc(k.nazwa)));
   const klucz = (nazwa, znak) => uprosc(nazwa) + znak, nauka = new Map(), zHistorii = new Map();
   for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
     const k = klucz(t.nazwa, kierunek(t.typ));
-    if (t.odcisk && !nauka.has(k) && !t.planowana_id) nauka.set(k, t);
+    if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id) nauka.set(k, t);
     if (!t.kategoria_id) continue;
     // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
     const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;
@@ -153,14 +156,28 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
       if (!r.wlasny && (r.sklep || !domownicy.some(o => slowa.includes(o)))) return null;
       return 'konto:' + (konta.find(k => k.id !== konto.id && !k.ukryte && waluta(k.id) === waluta(konto.id) && uprosc(r.opis).includes(uprosc(k.nazwa)))?.id || '');
     };
-    const pasuje = t => t.kwota === kwota && kierunek(t.typ) === znak, taSama = t => uprosc(t.nazwa) === uprosc(r.nazwa) ? 0 : 0.5;
+    const pasuje = t => t.suma === znak * kwota, taSama = t => uprosc(t.nazwa) === uprosc(r.nazwa) ? 0 : 0.5;
     const wpis = wez(reczne, t => t.id, pasuje, 3.5, t => Math.min(blisko(t.data), blisko(t.planowany_termin)) + taSama(t));
     const para = !wpis && !r.sklep && wez(strony, t => t.id, t => t.kwota === kwota && kierunek(t.typ) === -znak, 3, t => blisko(t.data));
     const plan = !wpis && !para && wez(otwarte, w => w.klucz, w => w.p.konto_id === konto.id && w.zostalo === kwota && czyWplyw(w.p.typ) === znak > 0, 7, w => blisko(w.kiedy));
     p.co = wpis ? 'wpis:' + wpis.id : para ? 'para:' + para.id : plan ? 'plan:' + plan.klucz : uczone() ?? wlasny() ?? kategoria();
+    p.wpisy = wpis?.wpisy;
     pozycje.push(p);
   }
   return { pozycje, juz, historia, historiaDo };
+}
+
+/** Pola wpisu dla `co` z dopasuj(): kategoria, osoba albo zaplanowana płatność. inne: zmiany w innych tabelach. */
+export function rodzajWpisu(co, znak, otwarte) {
+  const minus = znak < 0, rodzaj = co.slice(0, co.indexOf(':') + 1), id = co.slice(rodzaj.length);
+  if (rodzaj === 'osoba:') return { pola: { typ: minus ? 'pozyczka-udzielona' : 'splata-otrzymana', osoba_id: id }, inne: [] };
+  if (rodzaj !== 'plan:') return { pola: { typ: minus ? 'wydatek' : 'przychod', kategoria_id: id || null }, inne: [] };
+  const w = otwarte.find(x => x.klucz === id);
+  if (!w) throw new Error('Ta zaplanowana płatność jest już załatwiona. Wybierz coś innego.');
+  const { p, termin, kwota } = w;
+  return { pola: { nazwa: p.nazwa, typ: p.typ, kategoria_id: p.kategoria_id || null, osoba_id: p.osoba_id || null, planowana_id: p.id, planowany_termin: termin },
+    // Zapamiętana kwota terminu, tak samo jak przy „Zapłacone” w Planowanych.
+    inne: [{ tabela: 'PLANOWANE_WYJATKI', id, pola: { planowana_id: p.id, termin, konto_id: p.konto_id, kwota }, gdyCofniete: { kwota: null } }] };
 }
 
 /** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. */
@@ -171,7 +188,7 @@ export function doZapisu(pozycje, konto_id, otwarte) {
   pozycje.forEach((p, i) => {
     if (p.co === 'pomin') return;
     const [rodzaj, id] = p.co.includes(':') ? [p.co.slice(0, p.co.indexOf(':')), p.co.slice(p.co.indexOf(':') + 1)] : ['kategoria', p.co];
-    if (rodzaj === 'wpis') return popraw(id, { odcisk: p.odcisk });
+    if (rodzaj === 'wpis') return (p.wpisy || [id]).forEach(w => popraw(w, { odcisk: p.odcisk }));
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
     const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };
     if (rodzaj === 'konto' && id) {
@@ -182,13 +199,11 @@ export function doZapisu(pozycje, konto_id, otwarte) {
       const id_pary = crypto.randomUUID();
       popraw(id, { id_pary });
       nowy({ ...pola, typ: minus ? 'przelew-wyplyw' : 'przelew-wplyw', id_pary });
-    } else if (rodzaj === 'osoba') nowy({ ...pola, typ: minus ? 'pozyczka-udzielona' : 'splata-otrzymana', osoba_id: id });
-    else if (rodzaj === 'plan') {
-      const { p: plan, termin, kwota: calosc } = otwarte.find(w => w.klucz === id);
-      nowy({ ...pola, nazwa: plan.nazwa, typ: plan.typ, kategoria_id: plan.kategoria_id || null, osoba_id: plan.osoba_id || null, planowana_id: plan.id, planowany_termin: termin });
-      // Zapamiętana kwota terminu, tak samo jak przy „Zapłacone” w Planowanych.
-      zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id, pola: { planowana_id: plan.id, termin, konto_id: plan.konto_id, kwota: calosc }, gdyCofniete: { kwota: null } });
-    } else nowy({ ...pola, typ: minus ? 'wydatek' : 'przychod', kategoria_id: id || null });
+    } else {
+      const { pola: rodzaju, inne } = rodzajWpisu(p.co, p.znak, otwarte);
+      nowy({ ...pola, ...rodzaju });
+      zmiany.push(...inne);
+    }
   });
   return zmiany;
 }

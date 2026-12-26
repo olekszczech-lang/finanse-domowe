@@ -15,6 +15,7 @@ import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
+import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -22,7 +23,7 @@ import { ekran as budzet } from './ekrany/budzet.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -30,6 +31,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
@@ -116,6 +118,8 @@ try {
   gdyZmiana(() => { rysuj(); plakietka(); });
   sync.gdyStan(stanSynchronizacji);
   await sync.start();
+  rysuj();
+  await pobierzMost();
   rysuj();
 } catch (e) {
   widok.textContent = 'Nie udało się otworzyć danych na tym urządzeniu: ' + e.message;

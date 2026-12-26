@@ -185,6 +185,7 @@ function doPost(e) {
     if (z.akcja === 'ping') odp = {};
     else if (z.akcja === 'pobierz') odp = pobierz_(Number(z.od) || 0, kto);
     else if (z.akcja === 'zapisz') odp = zapisz_(z.zmiany, kto);
+    else if (z.akcja === 'most') odp = most_(kto);
     else throw new Error('Nieznana akcja.');
     odp.ok = true;
     odp.kto = kto;
@@ -213,6 +214,16 @@ function pobierz_(od, kto) {
     });
   });
   return { wiersze: wiersze, ukryte: ukryte, kursor: kursor, zakres: niewidoczne.sort().join() };
+}
+
+/** Najnowszy plik, który panel z paragonami zapisał na Dysku właściciela. Starsze trafiają do kosza. */
+function most_(kto) {
+  if (!kto.admin) throw new Error('Paragony z panelu widzi tylko właściciel.');
+  // Tylko własne pliki: ktoś inny mógłby udostępnić plik o tej samej nazwie.
+  const pliki = [], p = DriveApp.searchFiles("title = 'finanse-domowe-most.json' and 'me' in owners and trashed = false");
+  while (p.hasNext()) pliki.push(p.next());
+  pliki.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(1).forEach(f => f.setTrashed(true));
+  return { tresc: pliki.length ? pliki[0].getBlob().getDataAsString('UTF-8') : null };
 }
 
 /** zmiany: [{ tabela, id, pola }]. Łączy same zmienione pola, więc dwie osoby nie nadpiszą sobie całego wpisu. */

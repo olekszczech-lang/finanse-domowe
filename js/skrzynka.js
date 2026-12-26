@@ -1,0 +1,107 @@
+// Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
+import { kierunek, czyLiczySie } from './pieniadze.js';
+import { ileDni } from './planowane.js';
+import { podpowiedz, uprosc, poKolei } from './transakcje.js';
+import { rodzajWpisu } from './wyciagi.js';
+
+// Kategorie pozycji i budżetu z panelu → id z pliku startowego. Czego tu nie ma, zgadujemy po nazwie sklepu.
+const Z_PANELU = {
+  veg: 'kat-spozywcze', bread: 'kat-spozywcze', dairy: 'kat-spozywcze', meat: 'kat-spozywcze', bake: 'kat-spozywcze', dry: 'kat-spozywcze', drink: 'kat-spozywcze', frozen: 'kat-spozywcze', jedzenie: 'kat-spozywcze',
+  sweet: 'kat-jedzenie-na-miescie-i-przekaski-slodycze-i-przekaski', home: 'kat-chemia-i-kosmetyki', dom: 'kat-chemia-i-kosmetyki',
+  health: 'kat-zdrowie-apteka-i-suplementy', zdrowie: 'kat-zdrowie', kids: 'kat-dzieci-i-edukacja', dzieci: 'kat-dzieci-i-edukacja',
+  clothes: 'kat-odziez-i-obuwie', ubrania: 'kat-odziez-i-obuwie', elec: 'kat-zakupy-osobiste-i-hobby-elektronika',
+  gift: 'kat-prezenty-i-uroczystosci-prezenty', prezenty: 'kat-prezenty-i-uroczystosci-prezenty',
+  auto: 'kat-auto-i-transport', rachunki: 'kat-mieszkanie-i-rachunki', rozrywka: 'kat-rozrywka-sport-subskrypcje',
+};
+const zlaKwota = k => !Number.isSafeInteger(k) || k < 0;
+const zlaData = d => !/^\d{4}-\d\d-\d\d$/.test(d);
+
+/** Sprawdza plik z panelu, zanim cokolwiek z niego trafi do aplikacji. */
+export function wczytajMost(tekst) {
+  let m;
+  try { m = JSON.parse(tekst); } catch { m = null; }
+  if (m?.format !== 'finanse-domowe-most' || m.wersja !== 1 || !Array.isArray(m.paragony) || !Array.isArray(m.mama)) throw new Error('Plik z panelu ma nieznany format.');
+  for (const p of m.paragony) if (typeof p.id !== 'string' || zlaData(p.data) || zlaKwota(p.kwota) || !Array.isArray(p.czesci) || p.czesci.some(c => zlaKwota(c.kwota))) throw new Error('Plik z panelu ma nieprawidłowy paragon.');
+  for (const r of m.mama) if (!/^\d{4}-\d\d$/.test(r.miesiac) || zlaKwota(r.vat) || zlaKwota(r.zakupy) || !Array.isArray(r.raty) || r.raty.some(x => zlaKwota(x.kwota) || typeof x.nazwa !== 'string')) throw new Error('Plik z panelu ma nieprawidłowe rozliczenie.');
+  if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;
+  return m;
+}
+
+export const sumaCzesci = czesci => czesci.reduce((s, c) => s + c.znak * c.kwota, 0);
+
+/** Części z tym samym przeznaczeniem razem. Różnica do kwoty paragonu trafia do największego własnego wydatku, żeby nie zmieniać długu mamy. */
+function polacz(czesci, kwota) {
+  const m = new Map();
+  for (const c of czesci) {
+    const byla = m.get(c.co);
+    if (byla) { byla.kwota += c.kwota; byla.opis = [byla.opis, c.opis].filter(Boolean).join(', '); } else m.set(c.co, { ...c });
+  }
+  const lista = [...m.values()].filter(c => c.kwota).sort((a, b) => b.kwota - a.kwota), roznica = kwota + sumaCzesci(lista);
+  if (!roznica) return lista;
+  const cel = lista.find(c => !c.co.startsWith('osoba:')) || lista[0];
+  if (!cel || cel.kwota + roznica <= 0) return [{ co: cel?.co ?? '', znak: -1, kwota, opis: '' }];
+  cel.kwota += roznica;
+  return lista;
+}
+
+/**
+ * Pozycje do zatwierdzenia: { klucz, rodzaj, nazwa, data, kwota (ze znakiem), czesci, brak }.
+ * Część: { co, znak, kwota, opis }, gdzie `co` znaczy to samo co w imporcie. Klucz trafia do `platnosc_id`, więc zatwierdzona pozycja znika sama.
+ */
+export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete, otwarte }) {
+  if (!most) return [];
+  const gotowe = new Set(transakcje.filter(czyLiczySie).map(t => t.platnosc_id).filter(Boolean)), nowe = k => !gotowe.has(k) && !pominiete.has(k);
+  const mama = osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa) === 'mama');
+  const paragony = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)).map(p => {
+    const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
+    const co = c => c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
+    return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, kwota: -p.kwota,
+      czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
+  });
+  const rozliczenia = most.mama.filter(r => nowe('mama:' + r.miesiac)).map(r => {
+    const zajete = new Set(), brak = [], czesci = [];
+    let kategoria = '', konto_id = null;
+    for (const rata of r.raty) for (let i = 0; i < (rata.ile || 1); i++) {
+      if (!rata.kwota) continue;
+      const w = otwarte.find(x => !zajete.has(x.klucz) && kierunek(x.p.typ) < 0 && x.zostalo === rata.kwota && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa)));
+      if (!w) { brak.push(rata.nazwa); continue; }
+      zajete.add(w.klucz);
+      kategoria ||= w.p.kategoria_id || '';
+      konto_id ||= w.p.konto_id;
+      czesci.push({ co: 'plan:' + w.klucz, znak: -1, kwota: rata.kwota, opis: '' });
+    }
+    // Zwrot VAT zmniejsza koszt rat, więc ma ich kategorię.
+    if (r.vat) czesci.push({ co: kategoria, znak: 1, kwota: r.vat, opis: 'VAT z faktur' });
+    if (r.zakupy) czesci.push({ co: mama ? 'osoba:' + mama.id : '', znak: 1, kwota: r.zakupy, opis: 'Zakupy dla mamy' });
+    return { klucz: 'mama:' + r.miesiac, rodzaj: 'mama', nazwa: 'Rozliczenie z mamą', miesiac: r.miesiac, wToku: r.stan === 'otwarte', data: null, konto_id, kwota: sumaCzesci(czesci), czesci, brak };
+  });
+  return [...rozliczenia, ...paragony.sort((a, b) => b.data.localeCompare(a.data))];
+}
+
+/** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw podobna nazwa. */
+export function pasujacePlatnosci(p, transakcje, dzis) {
+  const blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
+  const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
+  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
+    .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
+}
+
+/**
+ * Zmiany dla dane.zapisz(). Z `wpis` dzieli istniejącą płatność: pierwsza część zostaje w jej wierszu, reszta dostaje ten sam `odcisk`,
+ * więc suma na koncie się nie zmienia, a ponowny import jej nie powtórzy.
+ */
+export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwarte) {
+  const zmiany = [], teraz = Date.now(), kwota = sumaCzesci(czesci);
+  if (wpis && kwota !== kierunek(wpis.typ) * wpis.kwota) throw new Error('Suma części nie zgadza się z kwotą płatności.');
+  // Wiersz z banku zostaje przy części o jego znaku.
+  const kolejno = wpis ? [...czesci].sort((a, b) => (b.znak === kierunek(wpis.typ)) - (a.znak === kierunek(wpis.typ))) : czesci;
+  kolejno.forEach((c, i) => {
+    const { pola, inne } = rodzajWpisu(c.co, c.znak, otwarte);
+    const wspolne = { nazwa, kategoria_id: null, osoba_id: null, ...pola, kwota: c.kwota, platnosc_id: wpis?.platnosc_id || klucz, opis: [c.opis, wpis?.opis].filter(Boolean).join(' · ').slice(0, 200) };
+    if (wpis && !i) zmiany.push({ tabela: 'TRANSAKCJE', id: wpis.id, pola: wspolne });
+    else zmiany.push({ tabela: 'TRANSAKCJE', pola: { status: 'zapisana', dodano: new Date(teraz - i).toISOString(), konto_id: wpis?.konto_id || konto_id, data: wpis?.data || data, ...wspolne,
+      ...(wpis?.odcisk ? { odcisk: wpis.odcisk } : {}), ...(wpis?.import_id ? { import_id: wpis.import_id } : {}) }, gdyCofniete: { status: 'anulowana', odcisk: null } });
+    zmiany.push(...inne);
+  });
+  return zmiany;
+}

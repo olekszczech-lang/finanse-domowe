@@ -6,6 +6,7 @@ import { wpis, nazwaDnia } from './wpisy.js';
 import { edytuj } from './dodaj.js';
 import { stanWydatkow, kartaZaleglych, akcjePlatnosci, dataTxt } from './planowane.js';
 import { kartaBudzetu } from './budzet.js';
+import { kartaSkrzynki } from './skrzynka.js';
 
 export const ekran = {
   tytul: 'Start',
@@ -14,7 +15,7 @@ export const ekran = {
     const konta = kontaAktywne(), ostatnie = bezDrugiejStrony(wiersze('TRANSAKCJE').filter(czyLiczySie)).sort(poKolei).slice(0, 6), w = stanWydatkow();
     const okres = w.wyplata ? 'do wypłaty ' + dataTxt(w.wyplata) : 'przez 30 dni';
     return `<div class="duza"><h1>Bezpiecznie do wydania</h1><strong>${kwotaTxt(w.kwota)}</strong><small>${w.kwota < 0 ? 'Tyle brakuje na zaległości i rachunki ' + okres : `${kwotaTxt(w.dziennie)} dziennie ${okres}`}. Na kontach ${kwotaTxt(w.kwota + w.odjete)}, zaległości i rachunki ${kwotaTxt(w.odjete)}.</small></div>
-    <div class="siatka">${wiersze('PLANOWANE').length ? kartaZaleglych(3) : ''}${ostatnie.length ? `<section class="karta lista"><div class="naglowek"><h2>Ostatnie</h2><a href="#transakcje">Wszystkie</a></div>${ostatnie.map((t, i) => (t.data === ostatnie[i - 1]?.data ? '' : `<span class="etykieta dzien">${esc(nazwaDnia(t.data))}</span>`) + wpis(t, { akcja: 'edytuj' })).join('')}</section>` : ''}
+    <div class="siatka">${wiersze('PLANOWANE').length ? kartaZaleglych(3) : ''}${kartaSkrzynki()}${ostatnie.length ? `<section class="karta lista"><div class="naglowek"><h2>Ostatnie</h2><a href="#transakcje">Wszystkie</a></div>${ostatnie.map((t, i) => (t.data === ostatnie[i - 1]?.data ? '' : `<span class="etykieta dzien">${esc(nazwaDnia(t.data))}</span>`) + wpis(t, { akcja: 'edytuj' })).join('')}</section>` : ''}
     <section class="karta lista"><div class="naglowek"><h2>Konta</h2><b>${kwotaTxt(razem())}</b></div>
     ${konta.map(k => `<div class="rzad"><span class="opis"><b>${esc(k.nazwa)}</b></span><strong>${kwotaTxt(saldoKonta(k), k.waluta)}</strong></div>`).join('')
       || '<p class="pusto">Zacznij od <a href="#ustawienia">wczytania pliku startowego</a> albo <a href="#konta">dodania konta</a>.</p>'}</section>${kartaBudzetu()}</div>`;
