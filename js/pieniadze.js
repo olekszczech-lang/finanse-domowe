@@ -76,6 +76,16 @@ export function kieszonkowe(wydatek, konto_dziecka_id) {
   return [{ ...wydatek, id_pary }, { typ: 'przychod', kwota, data, nazwa, kategoria_id, konto_id: konto_dziecka_id, id_pary }];
 }
 
+/**
+ * Rodzic płaci za zakup dziecka: pożyczka z konta rodzica i wydatek na koncie dziecka.
+ * W budżecie domu nie liczy się nic, bo te pieniądze policzyła już wypłata kieszonkowego.
+ */
+export function zakupDziecka({ kwota, data, nazwa, konto_id, kategoria_id }, { osoba_id, konto_dziecka_id }) {
+  if (konto_id === konto_dziecka_id) throw new Error('Wybierz konto rodzica, a nie dziecka.');
+  const wspolne = { kwota, data, nazwa, id_pary: crypto.randomUUID() };
+  return [{ ...wspolne, typ: 'pozyczka-udzielona', konto_id, osoba_id }, { ...wspolne, typ: 'wydatek', konto_id: konto_dziecka_id, kategoria_id }];
+}
+
 /** Przelew własny (także zasilenie karty krypto): dwa wiersze ze wspólnym id_pary. */
 export function przelew({ z, na, kwota, kwotaNa = kwota, data, nazwa = 'Przelew własny' }) {
   if (z === na) throw new Error('Wybierz dwa różne konta.');

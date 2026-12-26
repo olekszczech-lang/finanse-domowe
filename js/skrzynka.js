@@ -82,7 +82,7 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
 export function pasujacePlatnosci(p, transakcje, dzis) {
   const blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
   const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
-  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
+  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
     .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
 }
 
