@@ -1,7 +1,7 @@
 // Rynek krypto, portfel, alerty i dziennik do PIT-38. Ceny i saldo OKX pobiera serwer (Krypto.gs), tu nie ma żadnych kluczy.
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
-import { RODZAJE, liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
+import { RODZAJE, liczba, portfel, stanKonta, podatek, zKarty, zOkx, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
@@ -26,7 +26,8 @@ const wazneOperacje = () => operacje().filter(o => o.status !== 'anulowana');
 const monety = () => wiersze('KRYPTO_MONETY').sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
 const notowanie = id => rynek?.monety.find(m => m.id === id) || rynek?.top.find(m => m.id === id);
 const symbol = id => id ? znajdz('KRYPTO_MONETY', id)?.symbol || notowanie(id)?.symbol || id : '';
-const kontaGield = () => kontaAktywne().filter(k => k.wlasciciel_id === kto.osoba_id || k.wlasciciel_id === 'wspolne');
+const moje = k => k.wlasciciel_id === kto.osoba_id || k.wlasciciel_id === 'wspolne';
+const kontaGield = () => kontaAktywne().filter(moje);
 
 const usd = c => c == null ? 'brak ceny' : new Intl.NumberFormat('pl-PL', c >= 1 ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', useGrouping: 'always' } : { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumSignificantDigits: 4 }).format(c);
 const duzo = c => c == null ? 'brak danych' : new Intl.NumberFormat('pl-PL', { notation: 'compact', maximumFractionDigits: 1 }).format(c) + ' $';
@@ -145,12 +146,11 @@ function formularz() {
   const konta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f[pole], 'Wybierz')}</select>`;
   const moneta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(lista, f[pole], 'Wybierz')}</select>`;
   return `<section class="karta waska"><h2>Nowa operacja</h2><form data-akcja="zapiszOperacje" novalidate autocomplete="off">
-    ${wybor(Object.entries(RODZAJE), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
-    ${r === 'koszty' ? `${pole('kwota', 'Nadwyżka kosztów z poprzedniego PIT-38, w złotych')}<small>Data: 1 stycznia roku, w którym ją odliczasz.</small>` : `
+    ${wybor(Object.entries(RODZAJE).filter(([w]) => w !== 'koszty'), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
     ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${r === 'przeniesienie' ? pole('ilosc_za', 'Ilość wysłana, razem z opłatą sieciową') : ''}${pole('ilosc', r === 'przeniesienie' ? 'Ilość, która dotarła' : 'Ilość, bez prowizji', 'np. 0,0125')}
     ${lista.length ? '' : '<small>Najpierw dodaj monetę w zakładce Rynek.</small>'}
     ${r === 'zamiana' ? moneta('za', 'Oddajesz') + pole('ilosc_za', 'Ilość oddana, razem z prowizją') : ''}
-    ${zPieniedzmi ? `${pole('kwota', { kupno: 'Zapłacona kwota, bez prowizji', sprzedaz: 'Kwota ze sprzedaży, przed prowizją', platnosc: 'Kwota zakupu' }[r])}${pole('prowizja', 'Prowizja', 'puste: bez prowizji')}<span class="etykieta">Waluta</span>${wybor(WALUTY, f.waluta, { akcja: 'waluta' }, 'Waluta')}${f.waluta === 'PLN' ? '' : '<small>Przeliczę po średnim kursie NBP z poprzedniego dnia roboczego.</small>'}` : ''}`}
+    ${zPieniedzmi ? `${pole('kwota', { kupno: 'Zapłacona kwota, bez prowizji', sprzedaz: 'Kwota ze sprzedaży, przed prowizją', platnosc: 'Kwota zakupu' }[r])}${pole('prowizja', 'Prowizja', 'puste: bez prowizji')}<span class="etykieta">Waluta</span>${wybor(WALUTY, f.waluta, { akcja: 'waluta' }, 'Waluta')}${f.waluta === 'PLN' ? '' : '<small>Przeliczę po średnim kursie NBP z poprzedniego dnia roboczego.</small>'}` : ''}
     ${r === 'przeniesienie' ? konta('zKonta', 'Z konta') + konta('konto', 'Na konto') : konta('konto', 'Konto')}
     <label for="kr-data">Data</label><input id="kr-data" name="kr_data" type="date" max="${dzien()}" value="${dzien()}">
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Anuluj', { akcja: 'zamknij' })}</div></form></section>`;
@@ -158,7 +158,7 @@ function formularz() {
 
 function wierszOperacji(o) {
   const zamiana = o.rodzaj === 'zamiana', kwota = o.kwota == null ? '' : kwotaTxt(o.kwota);
-  const opis = o.rodzaj === 'koszty' ? RODZAJE.koszty : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : ilosc(o.ilosc, symbol(o.moneta_id));
+  const opis = o.rodzaj === 'koszty' ? 'Koszty do odliczenia z PIT-38 za ' + (o.data.slice(0, 4) - 1) : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : ilosc(o.ilosc, symbol(o.moneta_id));
   return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc((o.konto_za_id ? [o.konto_za_id, o.konto_id] : [o.konto_id]).map(id => znajdz('KONTA', id)?.nazwa || 'inne konto').join(' → '))}</small></span><strong>${kwota}</strong>
     <button type="button" class="kwadrat" data-akcja="anuluj" data-id="${esc(o.id)}" aria-label="${o.status === 'anulowana' ? 'Przywróć' : 'Anuluj'}: ${esc(opis)}">${ikona(o.status === 'anulowana' ? 'wczytaj' : 'krzyzyk', 20)}</button></div>`;
 }
@@ -233,23 +233,53 @@ function alertyHtml() {
       ${x.status === 'aktywny' ? '' : przycisk('Włącz ponownie', { akcja: 'wznow', id: x.id })}<button type="button" class="kwadrat" data-akcja="usunAlert" data-id="${esc(x.id)}" aria-label="Usuń alert ${esc(symbol(x.moneta_id))}">${ikona('krzyzyk', 20)}</button></div>`).join('') || '<p class="pusto">Nie ma jeszcze żadnych progów.</p>'}</section></div>`;
 }
 
+const kartaKonta = k => /bybit|okx/i.test(k.nazwa);
+const kontaKart = () => ustawienie('krypto_karty', null) ?? wiersze('KONTA').filter(kartaKonta).map(k => k.id);
+/** Wpisy z Portfela razem z zakupami kartą. Zakupy zostają w transakcjach, tu są tylko czytane. */
+function doPit() {
+  // shortcut: tylko konta w złotych, bo zakup w innej walucie wymaga kursu NBP z jego dnia; dodać, gdy pojawi się takie konto karty.
+  const wybrane = new Set(kontaKart()), konta = new Set(wiersze('KONTA').filter(k => moje(k) && wybrane.has(k.id) && (k.waluta || 'PLN') === 'PLN').map(k => k.id));
+  const { platnosci, bezPary } = zKarty(wiersze('TRANSAKCJE'), konta, new Map(wiersze('KATEGORIE').map(k => [k.id, k])), operacje()), kartaWRoku = new Map();
+  for (const p of platnosci) kartaWRoku.set(Number(p.data.slice(0, 4)), (kartaWRoku.get(Number(p.data.slice(0, 4))) || 0) + p.kwota);
+  return { lista: [...operacje(), ...platnosci], bezPary, kartaWRoku };
+}
+
 /** Co uzupełnić, zanim przepiszesz liczby do zeznania. */
-function kontrolaPit() {
+function kontrolaPit(lata, bezPary, kartaWRoku) {
   const konta = kontaGield(), nazwa = id => esc(znajdz('KONTA', id)?.nazwa || 'inne konto'), uzyte = new Set(wazneOperacje().flatMap(o => [o.konto_id, o.konto_za_id]));
   const uwagi = [...braki(operacje()).map(b => b.co === 'zakup' ? `<b>${esc(symbol(b.moneta_id))}</b>: wydano o ${ilosc(b.ilosc, '')} więcej, niż jest w zakupach. Dopisz wcześniejszy zakup, bo bez niego przepadnie koszt.`
     : b.co === 'konto' ? `<b>${nazwa(b.konto_id)}</b>: wyszło stąd o ${ilosc(b.ilosc, esc(symbol(b.moneta_id)))} więcej, niż przyszło. Dopisz zakupy z tej giełdy.`
     : `<b>${esc(RODZAJE[b.operacja.rodzaj])} ${esc(symbol(b.operacja.moneta_id))}</b>, ${esc(nazwaDnia(b.operacja.data))}: brakuje kwoty albo kursu. Anuluj ten wpis i dodaj go od nowa.`),
-  ...konta.filter(k => /bybit|okx/i.test(k.nazwa) && !uzyte.has(k.id)).map(k => `<b>${esc(k.nazwa)}</b>: nie ma tu żadnej operacji. Jeśli były tam zakupy monet, dopisz je.`)];
+  ...lata.filter(x => !x.rozliczony && x.dochod && kartaWRoku.get(x.rok) > 0).map(x => `<b>${x.rok}</b>: przychód jest większy od kosztów, a część to zakupy kartą. Sprawdź, czy w Portfelu jest kupno monet, którymi płaci karta (np. USDG). Bez niego podatek wychodzi za wysoki.`),
+  ...(bezPary.length ? [`Ręczne wpisy „Płatność kartą”, których nie ma wśród zakupów z tego konta: ${bezPary.length}. Jeśli to te same zakupy z inną kwotą, anuluj je w Portfelu, żeby nie liczyły się dwa razy.`] : []),
+  ...konta.filter(k => kartaKonta(k) && !uzyte.has(k.id)).map(k => `<b>${esc(k.nazwa)}</b>: nie ma tu żadnej operacji. Jeśli były tam zakupy monet, dopisz je.`)];
   return `<section class="karta"><h2>Kontrola przed PIT-38</h2>${uwagi.length ? uwagi.map(u => `<p class="uwaga">${u}</p>`).join('') : '<p class="k-majatek">Nie widzę braków w zapisanych operacjach.</p>'}
     <p class="cichy">Koszty wykazuje się w PIT-38 za rok, w którym je poniesiono, także gdy nic nie sprzedano. Aplikacja nie wie o operacjach, których tu nie ma, więc porównaj liczbę wpisów z historią giełdy.</p></section>`;
 }
 
+function kartyPit() {
+  const wybrane = kontaKart(), konta = wiersze('KONTA').filter(k => moje(k) && (k.waluta || 'PLN') === 'PLN' && (!k.ukryte || wybrane.includes(k.id)));
+  return `<section class="karta"><h2>Zakupy kartą krypto</h2><p class="cichy">Zakupy z włączonych kont wchodzą tu same jako zapłata monetami, bez dodawania czegokolwiek w Portfelu. Włącz tylko konta, z których karta płaci monetami, a nie zwykłymi pieniędzmi.</p>
+    ${konta.map(k => przelacznik(k.nazwa, wybrane.includes(k.id), { akcja: 'kartaPit', id: k.id })).join('')}</section>`;
+}
+
+function wczesniejszePit() {
+  const rok = Number(dzien().slice(0, 4)), bilanse = wazneOperacje().filter(o => o.rodzaj === 'koszty').sort((a, b) => a.data < b.data ? 1 : -1);
+  return `<section class="karta"><h2>Wcześniejsze lata</h2><form data-akcja="zapiszBilans" novalidate autocomplete="off">
+    <label for="kr-rok">Ostatni złożony PIT-38, za rok</label><select id="kr-rok" name="kr_rok">${opcje(Array.from({ length: 7 }, (_, i) => [String(rok - 1 - i), String(rok - 1 - i)]), String(rok - 1))}</select>
+    <label for="kr-bilans">Koszty, które przechodzą na następny rok</label><div class="obok"><input id="kr-bilans" name="kr_bilans" inputmode="decimal" placeholder="0,00"><button class="ciemny">Zapisz bilans</button></div>
+    <small>Część o walutach wirtualnych: w zeznaniu za 2025 to pozycja 40, za 2024 pozycja 38. Wpisz 0, jeśli nic nie przeszło.</small></form>
+    ${bilanse.map(wierszOperacji).join('')}
+    <p class="cichy">Bilans zamyka tamten rok i wcześniejsze. Możesz potem dopisać stare zakupy, żeby zgadzały się monety i średnia cena, a koszty nie policzą się drugi raz.</p>
+    <div class="obok">${przycisk('Dodaj wcześniejszą operację', { akcja: 'nowa' })}</div></section>`;
+}
+
 function pitHtml() {
-  const lata = podatek(operacje()).reverse();
-  return `<div class="siatka">${kontrolaPit()}${lata.map(x => `<section class="karta lista"><div class="naglowek"><h2>${x.rok}</h2><b>${x.dochod ? 'Podatek ' + kwotaTxt(x.podatek) : 'Bez podatku'}</b></div>
-    ${[['Przychód', 'Sprzedaż i płatności monetami', x.przychod], ['Koszty', 'Zakupy za pieniądze i prowizje', x.koszty], ['Koszty z poprzednich lat', '', x.zPoprzednich], x.dochod ? ['Dochód', '', x.dochod] : ['Przechodzi na kolejny rok', '', x.nadwyzka]].map(([n, o, k]) => `<div class="rzad"><span class="opis"><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><strong>${kwotaTxt(k)}</strong></div>`).join('')}</section>`).join('') || '<section class="karta"><p class="pusto">Podsumowanie pojawi się po dodaniu operacji w zakładce Portfel.</p></section>'}
+  const { lista, bezPary, kartaWRoku } = doPit(), lata = podatek(lista).reverse();
+  return `<div class="siatka">${kontrolaPit(lata, bezPary, kartaWRoku)}${wczesniejszePit()}${kartyPit()}${lata.map(x => `<section class="karta lista"><div class="naglowek"><h2>${x.rok}</h2><b>${x.rozliczony ? 'Rozliczony' : x.dochod ? 'Podatek ' + kwotaTxt(x.podatek) : 'Bez podatku'}</b></div>
+    ${[['Przychód', 'Sprzedaż i płatności monetami' + (kartaWRoku.get(x.rok) ? ', w tym kartą ' + kwotaTxt(kartaWRoku.get(x.rok)) : ''), x.przychod], ['Koszty', 'Zakupy za pieniądze i prowizje', x.koszty], ['Koszty z poprzednich lat', '', x.zPoprzednich], x.dochod ? ['Dochód', '', x.dochod] : ['Przechodzi na kolejny rok', x.rozliczony ? 'Z wpisów. Dalej liczy się Twój bilans z PIT-38.' : '', x.nadwyzka]].map(([n, o, k]) => `<div class="rzad"><span class="opis"><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><strong>${kwotaTxt(k)}</strong></div>`).join('')}</section>`).join('') || '<section class="karta"><p class="pusto">Podsumowanie pojawi się po dodaniu operacji w Portfelu albo zakupu kartą.</p></section>'}
     <section class="karta"><h2>Jak to liczę</h2><p class="cichy">Podatek 19% płaci się od sprzedaży za pieniądze i od zapłaty monetami. Zamiana jednej monety na drugą nie jest opodatkowana i nie tworzy kosztu. Zakupy odlicza się w roku, w którym je zrobiono, nawet bez sprzedaży.</p>
-      <p class="cichy">To pomoc w zebraniu danych, a nie porada podatkowa. Płatności kartą, stablecoiny i cashback potwierdź u doradcy.</p>
+      <p class="cichy">To pomoc w zebraniu danych, a nie porada podatkowa. To, czy stablecoin z karty jest dla urzędu walutą wirtualną, i cashback potwierdź u doradcy.</p>
       <p class="cichy"><a href="https://www.podatki.gov.pl/podatki-osobiste/pit/informacje-podstawowe/co-jest-opodatkowane/zbycie-kryptowalut/" target="_blank" rel="noopener">Zasady na podatki.gov.pl</a></p>
       ${lata.length ? `<div class="obok">${przycisk('Pobierz dziennik', { akcja: 'csv' })}</div>` : ''}</section></div>`;
 }
@@ -331,7 +361,7 @@ export const ekran = {
       if (!lista) throw new Error('Brakuje ceny jednej z monet. Najpierw odśwież ceny.');
       wplata = rozdzielWplate(lista, kwota);
     },
-    nowa() { f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx(), zKonta: '' }; },
+    nowa() { zakladka = 'portfel'; f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx(), zKonta: '' }; },
     zamknij() { f = null; },
     rodzaj(el) { f.rodzaj = el.dataset.wartosc; },
     waluta(el) { f.waluta = el.dataset.wartosc; },
@@ -340,10 +370,8 @@ export const ekran = {
     async zapiszOperacje(form) {
       const { rodzaj, waluta } = f, data = form.kr_data.value, wartosc = n => form.elements['kr_' + n]?.value ?? '', pola = { rodzaj, data, konto_id: f.konto };
       const ile = (n, opis) => { const x = liczba(wartosc(n)); if (!x) throw new Error('Wpisz ' + opis + ' większą od zera.'); return x; };
-      if (rodzaj !== 'koszty') {
-        if (!f.moneta) throw new Error('Wybierz monetę.');
-        Object.assign(pola, { moneta_id: f.moneta, ilosc: ile('ilosc', 'ilość') });
-      }
+      if (!f.moneta) throw new Error('Wybierz monetę.');
+      Object.assign(pola, { moneta_id: f.moneta, ilosc: ile('ilosc', 'ilość') });
       if (rodzaj === 'zamiana') {
         if (!f.za || f.za === f.moneta) throw new Error('Wybierz dwie różne monety.');
         Object.assign(pola, { moneta_za_id: f.za, ilosc_za: ile('ilosc_za', 'ilość oddaną') });
@@ -355,11 +383,11 @@ export const ekran = {
       }
       if (!f.konto) throw new Error('Wybierz konto. Dzięki niemu wpis widzi tylko osoba, która widzi to konto.');
       if (!data || data > dzien()) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
-      if (['kupno', 'sprzedaz', 'platnosc', 'koszty'].includes(rodzaj)) {
+      if (['kupno', 'sprzedaz', 'platnosc'].includes(rodzaj)) {
         const kwota = grosze(wartosc('kwota')), prowizja = wartosc('prowizja').trim() ? grosze(wartosc('prowizja')) : 0;
         if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
         if (!(prowizja >= 0)) throw new Error('Popraw prowizję albo zostaw puste pole.');
-        const kurs = rodzaj === 'koszty' || waluta === 'PLN' ? 1 : (await wywolaj('krypto', { co: 'kurs', waluta, data })).kurs;
+        const kurs = waluta === 'PLN' ? 1 : (await wywolaj('krypto', { co: 'kurs', waluta, data })).kurs;
         Object.assign(pola, { kwota: zWaluty(kwota, kurs), kwota_prowizji: zWaluty(prowizja, kurs) }, kurs === 1 ? {} : { waluta, kurs });
       }
       const { cofnij } = await zapisz([{ tabela: 'KRYPTO_OPERACJE', pola: { ...pola, status: 'zapisana', dodano: new Date().toISOString() }, gdyCofniete: { status: 'anulowana' } }]);
@@ -367,6 +395,20 @@ export const ekran = {
       f = null;
       komunikat('Zapisano: ' + RODZAJE[rodzaj], cofnij);
       odswiez();
+    },
+    async zapiszBilans(form) {
+      const kwota = grosze(form.kr_bilans.value), rok = Number(form.kr_rok.value), data = `${rok + 1}-01-01`;
+      if (kwota === null || kwota < 0) throw new Error('Wpisz kwotę z zeznania, na przykład 1250,50. Wpisz 0, jeśli nic nie przeszło.');
+      const konto_id = kontoOkx() || kontaGield()[0]?.id, jest = wazneOperacje().find(o => o.rodzaj === 'koszty' && o.data === data);
+      if (!konto_id) throw new Error('Najpierw dodaj konto giełdy na ekranie Konta.');
+      const { cofnij } = await zapisz([jest ? { tabela: 'KRYPTO_OPERACJE', id: jest.id, pola: { kwota } }
+        : { tabela: 'KRYPTO_OPERACJE', pola: { rodzaj: 'koszty', data, kwota, konto_id, status: 'zapisana', dodano: new Date().toISOString() }, gdyCofniete: { status: 'anulowana' } }]);
+      document.getElementById('kr-bilans').value = ''; // zapis narysował formularz od nowa
+      komunikat(`Zapisano bilans z PIT-38 za ${rok}`, cofnij);
+    },
+    async kartaPit(el) {
+      const k = kontaKart(), { id } = el.dataset;
+      await zapiszUstawienie('krypto_karty', k.includes(id) ? k.filter(x => x !== id) : [...k, id]);
     },
     async anuluj(el) {
       const status = znajdz('KRYPTO_OPERACJE', el.dataset.id).status === 'anulowana' ? 'zapisana' : 'anulowana';
@@ -411,7 +453,7 @@ export const ekran = {
 
     csv() {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([dziennikCsv(operacje(), symbol)], { type: 'text/csv' }));
+      a.href = URL.createObjectURL(new Blob([dziennikCsv(doPit().lista, symbol)], { type: 'text/csv' }));
       a.download = `krypto-pit38-${dzien()}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);

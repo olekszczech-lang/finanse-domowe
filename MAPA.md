@@ -113,7 +113,8 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 - Ceny i giełdy odpytuje tylko serwer. Klucze są we właściwościach skryptu, a CSP aplikacji nie wpuszcza innych adresów.
 - Zamiana monety na monetę przenosi koszt zakupu i nie wchodzi do PIT-38. Nagroda ma koszt 0. Zmiana kursu nie jest przychodem w budżecie.
-- `KRYPTO_OPERACJE` nie zmieniają sald kont ani budżetu. Wpłata na giełdę to przelew, a płatność kartą krypto to osobny wydatek w `TRANSAKCJE`. Dlatego Majątek pomija saldo konta, które ma operacje krypto.
+- `KRYPTO_OPERACJE` nie zmieniają sald kont ani budżetu. Wpłata na giełdę to przelew, a płatność kartą krypto to wydatek w `TRANSAKCJE`. PIT-38 czyta te wydatki przez `zKarty()` z kont w ustawieniu `krypto_karty` (domyślnie z „OKX” albo „Bybit” w nazwie), niczego nie kopiuje do `KRYPTO_OPERACJE`. Dlatego Majątek pomija saldo konta, które ma operacje krypto.
+- `koszty` z datą 1 stycznia to bilans z PIT-38 za poprzedni rok. Zastępuje nadwyżkę z wcześniejszych wpisów, nie dodaje się do niej.
 - Ekran, który skończył coś pobierać w tle, prosi o odświeżenie: `dispatchEvent(new Event('odrysuj'))`.
 
 ## Reguły, które łatwo zepsuć

@@ -1,5 +1,7 @@
 // Portfel krypto i dziennik do PIT-38. Bez DOM i bazy. Kwoty w groszach PLN, ilości monet jako zwykłe liczby.
-export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Koszty z poprzednich lat' };
+import { czyLiczySie } from './pieniadze.js';
+
+export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38' };
 const ZBYCIE = ['sprzedaz', 'platnosc'];
 const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
 
@@ -56,24 +58,41 @@ export function stanKonta(operacje, konto_id) {
 }
 
 /**
+ * Zakupy z kart, które płacą monetami, jako płatności do PIT-38. Zwrot za zakup zmniejsza przychód. konta: Set, kategorie: Map.
+ * Płatność dopisana też ręcznie w Portfelu (to samo konto i kwota, do 3 dni różnicy) liczy się raz. bezPary: ręczne, których nie ma wśród zakupów.
+ */
+export function zKarty(transakcje, konta, kategorie, operacje) {
+  const bezPary = wazne(operacje).filter(o => o.rodzaj === 'platnosc' && konta.has(o.konto_id));
+  const zwrot = t => { const k = kategorie.get(t.kategoria_id); return t.typ === 'przychod' && !!k && (kategorie.get(k.rodzic_id) || k).grupa !== 'przychod'; };
+  const platnosci = transakcje.filter(t => czyLiczySie(t) && konta.has(t.konto_id) && (t.typ === 'wydatek' || t.typ === 'pozyczka-udzielona' || zwrot(t))).filter(t => {
+    const i = zwrot(t) ? -1 : bezPary.findIndex(o => o.konto_id === t.konto_id && o.kwota === t.kwota && Math.abs(Date.parse(o.data) - Date.parse(t.data)) <= 3 * 864e5);
+    if (i >= 0) bezPary.splice(i, 1);
+    return i < 0;
+  }).map(t => ({ rodzaj: 'platnosc', data: t.data, dodano: t.dodano, konto_id: t.konto_id, kwota: zwrot(t) ? -t.kwota : t.kwota }));
+  return { platnosci, bezPary };
+}
+
+/**
  * Lata do PIT-38. Przychód to sprzedaż i zapłata monetami, koszt to zakup za zwykłe pieniądze i prowizje, w roku poniesienia.
  * Zamiana monety na monetę i nagrody nic tu nie wnoszą. Nadwyżka kosztów przechodzi na następny rok.
+ * Bilans ze złożonego zeznania (`koszty`, data 1 stycznia następnego roku) zastępuje nadwyżkę z wpisów, więc dopisane starsze zakupy nie liczą się drugi raz.
  */
 export function podatek(operacje) {
   const lata = new Map();
   for (const o of wazne(operacje)) {
-    const r = Number(o.data.slice(0, 4)), x = lata.get(r) || lata.set(r, { rok: r, przychod: 0, koszty: 0, zPoprzednich: 0 }).get(r);
+    const r = Number(o.data.slice(0, 4)), x = lata.get(r) || lata.set(r, { rok: r, przychod: 0, koszty: 0, bilans: null }).get(r);
     if (ZBYCIE.includes(o.rodzaj)) x.przychod += o.kwota;
     if (o.rodzaj === 'kupno') x.koszty += o.kwota;
     if (o.rodzaj === 'kupno' || ZBYCIE.includes(o.rodzaj)) x.koszty += o.kwota_prowizji || 0;
-    if (o.rodzaj === 'koszty') x.zPoprzednich += o.kwota;
+    if (o.rodzaj === 'koszty') x.bilans += o.kwota;
   }
+  const ostatniBilans = Math.max(0, ...[...lata.values()].filter(x => x.bilans !== null).map(x => x.rok));
   let nadwyzka = 0;
-  return [...lata.values()].sort((a, b) => a.rok - b.rok).map(x => {
-    const zPoprzednich = x.zPoprzednich + nadwyzka, roznica = x.przychod - x.koszty - zPoprzednich;
+  return [...lata.values()].sort((a, b) => a.rok - b.rok).map(({ bilans, ...x }) => {
+    const zPoprzednich = bilans ?? nadwyzka, roznica = x.przychod - x.koszty - zPoprzednich;
     nadwyzka = Math.max(0, -roznica);
     const dochod = Math.max(0, roznica);
-    return { ...x, zPoprzednich, dochod, nadwyzka, podatek: Math.round(Math.round(dochod / 100) * 0.19) * 100 }; // podstawa i podatek w pełnych złotych
+    return { ...x, rozliczony: x.rok < ostatniBilans, zPoprzednich, dochod, nadwyzka, podatek: Math.round(Math.round(dochod / 100) * 0.19) * 100 }; // podstawa i podatek w pełnych złotych
   });
 }
 
