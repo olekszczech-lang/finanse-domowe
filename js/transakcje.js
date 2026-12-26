@@ -1,5 +1,5 @@
 // Rozpoznawanie wpisu i porządek na liście. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
-import { czyLiczySie } from './pieniadze.js';
+import { czyLiczySie, kierunek } from './pieniadze.js';
 
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
@@ -53,10 +53,10 @@ export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
 /** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */
 export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.dodano || '').localeCompare(a.dodano || '');
 
-/** Przelew to dwa wiersze. Na liście zostaje wypływ, a wpływ tylko wtedy, gdy wypływu na niej nie ma. */
+/** Przelew i kieszonkowe to dwa wiersze. Na liście zostaje wypływ, a wpływ tylko wtedy, gdy wypływu na niej nie ma. */
 export function bezDrugiejStrony(lista) {
-  const wyplywy = new Set(lista.filter(t => t.typ === 'przelew-wyplyw').map(t => t.id_pary));
-  return lista.filter(t => t.typ !== 'przelew-wplyw' || !t.id_pary || !wyplywy.has(t.id_pary));
+  const wyplywy = new Set(lista.filter(t => t.id_pary && kierunek(t.typ) < 0).map(t => t.id_pary));
+  return lista.filter(t => kierunek(t.typ) < 0 || !t.id_pary || !wyplywy.has(t.id_pary));
 }
 
 const NA_POCZATEK = ['Biedronka', 'Paliwo', 'Kawa', 'Apteka', 'Allegro'];

@@ -31,22 +31,22 @@ export function wpis(t, dane, wybrany) {
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 
-/** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. */
-export async function dodajWpisy(pola, inne = []) {
+/** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. tresc: własny napis w dymku. */
+export async function dodajWpisy(pola, inne = [], tresc = '') {
   const dodano = new Date().toISOString();
   const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })).concat(inne));
   const [p] = pola, k = znajdz('KONTA', p.konto_id);
-  komunikat(`Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
+  komunikat(`${tresc || `Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}`}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
 }
 
-/** Anulowanie albo przywrócenie. Przelew zmienia się zawsze po obu stronach. */
+/** Anulowanie albo przywrócenie. Przelew i kieszonkowe zmieniają się zawsze po obu stronach. */
 export async function ustawStatus(idy, status) {
   const wszystkie = new Set(idy);
   for (const id of idy) {
     const t = znajdz('TRANSAKCJE', id);
     if (!t.id_pary) continue;
     const d = druga(t);
-    if (!d) throw new Error(`Przelew „${t.nazwa}” może zmienić tylko osoba, która widzi oba konta.`);
+    if (!d) throw new Error(`Wpis „${t.nazwa}” może zmienić tylko osoba, która widzi oba konta.`);
     wszystkie.add(d.id);
   }
   const { cofnij } = await zapisz([...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })));

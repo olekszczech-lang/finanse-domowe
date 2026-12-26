@@ -8,7 +8,7 @@ import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, opcjeKategorii } from './wpisy.js';
-import { otwarte, dataTxt } from './planowane.js';
+import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
 import { nazwaMiesiaca } from './transakcje.js';
 
 const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
