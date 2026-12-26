@@ -25,6 +25,10 @@ export function wczytajMost(tekst) {
   for (const r of m.mama) if (!/^\d{4}-\d\d$/.test(r.miesiac) || zlaKwota(r.vat) || zlaKwota(r.zakupy) || !Array.isArray(r.raty) || r.raty.some(x => zlaKwota(x.kwota) || typeof x.nazwa !== 'string')) throw new Error('Plik z panelu ma nieprawidłowe rozliczenie.');
   m.wpisy ??= []; // starszy panel ich nie wysyła
   if (!Array.isArray(m.wpisy) || m.wpisy.some(w => typeof w.id !== 'string' || typeof w.nazwa !== 'string' || zlaData(w.data) || zlaKwota(w.kwota) || !w.kwota || !TYPY.includes(w.typ) || w.typ.startsWith('przelew'))) throw new Error('Plik z panelu ma nieprawidłowy wpis.');
+  m.serie ??= [];
+  const liczba = (n, max) => n === undefined || (Number.isInteger(n) && n > 0 && n <= max);
+  if (!Array.isArray(m.serie) || m.serie.some(p => typeof p.id !== 'string' || typeof p.nazwa !== 'string' || zlaData(p.termin) || zlaKwota(p.kwota) || !p.kwota || !['wydatek', 'przychod'].includes(p.typ)
+    || ![undefined, 'tydzien', 'miesiac', 'rok'].includes(p.powtarzanie) || !liczba(p.co_ile, 99) || !liczba(p.liczba_rat, 999) || (p.koniec !== undefined && zlaData(p.koniec)))) throw new Error('Plik z panelu ma nieprawidłową planowaną płatność.');
   m.plan ??= [];
   if (!Array.isArray(m.plan) || m.plan.some(g => !/^[\w:.-]{1,70}$/.test(g.id) || typeof g.nazwa !== 'string' || zlaData(g.termin) || zlaKwota(g.kwota) || !g.kwota)) throw new Error('Plik z panelu ma nieprawidłowy koszt auta.');
   if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;
@@ -45,6 +49,16 @@ export function kosztyAuta(most, { planowane, terminy, pominiete }) {
     // Data liczona z przebiegu przesuwa się sama, więc nie jest zmianą.
     const inna = (g.kwota !== Number(kwota) && g.kwota !== w.kwota) || (!g.szacunek && g.termin !== termin && g.termin !== w.kiedy);
     return inna ? [{ ...poz, w, termin: g.szacunek ? w.kiedy : g.termin }] : [];
+  });
+}
+/** Planowane płatności dodane ręcznie w panelu, których nie ma jeszcze w planie. `pola` to gotowa seria bez konta. */
+export function serieZPanelu(most, { planowane, kategorie, pominiete }) {
+  const gotowe = new Set(planowane.map(p => p.panel_id));
+  return (most?.serie || []).filter(p => !gotowe.has(p.id) && !pominiete.has('seria:' + p.id)).map(p => {
+    const tekst = k => typeof p[k] === 'string' && p[k].trim().slice(0, 200), wydatek = p.typ === 'wydatek', nazwa = p.nazwa.trim().slice(0, 120) || 'Płatność z panelu';
+    return { klucz: 'seria:' + p.id, nazwa, konto_id: tekst('konto') || null, pola: { nazwa, typ: p.typ, kwota: p.kwota, termin: p.termin, kategoria_id: kategorie.has(p.kategoria_id) ? p.kategoria_id : null, osoba_id: null,
+      powtarzanie: p.powtarzanie || null, co_ile: p.powtarzanie ? p.co_ile || 1 : null, liczba_rat: p.powtarzanie && p.liczba_rat || null, koniec: p.powtarzanie && p.koniec || null, panel_id: p.id,
+      ...(p.subskrypcja === true && { subskrypcja: true }), ...(wydatek && Object.hasOwn(FILARY, p.filar) && { filar: p.filar }), ...(wydatek && tekst('cel_id') && { cel_id: tekst('cel_id') }), ...(tekst('tagi') && { tagi: tekst('tagi') }), ...(tekst('notatka') && { opis: tekst('notatka') }) } };
   });
 }
 export const stanGarazu = g => g.kwota + '|' + g.termin;

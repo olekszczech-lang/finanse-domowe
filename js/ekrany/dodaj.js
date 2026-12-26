@@ -1,11 +1,14 @@
-// Formularz wpisu: dodawanie z klawiaturą kwoty i edycja.
+// Formularz wpisu i planowanej płatności: dodawanie z klawiaturą kwoty i edycja.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
 import { podpowiedz, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
+import { dodajDni } from '../planowane.js';
 import { splata, poEdycji } from '../odroczone.js';
-import { splatyOdroczone, dataTxt, POWTARZANIE, harmonogram, nowaSeriaDoZapisu } from './planowane.js';
+import { czySubskrypcja } from '../odkladanie.js';
+import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeriaDoZapisu } from '../serie.js';
+import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga } from './wpisy.js';
@@ -18,8 +21,9 @@ const BARWY = { domyslny: 'turkusowy', nadchodzace: 'pomaranczowy', subskrypcja:
 const PLANOWANE = ['nadchodzace', 'subskrypcja', 'powtarzalne'];
 const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
 
-const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac:1', razy: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
+const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac', co_ile: '1', konczy: '', razy: '', koniec: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
+let seria = null; // seria z planu { p, jak, w, nastepny, tryb, kwota }; `p` bez id to nowa z powiązaniem, np. kieszonkowe
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
 export function edytuj(id) {
@@ -36,12 +40,32 @@ export function edytuj(id) {
   location.hash = '#dodaj';
 }
 
+const danePlanu = () => ({ wyjatki: wiersze('PLANOWANE_WYJATKI'), transakcje: wiersze('TRANSAKCJE'), dzis: dzien() });
+/** Otwiera planowaną płatność z każdego ekranu. */
+export function edytujSerie(id) {
+  const p = znajdz('PLANOWANE', id), stan = stanSerii(p, danePlanu()), pola = doPol(planSerii(p, stan)), tryb = !p.powtarzanie ? 'nadchodzace' : czySubskrypcja(p) ? 'subskrypcja' : 'powtarzalne';
+  seria = { p, ...stan, tryb, kwota: pola.kwota };
+  s = { ...pusty(), ...pola, tryb, rodzaj: kierunek(p.typ) < 0 ? 'wydatek' : 'przychod', nazwa: p.nazwa || '', kategoria_id: p.kategoria_id || null, reczna: !!p.kategoria_id, konto_id: p.konto_id, osoba_id: p.osoba_id || null,
+    filar: p.filar || null, cel_id: p.cel_id || null, tagi: (p.tagi || '').replaceAll(',', ', '), opis: p.opis || '' };
+  location.hash = '#dodaj';
+}
+/** Nowa planowana płatność. pola: jak w formularzu, powiazania: np. { konto_dziecka_id }. */
+export function nowaWPlanie(pola = {}, powiazania) {
+  s = { ...pusty(), tryb: 'powtarzalne', ...pola, reczna: !!pola.kategoria_id };
+  seria = powiazania ? { p: powiazania, jak: 'cala', tryb: s.tryb } : null;
+  location.hash = '#dodaj';
+}
+/** Kieszonkowe, spłata Allegro Pay i rata kredytu: rodzaju ani osoby nie wolno zmienić. */
+const powiazana = () => !!seria && ['konto_dziecka_id', 'konto_do_id', 'kredyt_id'].some(k => seria.p[k]);
+
 const zKonta = () => s.konto_id || kontoDomyslne();
 const kategoria = () => s.reczna ? s.kategoria_id : podpowiedz(s.nazwa, s.rodzaj, wiersze('TRANSAKCJE'), mapa('KATEGORIE'));
 const planuje = () => PLANOWANE.includes(s.tryb) && s.rodzaj !== 'przelew';
 const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
-const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : s.rodzaj;
-const zKategoria = () => !pozycza() || typ() === 'pozyczka-udzielona';
+/** Pożyczka z terminem: rata od osoby albo dla niej. */
+const rataOsoby = () => planuje() && !!s.osoba_id;
+const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : planuje() && seria?.p.konto_do_id ? 'przelew-wyplyw' : rataOsoby() ? (s.rodzaj === 'wydatek' ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj;
+const zKategoria = () => ['wydatek', 'przychod', 'pozyczka-udzielona'].includes(typ());
 const kategoriaWymagana = () => typ() === 'pozyczka-udzielona';
 const naNastepny = () => typ() === 'przychod' && s.nastepny_miesiac;
 const zCelem = () => typ() === 'wydatek' || (s.rodzaj === 'przelew' && (!edytowany || edytowany.t.typ === 'przelew-wyplyw'));
@@ -50,7 +74,7 @@ const dwieWaluty = () => s.rodzaj === 'przelew' && s.na_id && waluta(s.na_id) !=
 
 const pasek = (id, html) => `<div class="pasek" id="${id}">${html}</div>`;
 function konta(akcja, wybrane, opis) {
-  const lista = kontaAktywne(), obecne = znajdz('KONTA', wybrane);
+  const lista = kontaAktywne().filter(k => k.id !== seria?.p.konto_dziecka_id && !(seria?.p.konto_do_id && k.splata_z)), obecne = znajdz('KONTA', wybrane);
   if (obecne && !lista.includes(obecne)) lista.push(obecne);
   return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa, klasaKonta(k)]), wybrane, { akcja }, opis));
 }
@@ -86,7 +110,7 @@ function podsumowanie() {
   const z = znajdz('KONTA', zKonta())?.nazwa || 'brak konta';
   if (s.rodzaj === 'przelew') return `${z} → ${znajdz('KONTA', s.na_id)?.nazwa || 'wybierz konto'}`;
   if (pozycza()) return `${tytulPozyczki(s.osoba_id === NOWA ? s.nowa.trim() || 'nowa osoba' : znajdz('OSOBY', s.osoba_id)?.nazwa || 'wybierz osobę')}, ${z}`;
-  return [planuje() && 'Termin ' + dataTxt(s.data || dzien()), znajdz('KATEGORIE', kategoria())?.nazwa || 'Bez kategorii', z].filter(Boolean).join(', ');
+  return [planuje() && 'Termin ' + dataTxt(s.data || dzien()), rataOsoby() ? tytulPozyczki(znajdz('OSOBY', s.osoba_id)?.nazwa || '') : typ() === 'przelew-wyplyw' ? 'Spłata: ' + (znajdz('KONTA', seria.p.konto_do_id)?.nazwa || '') : znajdz('KATEGORIE', kategoria())?.nazwa || 'Bez kategorii', z].filter(Boolean).join(', ');
 }
 const tytulPozyczki = imie => (typ().startsWith('pozyczka') ? 'Pożyczka: ' : 'Zwrot: ') + imie;
 
@@ -114,8 +138,20 @@ function wybranaOsoba() {
 }
 
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
-const powtarzanie = () => `<div class="dwa"><div><label for="d-powtarzanie">Powtarzanie</label><select id="d-powtarzanie" name="d_powtarzanie">${opcje(Object.entries(POWTARZANIE).filter(([w]) => w), s.powtarzanie)}</select></div>
-  <div><label for="d-razy">Ile razy</label><input id="d-razy" name="d_razy" inputmode="numeric" placeholder="bez końca" value="${esc(s.razy)}"></div></div>`;
+function powtarzanie() {
+  const n = Number(s.co_ile) || 1, dziecko = seria?.p.konto_dziecka_id;
+  return `<div class="dwa"><div><label for="d-co-ile">Powtarzaj co</label><div class="d-odstep"><input id="d-co-ile" name="d_co_ile" inputmode="numeric" maxlength="2" value="${esc(s.co_ile)}" data-zmiana="odswiez"><select name="d_powtarzanie" aria-label="Tygodnie, miesiące albo lata">${opcje(miary(n), s.powtarzanie)}</select></div></div>
+  ${dziecko ? '' : `<div><label for="d-konczy">Koniec</label><select id="d-konczy" name="d_konczy" data-zmiana="odswiez">${opcje([['', 'Bez końca'], ['razy', 'Po liczbie razy'], ['dnia', 'Wybranego dnia']], s.konczy)}</select></div>
+  ${s.konczy === 'razy' ? `<div><label for="d-razy">Ile razy${seria?.jak === 'dalej' ? ' jeszcze' : ''}</label><input id="d-razy" name="d_razy" inputmode="numeric" maxlength="3" placeholder="np. 12" value="${esc(s.razy)}"></div>` : ''}
+  ${s.konczy === 'dnia' ? `<div><label for="d-koniec">Ostatni możliwy dzień</label><input id="d-koniec" name="d_koniec" type="date" value="${esc(s.koniec)}"></div>` : ''}`}</div>`;
+}
+function pozyczkaZTerminem() {
+  const lista = osobyRozliczen(), obecna = znajdz('OSOBY', s.osoba_id);
+  if (obecna && !lista.includes(obecna)) lista.push(obecna);
+  return lista.length ? `<label for="d-osoba">Pożyczka</label><select id="d-osoba" name="d_osoba_id" data-zmiana="odswiez">${opcje([['', 'To nie pożyczka'], ...lista.map(o => [o.id, (s.rodzaj === 'wydatek' ? 'Oddajesz: ' : 'Oddaje: ') + o.nazwa])], s.osoba_id || '')}</select>` : '';
+}
+const uwagaPlanu = () => !seria?.p.id ? 'Trafi do Planowanych. Konto zmieni się dopiero, gdy oznaczysz płatność jako zapłaconą.'
+  : { cala: 'Terminy z przeszłości pojawią się jako zaległe.', dalej: `Kwota, termin i powtarzanie zmienią się od ${dataTxt(seria.w?.termin || dzien())}. Wcześniejsze terminy zostaną bez zmian.`, termin: seria.w?.zaplacono ? 'Wpłacona już część zostaje.' : 'Zmieni się ten jeden termin.', opis: 'Nie ma już kolejnych terminów, więc zmienisz tylko opis i konto. Zaległe zapłacisz albo pominiesz w Planowanych.' }[seria.jak];
 
 function wiecej() {
   const cele = wiersze('CELE').filter(c => c.status !== 'anulowana' || c.id === s.cel_id), obecne = (czytajTagi(s.tagi) || '').split(','), tagi = uzywaneTagi(wiersze('TRANSAKCJE'));
@@ -133,8 +169,9 @@ const dodatki = t => Object.fromEntries(Object.entries({ cel_id: zCelem() ? s.ce
 const KLAWISZE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
 function klawisz(k) {
   const pole = document.getElementById('d-kwota');
+  if (pole.disabled) return;
   // Przy edycji pierwsza cyfra zaczyna kwotę od nowa.
-  let v = k !== '⌫' && edytowany && s.kwota === naTekst(edytowany.t.kwota) ? '' : s.kwota;
+  let v = k !== '⌫' && (edytowany || seria?.kwota) && s.kwota === (seria?.kwota ?? naTekst(edytowany.t.kwota)) ? '' : s.kwota;
   if (k === '⌫') v = v.slice(0, -1);
   else if (k === ',') v = v.includes(',') ? v : (v || '0') + ',';
   else if (!/,\d\d$/.test(v) && v.length < 9) v = v === '0' ? k : v + k;
@@ -154,7 +191,7 @@ addEventListener('hashchange', z => {
     skad = new URL(z.oldURL).hash || '#start';
     document.getElementById('komunikat').hidden = true; // zasłaniałby przyciski formularza
   }
-  else { s = pusty(); edytowany = null; }
+  else { s = pusty(); edytowany = seria = null; }
 });
 const zamknij = () => location.replace(skad === '#dodaj' ? '#start' : skad);
 
@@ -170,23 +207,26 @@ export const ekran = {
   bezNaglowka: true,
   render() {
     const wydatek = s.rodzaj === 'wydatek', przelewam = s.rodzaj === 'przelew', plan = planuje(), nowyWydatek = wydatek && s.tryb === 'domyslny' && !edytowany;
-    const rodzaje = edytowany?.d ? [] : pozycza() ? KIERUNKI[s.tryb] : [['wydatek', 'Wydatek'], ['przychod', 'Przychód'], ...(edytowany ? [] : [['przelew', 'Przelew']])];
+    const rodzaje = edytowany?.d || seria && (powiazana() || seria.jak !== 'cala') ? [] : pozycza() ? KIERUNKI[s.tryb] : [['wydatek', 'Wydatek'], ['przychod', 'Przychód'], ...(edytowany || seria ? [] : [['przelew', 'Przelew']])];
+    const zmianaSerii = !!seria?.p.id, zamrozone = seria?.jak === 'opis' ? ' disabled' : '';
     const anulowany = edytowany && !czyLiczySie(edytowany.t);
     return `<form id="dodaj" data-akcja="zapisz" novalidate autocomplete="off">
-    <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${edytowany && !pozycza() ? '' : 'tylko-czytnik'}">${edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
+    <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${(edytowany && !pozycza()) || seria ? '' : 'tylko-czytnik'}">${seria?.p.konto_dziecka_id ? 'Kieszonkowe' : zmianaSerii || edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
       ${rodzaje.length ? wybor(rodzaje, s.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj') : ''}</div>
     <div class="d-srodek"><div class="d-kol">
-      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
+      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"${zamrozone}><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
       ${nowyWydatek ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
       ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
-      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"></div>
+      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"${zamrozone}></div>
     </div><div class="d-kol">
-      ${przelewam ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => !edytowany || !PLANOWANE.includes(t)).map(([t, n]) => [t, n, 'kol kol-' + BARWY[t]]), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
+      ${przelewam || powiazana() || ['termin', 'opis'].includes(seria?.jak) ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => seria ? PLANOWANE.includes(t) : !edytowany || !PLANOWANE.includes(t)).map(([t, n]) => [t, n, 'kol kol-' + BARWY[t]]), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
       ${pozycza() ? osoby() : ''}
       ${typ() === 'przychod' && !plan ? przelacznik('Licz do budżetu na następny miesiąc', s.nastepny_miesiac, { akcja: 'nastepny' }) : ''}
-      ${plan && s.tryb !== 'nadchodzace' ? powtarzanie() : ''}
-      ${plan ? '<small>Trafi do Planowanych. Konto zmieni się dopiero, gdy oznaczysz płatność jako zapłaconą.</small>' : ''}
+      ${plan && s.tryb !== 'nadchodzace' && !zamrozone ? powtarzanie() : ''}
+      ${plan && !powiazana() ? pozyczkaZTerminem() : ''}
+      ${plan ? `<small>${esc(uwagaPlanu())}</small>` : ''}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
+      ${zmianaSerii ? `<div class="obok">${seria.p.powtarzanie && seria.nastepny ? przycisk('Zakończ powtarzanie', { akcja: 'zakoncz' }) : ''}${przycisk('Usuń z planu', { akcja: 'usun' })}</div>` : ''}
       ${wydatek && !plan && !edytowany && typ() !== 'splata-oddana' && znajdz('KONTA', zKonta())?.splata_z ? `<small>Spłata trafi do Planowanych na ${dataTxt(new Date(Date.parse(s.data || dzien()) + 30 * 864e5).toISOString().slice(0, 10))}. Raty, inny termin i konto spłaty ustawisz w Pożyczkach.</small>` : ''}
       ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : edytowany?.t.typ === 'pozyczka-udzielona' ? '<small>To zakup dziecka z pieniędzy rodzica: obniża saldo dziecka i czeka na oddanie, a do budżetu nie wchodzi.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
@@ -196,18 +236,30 @@ export const ekran = {
       <a class="link" href="#zgloszenia">Zgłoś problem albo pomysł</a>
     </div></div>
     <div class="d-dol"><div class="klawisze">${KLAWISZE.map(k => `<button type="button" data-klawisz="${k}"${k === '⌫' ? ' aria-label="Usuń cyfrę"' : k === ',' ? ' aria-label="Przecinek"' : ''}>${k}</button>`).join('')}</div>
-      <button class="glowny d-zapisz"><span>${edytowany ? 'Zapisz zmiany' : plan ? 'Dodaj do planu' : 'Zapisz'}</span><small id="d-razem">${esc(podsumowanie())}</small></button></div></form>`;
+      <button class="glowny d-zapisz"><span>${edytowany || zmianaSerii ? 'Zapisz zmiany' : plan ? 'Dodaj do planu' : 'Zapisz'}</span><small id="d-razem">${esc(podsumowanie())}</small></button></div></form>`;
   },
   akcje: {
     zamknij,
     rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.filar = s.cel_id = null; },
     tryb(el) {
       const kierunek = s.rodzaj, byla = pozycza();
+      if (byla !== (el.dataset.wartosc in POZYCZKI)) s.osoba_id = null;
       s.tryb = el.dataset.wartosc;
       if (pozycza()) s.rodzaj = KIERUNKI[s.tryb][0][0];
       else if (byla) s.rodzaj = 'wydatek';
       if (s.rodzaj !== kierunek) { s.kategoria_id = null; s.reczna = false; }
       if (typ() !== 'wydatek') s.filar = s.cel_id = null;
+    },
+    odswiez() {},
+    async zakoncz() {
+      const { p, nastepny } = seria, { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(nastepny.termin, -1) } }]);
+      komunikat(`${p.nazwa}: bez kolejnych terminów. Zaległe zostają.`, cofnij);
+      zamknij();
+    },
+    async usun() {
+      const { p } = seria, { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.id, pola: { status: 'anulowana' } }]);
+      komunikat(`Usunięto z planu: ${p.nazwa}. Zapłacone wpisy zostają.`, cofnij);
+      zamknij();
     },
     nastepny() { s.nastepny_miesiac = !s.nastepny_miesiac; },
     wiecej() { s.wiecej = !s.wiecej; },
@@ -269,12 +321,17 @@ export const ekran = {
 const wyjatekBudzetu = kategoria_id => typ() === 'wydatek' && s.filar !== filar({ typ: 'wydatek', kategoria_id }, mapa('KATEGORIE')) ? s.filar : null;
 
 async function zapiszWPlanie() {
-  const konto_id = zKonta(), kategoria_id = kategoria(), nazwa = s.nazwa.trim() || znajdz('KATEGORIE', kategoria_id)?.nazwa, filarWpisu = wyjatekBudzetu(kategoria_id);
-  const razowa = s.tryb === 'nadchodzace', plan = harmonogram({ kwota: s.kwota, termin: s.data || dzien(), powtarzanie: razowa ? '' : s.powtarzanie, razy: s.razy });
+  const konto_id = zKonta(), kategoria_id = zKategoria() ? kategoria() : null, osoba_id = s.osoba_id || null, p = seria?.p, filarWpisu = wyjatekBudzetu(kategoria_id);
+  const nazwa = s.nazwa.trim() || (osoba_id ? tytulPozyczki(znajdz('OSOBY', osoba_id)?.nazwa || '') : znajdz('KATEGORIE', kategoria_id)?.nazwa);
+  const plan = seria?.jak === 'opis' ? null : harmonogram({ ...s, data: s.data || dzien(), powtarzanie: s.tryb === 'nadchodzace' ? '' : s.powtarzanie });
   if (!nazwa) throw new Error('Podaj nazwę albo wybierz kategorię.');
   if (!konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-  const { cofnij } = await zapisz([nowaSeriaDoZapisu({ nazwa, typ: s.rodzaj, konto_id, kategoria_id, osoba_id: null, ...plan, ...(s.tryb === 'subskrypcja' ? { subskrypcja: true } : {}), ...(filarWpisu ? { filar: filarWpisu } : {}), ...dodatki() })]);
-  komunikat(`Dodano do Planowanych: ${nazwa}, ${dataTxt(plan.termin)}`, cofnij);
+  if (p?.konto_dziecka_id && waluta(konto_id) !== waluta(p.konto_dziecka_id)) throw new Error('To konto ma inną walutę niż konto dziecka.');
+  // Bez zmiany rodzaju o subskrypcji nadal decyduje kategoria.
+  const subskrypcja = s.tryb === 'subskrypcja', nowyTryb = p ? s.tryb !== seria.tryb : subskrypcja;
+  const opis = { nazwa, typ: typ(), konto_id, kategoria_id, osoba_id, ...(nowyTryb ? { subskrypcja } : {}), ...(filarWpisu || p?.filar ? { filar: filarWpisu } : {}), ...dodatki(p) };
+  const { cofnij } = await zapisz(p?.id ? zmianySerii(znajdz('PLANOWANE', p.id), opis, plan, danePlanu()) : [nowaSeriaDoZapisu({ ...p, ...opis, ...plan })]);
+  komunikat(p?.id ? `Zapisano: ${nazwa}` : `Dodano do Planowanych: ${nazwa}, ${dataTxt(plan.termin)}`, cofnij);
 }
 
 export function nazwaZastepcza(rodzaj, osoba_id, kategoria_id) {

@@ -1,10 +1,10 @@
 import { wiersze, znajdz, zapisz } from '../dane.js';
 import { czyLiczySie } from '../pieniadze.js';
 import { uprosc, poKolei, bezDrugiejStrony, pasujeKwota, transakcjeCsv } from '../transakcje.js';
-import { dodajDni } from '../planowane.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
-import { wpis, tagiTxt, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus, druga } from './wpisy.js';
+import { wpis, tagiTxt, opcjeKategorii, kategorieDla, nazwaDnia, nazwaMiesiaca, zakresTxt, ustawStatus, druga } from './wpisy.js';
 import { edytuj } from './dodaj.js';
+export { nazwaMiesiaca, zakresTxt };
 
 const RODZAJE = {
   wszystko: ['Wszystko', () => true],
@@ -46,11 +46,6 @@ function lista() {
 
 const listaFiltru = (nazwa, opis, opcje) => `<select data-zmiana="filtr" data-pole="${nazwa}" aria-label="${opis}"><option value="">${opis}</option>${opcje}</select>`;
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
-export const nazwaMiesiaca = m => new Date(m + '-01T12:00').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
-/** "grudzień 2026" dla pełnego miesiąca, inaczej "1–26 gru 2026". */
-export const zakresTxt = ({ od, doDnia }) => od.endsWith('-01') && od.slice(0, 7) === doDnia.slice(0, 7) && dodajDni(doDnia, 1).endsWith('-01') ? nazwaMiesiaca(od.slice(0, 7))
-  : new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(new Date(od + 'T12:00'), new Date(doDnia + 'T12:00'));
-
 // Pisanie odświeża samą listę, żeby klawiatura telefonu nie znikała.
 document.addEventListener('input', z => {
   if (z.target.name !== 'szukaj_tx') return;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, kosztyAuta, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
@@ -112,6 +112,16 @@ test('ręczne wpisy z panelu: typ, tagi, budżet i nowa osoba trafiają do trans
   assert.deepEqual(doZatwierdzenia(most([w('a', 'wydatek')]), dane(Object.values(t), [])), [], 'zatwierdzony wpis znika');
   assert.throws(() => most([w('a', 'przelew-wyplyw')]), /nieprawidłowy wpis/);
   assert.throws(() => most([w('a', 'wydatek', { kwota: -1 })]), /nieprawidłowy wpis/);
+});
+
+test('planowane z panelu: seria z powtarzaniem czeka, aż trafi do planu', () => {
+  const g = { id: 'r1', nazwa: 'Siłownia', typ: 'wydatek', kwota: 9900, termin: '2026-03-01', powtarzanie: 'miesiac', co_ile: 2, koniec: '2026-12-31', subskrypcja: true, kategoria_id: 'raty', konto: 'e', filar: 'obcy', tagi: 'x' };
+  const most = r => wczytajMost(plik({ serie: [{ ...g, ...r }] })), czeka = (planowane = [], pominiete = new Set()) => serieZPanelu(most(), { planowane, kategorie, pominiete });
+  const [p] = czeka();
+  assert.deepEqual([p.konto_id, p.pola.co_ile, p.pola.koniec, p.pola.liczba_rat, p.pola.subskrypcja, p.pola.filar, p.pola.kategoria_id], ['e', 2, '2026-12-31', null, true, undefined, 'raty']);
+  assert.deepEqual(wystapienia([{ id: 's', ...p.pola }], [], [], '2026-06-30').map(w => w.termin), ['2026-03-01', '2026-05-01']);
+  assert.deepEqual([czeka([{ ...p.pola, status: 'anulowana' }]).length, czeka([], new Set([p.klucz])).length, serieZPanelu(wczytajMost(plik()), { planowane: [], kategorie, pominiete: new Set() }).length], [0, 0, 0]);
+  for (const zle of [{ powtarzanie: 'dzien' }, { co_ile: 0 }, { kwota: 0 }, { typ: 'przelew-wyplyw' }, { koniec: 'kiedyś' }]) assert.throws(() => most(zle), /planowaną/);
 });
 
 test('koszty auta: zatwierdzenie, zmiana po obu stronach i rachunek zamykający plan', () => {

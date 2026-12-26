@@ -5,6 +5,7 @@ import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
 import { zeSplatami, poStatusie } from '../odroczone.js';
 import { powtorka } from '../transakcje.js';
+import { dodajDni } from '../planowane.js';
 import { kluczKonta } from './ustawienia.js';
 
 export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
@@ -81,3 +82,7 @@ export function nazwaDnia(d) {
   if (d === dzien(-1)) return 'Wczoraj';
   return new Date(d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) === dzien().slice(0, 4) ? {} : { year: 'numeric' }) });
 }
+export const nazwaMiesiaca = m => new Date(m + '-01T12:00').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+/** "grudzień 2026" dla pełnego miesiąca, inaczej "1–26 gru 2026". */
+export const zakresTxt = ({ od, doDnia }) => od.endsWith('-01') && od.slice(0, 7) === doDnia.slice(0, 7) && dodajDni(doDnia, 1).endsWith('-01') ? nazwaMiesiaca(od.slice(0, 7))
+  : new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(new Date(od + 'T12:00'), new Date(doDnia + 'T12:00'));

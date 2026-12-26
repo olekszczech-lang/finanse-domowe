@@ -4,7 +4,7 @@ import { ZWROT, pokrycie, postep, rozliczoneWczesniej, wybraneW, calyZakup, zmia
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { osobyRozliczen, kontoDomyslne, kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
-import { ekran as planowane, otwarte, wszystkieTerminy, dataTxt, wierszSerii, formularzPlanowanej } from './planowane.js';
+import { ekran as planowane, otwarte, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
 import { kartaDlugu } from './dlug.js';
 import { edytuj } from './dodaj.js';
 import { kartyOdroczonych, dodajOdroczone, akcjeOdroczonych } from './odroczone.js';
@@ -136,12 +136,12 @@ export const ekran = {
     return `${wybor([['krotko', 'Bieżące'], ['dlugo', 'Długoterminowo']], dluga ? 'dlugo' : 'krotko', { akcja: 'zakladka' }, 'Rodzaj pożyczek')}
     <div class="duza"><span class="etykieta">${saldo > 0 ? 'Do odzyskania' : saldo < 0 ? 'Do oddania' : 'Bilans'}</span><strong>${kwotaTxt(Math.abs(saldo))}</strong>${suma('oddaje') && suma('oddajesz') ? `<small>Oddają Ci ${kwotaTxt(suma('oddaje'))}, oddajesz ${kwotaTxt(suma('oddajesz'))}.</small>` : ''}</div>
     ${wybor([['', 'Wszystko'], ['oddaje', 'Oddają Tobie'], ['oddajesz', 'Oddajesz']], strona, { akcja: 'strona' }, 'Kto oddaje')}
-    ${formularzPlanowanej()}${s ? formularz() : ''}<div class="obok">${dluga ? formularzKredytu() + dodajOdroczone() : s ? '' : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}</div>
+    ${s ? formularz() : ''}<div class="obok">${dluga ? formularzKredytu() + dodajOdroczone() : s ? '' : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}</div>
     <div class="siatka">${biezace.map(k => k.html).join('') || `<section class="karta"><p class="pusto">${dluga ? 'Nie ma tu długów. Dodaj kredyt, pożyczkę od osoby albo Allegro Pay.' : 'Nie ma otwartych pożyczek.'}</p></section>`}</div>
     ${gotowe.length ? `<h2>Rozliczone</h2><div class="siatka">${gotowe.map(k => k.html).join('')}</div>` : ''}`;
   },
   akcje: {
-    ...planowane.akcje, // formularz raty
+    ...planowane.akcje, // zmiana raty
     ...akcjeOdroczonych,
     ...akcjeKredytow,
     zakladka(el) { zakladka = el.dataset.wartosc; s = null; },
