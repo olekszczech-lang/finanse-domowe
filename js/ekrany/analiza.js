@@ -1,5 +1,5 @@
 // Cashflow, wydatki, wpływy i plan na wykresach. Liczby bierze z analiza.js, więc zgadzają się z Budżetem.
-import { wiersze, znajdz, mapa, doWydania, saldoKonta, kto } from '../dane.js';
+import { wiersze, znajdz, mapa, doWydania, saldoKonta, kursy, kto } from '../dane.js';
 import { FILARY, kwotaTxt } from '../pieniadze.js';
 import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, poprzedni, podzialka } from '../analiza.js';
 import { sasiedni } from '../budzet.js';
@@ -23,7 +23,7 @@ let widok = 'cashflow', czescPlanu = 'kategorie', okres = 'miesiac', okresPlanu 
 let otwarta = null, wszystkie = false, wskazany = null; // wskazany: 'wykres|numer słupka'
 const tabele = new Set(); // wykresy pokazane jako tabela
 
-const dane = () => ({ transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY') });
+const dane = () => ({ transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() });
 const pierwszyDzien = () => wiersze('TRANSAKCJE').reduce((d, t) => t.data < d ? t.data : d, dzien());
 
 function zakres() {
@@ -51,7 +51,7 @@ const tabela = (id, naglowki, rzedy) => `${przycisk(tabele.has(id) ? 'Ukryj tabe
   ${tabele.has(id) ? `<div class="tabela"><table><thead><tr>${naglowki.map(n => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>${rzedy.map(([n, ...k]) => `<tr><th scope="row">${esc(n)}</th>${k.map(x => `<td>${kwotaTxt(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}`;
 
 /** Słupki w czasie. serie: [[pole, nazwa, klasa]]; obok: słupki przy sobie zamiast jeden na drugim; wpisy: filtry listy po dotknięciu słupka; tekst: własny opis słupka; kolumny: własne kolumny tabeli. */
-function slupki(id, lista, krok, serie, { obok = false, opis = '', wpisy = null, bezTabeli = false, tekst = null, kolumny = null } = {}) {
+export function slupki(id, lista, krok, serie, { obok = false, opis = '', wpisy = null, bezTabeli = false, tekst = null, kolumny = null } = {}) {
   const uzyte = serie.filter(([p]) => lista.some(s => s[p])), tyle = s => obok ? Math.max(...serie.map(([p]) => s[p])) : serie.reduce((x, [p]) => x + Math.max(0, s[p]), 0);
   if (!uzyte.length) return '<p class="pusto">Brak kwot w tym okresie.</p>';
   const min = Math.min(0, ...lista.flatMap(s => uzyte.map(([p]) => s[p]))), ujemne = min < 0 && !!tekst, tyki = podzialka(ujemne ? min : 0, Math.max(0, ...lista.map(tyle))), y = skala(tyki), zero = y(0), co = Math.ceil(lista.length / 6), n = wskazany?.startsWith(id + '|') ? Number(wskazany.split('|')[1]) : -1;
@@ -76,6 +76,12 @@ function slupki(id, lista, krok, serie, { obok = false, opis = '', wpisy = null,
     ${wybrany && wpisy ? `<div class="obok">${przycisk('Pokaż wpisy', { akcja: 'wpisy', od: wybrany.od, do: wybrany.doDnia, ...wpisy })}</div>` : ''}
     ${bezTabeli ? '' : kolumny ? tabela(id, ['Okres', ...kolumny.map(k => k[1])], lista.map(s => [zakresTxt(s), ...kolumny.map(([p]) => s[p])])) : tabela(id, ['Okres', ...(obok || uzyte.length < 2 ? [] : ['Razem']), ...uzyte.map(u => u[1])], lista.map(s => [zakresTxt(s), ...(obok || uzyte.length < 2 ? [] : [serie.reduce((x, [p]) => x + s[p], 0)]), ...uzyte.map(([p]) => s[p])]))}</div>`;
 }
+
+/** Ekran, który rysuje `slupki`, dodaje je do swoich akcji. */
+export const akcjeWykresu = {
+  wskaz(el) { const k = el.dataset.id + '|' + el.dataset.o; wskazany = wskazany === k ? null : k; opisany = null; },
+  tabela(el) { if (!tabele.delete(el.dataset.id)) tabele.add(el.dataset.id); },
+};
 
 /** Stan kont dzień po dniu: linia schodkowa. */
 function liniaStanu(stan) {
@@ -194,7 +200,7 @@ function strona(a, przed, gora, suma, srednio) {
   <div class="kolumna"><section class="karta"><div class="naglowek"><h2>${tytul} w czasie</h2></div>${wydatki ? slupki('czas', a.slupki, a.krok, FILARY_WYDATKOW, { opis: filary, wpisy: { rodzaj } }) : slupki('czas', a.slupki, a.krok, [['wplywy', tytul, 'k-przychod']], { wpisy: { rodzaj } })}</section>
   <section class="karta lista"><div class="naglowek"><h2>${najwiecej}</h2></div>${nazwy.map(n => `<button type="button" class="rzad" data-akcja="wpisy" data-rodzaj="${rodzaj}" data-szukaj="${esc(n.nazwa)}"><span class="opis"><b>${esc(n.nazwa)}</b>${pasek(n.kwota, nazwy[0].kwota, 'k-bez')}<small>${n.razy === 1 ? '1 wpis' : `Wpisy: ${n.razy}, średnio ${kwotaTxt(Math.round(n.kwota / n.razy))}`}</small></span><strong>${kwotaTxt(n.kwota)}</strong>${ikona('prawo', 20)}</button>`).join('') || `<p class="pusto">Brak ${STRONY[widok][1]}.</p>`}</section></div></div>`;
 }
-const uwagi = a => `${a.inneWaluty ? `<p class="cichy">Pozycje w innych walutach, których tu nie ma: ${a.inneWaluty}.</p>` : ''}${kto.admin ? '' : '<p class="cichy">Liczone tylko z kont, które widzisz.</p>'}`;
+const uwagi = a => `${a.inneWaluty ? `<p class="cichy">Pozycje w walutach bez kursu, których tu nie ma: ${a.inneWaluty}.</p>` : ''}${kto.admin ? '' : '<p class="cichy">Liczone tylko z kont, które widzisz.</p>'}`;
 
 // ---------- plan ----------
 
@@ -254,10 +260,9 @@ export const ekran = {
       wlasny = { od, doDnia };
       wskazany = null;
     },
-    wskaz(el) { const k = el.dataset.id + '|' + el.dataset.o; wskazany = wskazany === k ? null : k; opisany = null; },
+    ...akcjeWykresu,
     otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; wskazany = null; },
     wszystkie() { wszystkie = !wszystkie; },
-    tabela(el) { if (!tabele.delete(el.dataset.id)) tabele.add(el.dataset.id); },
     wpisy({ dataset: d }) { const o = zakres(); pokaz({ rodzaj: d.rodzaj || 'wydatki', kategoria: d.kategoria || '', szukaj: d.szukaj || '', okres: { od: d.od || o.od, doDnia: d.do || o.doDnia } }); },
   },
 };

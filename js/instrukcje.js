@@ -10,7 +10,7 @@ export const INSTRUKCJE = {
     ['Bez internetu', 'Wpisy zapisują się na urządzeniu, a do Arkusza trafią po powrocie połączenia. Nie poprawiaj nic wprost w Arkuszu, bo aplikacja nie zauważy takiej zmiany.'],
   ] },
   start: { tytul: 'Start', kroki: [
-    ['Bezpiecznie do wydania', 'To pieniądze na kontach minus zaległości i rachunki do najbliższej wypłaty. Gdy w planie nie ma wypłaty, liczy się 30 dni. Wypłata, która dopiero przyjdzie, nie jest doliczona.'],
+    ['Bezpiecznie do wydania', 'To pieniądze na kontach minus zaległości i rachunki do najbliższej wypłaty. Jeśli włączysz fundusz na rzadkie wydatki albo „Najpierw odłóż”, odejmuje też te kwoty. Gdy w planie nie ma wypłaty, liczy się 30 dni. Wypłata, która dopiero przyjdzie, nie jest doliczona.'],
     ['Które konta się liczą', 'Złotowe konta z włączonym „Licz do bezpiecznie do wydania”. Zmienisz to w zakładce Konta.'],
     ['Zaległe', 'Dotknij płatności, żeby oznaczyć ją jako zapłaconą, wpłacić część, przełożyć albo pominąć.'],
     ['Karty, które znikają', 'Kieszonkowe i paragony widać tylko wtedy, gdy czekają na Ciebie. Budżet pojawia się, gdy jest dochód do podziału, a Krypto, gdy portfel ma wartość.'],
@@ -23,6 +23,8 @@ export const INSTRUKCJE = {
     ['Rodzaj wpisu', '„Nadchodzące” to jednorazowa płatność z terminem, a „Subskrypcja” i „Powtarzalne” wracają same. Wszystkie trzy trafiają do Planowanych i nie zmieniają konta, dopóki ich nie zapłacisz.'],
     ['Pożyczka albo zakup za kogoś', 'Wybierz „Pożyczył”, gdy ktoś ma oddać Tobie, albo „Winien”, gdy Ty masz oddać. Wskaż osobę lub dotknij „+ Nowa osoba” i wpisz imię. Zwrot dodasz tak samo, przełączając u góry na „Oddaje mi” albo „Oddaję”. Gdy pożyczasz komuś, wybierz też kategorię. Pożyczki nie wchodzą do budżetu.'],
     ['Budżet, cel i tagi', 'Na telefonie są pod „Więcej”. Budżet zmienia grupę 50/30/20 tylko dla tego wpisu. Cele zakładasz na ekranie Cele. Tagi wpisz po przecinku, a potem znajdziesz po nich transakcje.'],
+    ['Wypłata z końca miesiąca', 'Przy przychodzie włącz „Licz do budżetu na następny miesiąc”. Saldo zmieni się od razu, a w Budżecie wypłata z 30 października będzie dochodem listopada. Włączysz to też później, po otwarciu wpisu.'],
+    ['Podobny wpis już jest', 'Aplikacja pyta, gdy z tego samego konta poszła ta sama kwota najwyżej 2 dni wcześniej albo później. Potwierdź, jeśli to naprawdę drugi zakup.'],
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
   ] },
   planowane: { tytul: 'Planowane', kroki: [
@@ -30,12 +32,15 @@ export const INSTRUKCJE = {
     ['Zapłacone', 'Tworzy wpis z dzisiejszą datą i zamyka termin. Inną datę, kwotę albo konto ustawisz pod „Część lub inna kwota”.'],
     ['Część lub inna kwota', '„To część, reszta zostaje” zapisuje wpłatę i zostawia resztę do zapłaty. „To całość” zamyka termin, nawet gdy kwota była inna niż w planie.'],
     ['Przełóż i Pomiń', '„Przełóż” zmienia datę jednego terminu i pamięta pierwotną. „Pomiń” zamyka termin bez wydatku. Kolejne terminy zostają bez zmian.'],
+    ['Fundusz na rzadkie wydatki', 'Płatności co pół roku, co rok i jednorazowe rozkładają się na miesiące, na przykład ubezpieczenie auta. Po włączeniu Start odejmuje tyle, ile powinno już czekać, i ma całość gotową miesiąc przed terminem. Pieniądze zostają na koncie. Zbieranie zaczyna się w miesiącu włączenia, a na jednorazową płatność trwa najwyżej rok.'],
+    ['Subskrypcje', 'Karta pokazuje, ile kosztują miesięcznie i rocznie. Płatność dodasz do niej przełącznikiem „To subskrypcja” w formularzu. Te z kategorii subskrypcji są tam same.'],
     ['Zmiana kwoty', 'Dotknij pozycji w części „Cały plan”. Gdy coś z tej serii jest już zapłacone, zmiana działa od następnego terminu, a wcześniejsze zostają.'],
     ['Koniec płatności', '„Zakończ powtarzanie” usuwa kolejne terminy, ale zostawia zaległe. „Usuń z planu” usuwa wszystkie niezapłacone. Zapłacone wpisy zostają zawsze.'],
     ['Przypomnienia', 'Po połączeniu bota przychodzą na Telegram około 8:00. Wybierzesz je w Ustawieniach.'],
   ] },
   transakcje: { tytul: 'Transakcje', kroki: [
-    ['Szukanie', 'Wpisz fragment nazwy, notatki albo tagu i zawęź listę miesiącem, kontem, kategorią i rodzajem.'],
+    ['Szukanie', 'Wpisz fragment nazwy, notatki, tagu albo kwotę i zawęź listę miesiącem, kontem, kategorią i rodzajem. „84” znajdzie też 84,20.'],
+    ['Pobierz do Excela', 'Zapisuje plik z wpisami, które pasują do ustawionych filtrów. Wydatki mają kwotę z minusem.'],
     ['Poprawianie', 'Dotknij wpisu, żeby zmienić kwotę, datę, konto albo kategorię. Tam też ustawisz inną grupę budżetu tylko dla tego jednego wpisu.'],
     ['Kilka naraz', 'Dotknij „Zaznacz kilka”, wybierz wpisy i zmień im kategorię albo je anuluj.'],
     ['Podział płatności', 'Otwórz wpis i wybierz „Podziel na części”. Jeden przelew może być na przykład częściowo wypłatą, a częściowo zwrotem. Suma części musi się zgadzać z kwotą wpisu.'],
@@ -59,6 +64,12 @@ export const INSTRUKCJE = {
     ['Ile musi być na koncie', 'W „Planie” wybierz „Konta”. Przy każdym koncie jest suma płatności, obecny stan i to, ile dołożyć oraz kiedy zabraknie. Dotknij konta, żeby zobaczyć płatności.'],
     ['Stan kont według planu', 'Pokazuje, ile zostanie po zaplanowanych wpływach i płatnościach oraz kiedy będzie najmniej. Codziennych zakupów tu nie ma, więc naprawdę zostanie mniej.'],
   ] },
+  majatek: { tytul: 'Majątek', kroki: [
+    ['Majątek netto', 'To pieniądze na kontach, krypto i pożyczone innym, minus kredyty, raty i inne długi. Mieszkania i auta tu nie ma.'],
+    ['Krypto liczy się raz', 'Konto, na którym są operacje krypto, nie wchodzi do sumy kont, bo jego pieniądze są już w monetach. Gotówki leżącej na giełdzie nie widać.'],
+    ['Wykres', 'Jeden słupek to jeden miesiąc. Aplikacja zapamiętuje stan sama, gdy ją otwierasz, więc wykres rośnie od pierwszego miesiąca używania.'],
+    ['Długi', 'Biorą się z Pożyczek. Jeśli kwota się nie zgadza, popraw tam, ile zostało do spłaty.'],
+  ] },
   skrzynka: { tytul: 'Paragony', kroki: [
     ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude, który odczytuje paragon i wysyła go tutaj. Trafiają tu też wpisy dodane w panelu ręcznie: wydatki, przychody i pożyczki. Nowe dokumenty pojawiają się same, gdy wrócisz do aplikacji. Tu zatwierdzasz, co ma wejść do finansów.'],
     ['Zatwierdzanie', 'Dotknij paragonu, sprawdź części, kategorie i płatność, a potem wybierz „Zatwierdź”. Dotknij kategorii, żeby zmienić ją na kafelkach.'],
@@ -77,7 +88,8 @@ export const INSTRUKCJE = {
     ['Przeniesienie między giełdami', 'Gdy wysyłasz monety na inną giełdę, dodaj „Przeniesienie między giełdami”: ile wysłano i ile dotarło. Koszt zakupu zostaje, a do PIT-38 nic nie trafia. Nie zapisuj tego jako sprzedaży i kupna.'],
     ['OKX', '„Pobierz z OKX” wczytuje transakcje spot z ostatnich 3 miesięcy i porównuje saldo z wpisami. Wymaga klucza tylko do odczytu.'],
     ['Alerty', 'Ustaw cenę, przy której przyjdzie wiadomość na Telegram. Rynek jest sprawdzany co 15 minut. Wysłany alert możesz włączyć ponownie.'],
-    ['PIT-38', 'Podsumowuje lata i pozwala pobrać dziennik operacji. To pomoc w zebraniu danych, a nie porada podatkowa.'],
+    ['Docelowy podział', 'W Portfelu ustal, ile procent ma zajmować każda moneta. Potem wpisz kwotę wpłaty, a zobaczysz, jak ją rozdzielić, żeby zbliżyć się do celu bez sprzedawania. Aplikacja niczego nie kupuje.'],
+    ['PIT-38', 'Podsumowuje lata, pokazuje, czego brakuje w zapisanych operacjach, i pozwala pobrać dziennik operacji. To pomoc w zebraniu danych, a nie porada podatkowa.'],
     ['Operacja krypto a saldo konta', 'Operacje z tej zakładki nie zmieniają sald kont ani budżetu. Wpłatę na giełdę dodaj jako przelew, a zakup kartą krypto także jako zwykły wydatek.'],
   ] },
   kieszonkowe: { tytul: 'Kieszonkowe', kroki: [
@@ -89,6 +101,7 @@ export const INSTRUKCJE = {
     ['Cel', 'Wpisz, na co dziecko odkłada i ile to kosztuje. Zobaczysz, ile brakuje i ile tygodni to potrwa.'],
   ] },
   cele: { tytul: 'Cele', kroki: [
+    ['Najpierw odłóż', 'Wpisz stałą kwotę na miesiąc. Zniknie z kwoty do wydania, dopóki jej nie odłożysz. Liczy się wszystko, co w tym miesiącu trafiło do Majątku. Dobry pierwszy cel to poduszka finansowa na 3 miesiące wydatków.'],
     ['Nowy cel', 'Podaj nazwę, kwotę i ikonę. Datę możesz pominąć.'],
     ['Odkładanie', 'Dotknij celu i wybierz „Odłóż”. Zapisze się przelew między Twoimi kontami, a pasek się przesunie. Budżet liczy tę kwotę raz, w Majątku.'],
     ['Co przesuwa pasek', 'Tylko pieniądze odłożone: przelew oznaczony jako oszczędności i wydatek z grupy Majątek. Sam wpływ na konto nie wystarczy.'],
@@ -113,7 +126,7 @@ export const INSTRUKCJE = {
     ['Kolor', 'Każde konto dostaje kolor samo. Dotknij konta, żeby wybrać inny. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
     ['Czyje konto', 'Od tego zależy, kto je widzi. Konta wspólne widzą obie osoby. Twoje własne druga osoba zobaczy dopiero, gdy właściciel pozwoli na to w Ustawieniach.'],
     ['Nieużywane konto', 'Konta się nie usuwa, tylko ukrywa. Jego wpisy zostają.'],
-    ['Inne waluty', 'Konta w euro i dolarach mają osobne salda. Nie wchodzą do sumy ani do budżetu.'],
+    ['Inne waluty', 'Suma, budżet i Analiza przeliczają euro i dolary po ostatnim kursie NBP, pobieranym raz dziennie. Starsze wpisy też liczą się po dzisiejszym kursie. „Bezpiecznie do wydania” to nadal same złotówki.'],
   ] },
   kategorie: { tytul: 'Kategorie', kroki: [
     ['Grupa', 'Decyduje, do której części budżetu wchodzą wydatki. Zmiana działa także na wcześniejsze wpisy.'],
@@ -149,7 +162,7 @@ export const INSTRUKCJE = {
     ['Arkusz Google', 'Połącz każde urządzenie adresem i tokenem. Druga osoba ma swój token. Tokeny traktuj jak hasła.'],
     ['Podział budżetu', 'Procenty muszą dać razem 100.'],
     ['Przypomnienia', 'Wybierz, o czym bot ma pisać na Telegramie. Wcześniej trzeba go raz połączyć według instrukcji w tej części.'],
-    ['Kopia danych', 'Serwer robi kopię każdej nocy. „Pobierz kopię danych” zapisuje dodatkową na tym urządzeniu. Wczytanie kopii dodaje brakujące wpisy i nie zmienia istniejących.'],
+    ['Kopia danych', 'Serwer robi kopię każdej nocy. Jak z niej odtworzyć dane, opisuje część 8 instrukcji wdrożenia. „Pobierz kopię danych” zapisuje dodatkową na tym urządzeniu. Wczytanie kopii dodaje brakujące wpisy i nie zmienia istniejących.'],
     ['Zmiana telefonu', 'Na starym wybierz „Odłącz urządzenie”, a na nowym połącz się z Arkuszem. Przed odłączeniem poczekaj, aż wszystkie zmiany się wyślą.'],
     ['Odrzucone zmiany', 'Spróbuj wysłać je jeszcze raz. „Przywróć z Arkusza” porzuca odrzucone zmiany.'],
   ] },

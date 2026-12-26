@@ -1,9 +1,9 @@
 import { wiersze, znajdz, zapisz } from '../dane.js';
 import { czyLiczySie } from '../pieniadze.js';
-import { uprosc, poKolei, bezDrugiejStrony } from '../transakcje.js';
+import { uprosc, poKolei, bezDrugiejStrony, pasujeKwota, transakcjeCsv } from '../transakcje.js';
 import { dodajDni } from '../planowane.js';
-import { esc, komunikat, przycisk, wybor } from '../util.js';
-import { wpis, tagiTxt, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus } from './wpisy.js';
+import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
+import { wpis, tagiTxt, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus, druga } from './wpisy.js';
 import { edytuj } from './dodaj.js';
 
 const RODZAJE = {
@@ -31,7 +31,7 @@ function znalezione() {
   const wKategorii = t => t.kategoria_id === f.kategoria || znajdz('KATEGORIE', t.kategoria_id)?.rodzic_id === f.kategoria;
   return bezDrugiejStrony(wiersze('TRANSAKCJE').filter(t => czyLiczySie(t) === (f.rodzaj !== 'anulowane') && RODZAJE[f.rodzaj][1](t)
     && (!f.konto || t.konto_id === f.konto) && (!f.miesiac || t.data.startsWith(f.miesiac)) && (!f.okres || (t.data >= f.okres.od && t.data <= f.okres.doDnia)) && (!f.kategoria || wKategorii(t))
-    && (!szukaj || uprosc(`${t.nazwa} ${t.opis || ''} ${tagiTxt(t)}`).includes(szukaj)))).sort(poKolei);
+    && (!szukaj || uprosc(`${t.nazwa} ${t.opis || ''} ${tagiTxt(t)}`).includes(szukaj) || pasujeKwota(f.szukaj, t.kwota)))).sort(poKolei);
 }
 
 function lista() {
@@ -64,7 +64,7 @@ export const ekran = {
   render() {
     const miesiace = [...new Set(wiersze('TRANSAKCJE').map(t => t.data.slice(0, 7)))].sort().reverse();
     const obie = [...kategorieDla('wydatek'), ...kategorieDla('przychod')];
-    return `<div class="filtry"><input name="szukaj_tx" type="search" aria-label="Szukaj" placeholder="Szukaj po nazwie" value="${esc(f.szukaj)}">
+    return `<div class="filtry"><input name="szukaj_tx" type="search" aria-label="Szukaj" placeholder="Szukaj po nazwie albo kwocie" value="${esc(f.szukaj)}">
       ${listaFiltru('miesiac', 'Wszystkie miesiące', miesiace.map(m => opcja(m, nazwaMiesiaca(m), f.miesiac)).join(''))}
       ${listaFiltru('konto', 'Wszystkie konta', wiersze('KONTA').map(k => opcja(k.id, k.nazwa, f.konto)).join(''))}
       ${listaFiltru('kategoria', 'Wszystkie kategorie', opcjeKategorii(obie, f.kategoria))}</div>
@@ -73,7 +73,7 @@ export const ekran = {
     ${zaznaczone ? `<section class="karta hurt"><div class="naglowek"><h2 role="status">Zaznaczone: ${zaznaczone.size}</h2>${przycisk('Zakończ', { akcja: 'tryb' })}</div>
       <div class="obok"><select data-zmiana="hurtKategoria" aria-label="Zmień kategorię zaznaczonych"${zaznaczone.size ? '' : ' disabled'}><option value="">Zmień kategorię na…</option>${opcjeKategorii(obie)}</select>
       ${przycisk('Zaznacz widoczne', { akcja: 'wszystkie' })}${zaznaczone.size && f.rodzaj !== 'anulowane' ? przycisk('Anuluj wpisy', { akcja: 'hurtAnuluj' }) : ''}</div></section>`
-    : wiersze('TRANSAKCJE').length ? `<div class="obok">${przycisk('Zaznacz kilka', { akcja: 'tryb' })}</div>` : ''}
+    : wiersze('TRANSAKCJE').length ? `<div class="obok">${przycisk('Zaznacz kilka', { akcja: 'tryb' })}${przycisk('Pobierz do Excela', { akcja: 'csv' })}</div>` : ''}
     <div id="lista-tx">${lista()}</div>`;
   },
   akcje: {
@@ -83,6 +83,18 @@ export const ekran = {
     bezOkresu() { f.okres = null; ile = 100; zaznaczone &&= new Set(); },
     wyczysc() { f = bezFiltrow(); document.getElementsByName('szukaj_tx')[0].value = ''; },
     starsze() { ile += 200; },
+    csv() {
+      const lista = znalezione();
+      if (!lista.length) throw new Error('Nic nie pasuje do tych filtrów.');
+      const TYPY = { wydatek: 'Wydatek', przychod: 'Przychód', 'przelew-wyplyw': 'Przelew', 'przelew-wplyw': 'Przelew', 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od kogoś', 'splata-otrzymana': 'Zwrot dla mnie', 'splata-oddana': 'Oddane' };
+      const tresc = transakcjeCsv(lista, { nazwa: (tabela, id) => znajdz(tabela, id)?.nazwa, waluta: t => znajdz('KONTA', t.konto_id)?.waluta || 'PLN', para: t => t.id_pary && druga(t), rodzaj: t => TYPY[t.typ] });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([tresc], { type: 'text/csv' }));
+      a.download = `transakcje-${dzien()}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      komunikat('Pobrano wpisy: ' + lista.length);
+    },
     tryb() { zaznaczone = zaznaczone ? null : new Set(); },
     zaznacz(el) { if (!zaznaczone.delete(el.dataset.id)) zaznaczone.add(el.dataset.id); },
     wszystkie() { zaznaczone = new Set(znalezione().slice(0, ile).map(t => t.id)); },

@@ -32,6 +32,13 @@ test('plan dolicza się tylko do bieżącego miesiąca, razem z zaległościami'
   assert.equal(budzet('2026-01', { ...dane, transakcje, otwarte, dochod: 500 }).podstawa, 500);
 });
 
+test('wypłata z końca miesiąca może iść do następnego, a waluta liczy się po kursie', () => {
+  const transakcje = [t('przychod', 1000, { data: '2025-12-30', nastepny_miesiac: true }), t('wydatek', 200, { kategoria_id: 'kino', konto_id: 'eur' })];
+  const b = budzet('2026-01', { ...dane, transakcje, kursy: { EUR: 4.25 } });
+  assert.deepEqual([b.wplywy, b.filary.zachcianki.wydane, b.inneWaluty], [1000, 850, 0]);
+  assert.equal(budzet('2025-12', { ...dane, transakcje }).wplywy, 0);
+});
+
 test('zwrot za zakup zmniejsza wydatki, a nie powiększa dochodu', () => {
   const b = budzet('2026-01', { ...dane, transakcje: [t('przychod', 1000, { kategoria_id: 'pensja' }), t('wydatek', 500, { kategoria_id: 'kino' }), t('przychod', 200, { kategoria_id: 'kino' })] });
   assert.deepEqual([b.wplywy, b.filary.zachcianki.wydane, b.wydatki], [1000, 300, 300]);

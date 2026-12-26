@@ -3,7 +3,7 @@ import { wiersze, mapa, znajdz, kontaAktywne } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
 import { podpowiedz, rozbierz } from '../transakcje.js';
 import { esc, dzien, komunikat } from '../util.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, opcjeKategorii, dodajWpisy, mimoPowtorki } from './wpisy.js';
 import { nazwaZastepcza } from './dodaj.js';
 
 const form = document.getElementById('szybkie'), pole = form.elements.szybki, podglad = document.getElementById('podglad');
@@ -37,6 +37,7 @@ export function uruchom() {
       if (!w.konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       const typ = typWpisu(rodzaj, w.osoba_id);
       if (typ === 'pozyczka-udzielona' && !w.kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
+      if (!mimoPowtorki({ ...w, typ, data: dzien() })) return;
       await dodajWpisy([{ ...w, typ, data: dzien(), nazwa: nazwa || nazwaZastepcza(rodzaj, w.osoba_id, w.kategoria_id) }]);
       pole.value = '';
       rysuj();

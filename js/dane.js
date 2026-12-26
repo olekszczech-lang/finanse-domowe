@@ -1,6 +1,6 @@
 // Dane w pamięci. Ekrany czytają stąd i tylko tędy zapisują.
 import * as db from './db.js';
-import { saldo } from './pieniadze.js';
+import { saldo, wZlotych } from './pieniadze.js';
 
 const tabele = new Map();
 const sluchacze = new Set();
@@ -52,11 +52,13 @@ export const zapiszUstawienie = (id, wartosc) => zapisz([{ tabela: 'USTAWIENIA',
 
 export const saldoKonta = k => saldo(k, wiersze('TRANSAKCJE'));
 export const kontaAktywne = () => wiersze('KONTA').filter(k => !k.ukryte);
-/** Suma w PLN; konta w innych walutach pokazujemy osobno, bo nie ma jeszcze kursów. */
+export const kursy = () => ustawienie('kursy', {});
+/** Suma w PLN po ostatnim kursie. Konta w walucie bez kursu nie wchodzą. */
 export function razem(warunek = () => true) {
-  return kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN' && warunek(k)).reduce((s, k) => s + saldoKonta(k), 0);
+  return kontaAktywne().filter(warunek).reduce((s, k) => s + (wZlotych(saldoKonta(k), k.waluta, kursy()) ?? 0), 0);
 }
-export const doWydania = () => razem(k => k.do_wydania);
+/** Tylko złotówki, bo z nich płaci się rachunki. */
+export const doWydania = () => razem(k => k.do_wydania && (k.waluta || 'PLN') === 'PLN');
 
 /** Plik z kopią albo plik startowy. Dodaje tylko brakujące wiersze, istniejących nie zmienia. */
 export async function wczytajPlik(tekst) {

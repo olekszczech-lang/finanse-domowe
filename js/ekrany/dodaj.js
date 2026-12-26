@@ -8,7 +8,7 @@ import { splata, poEdycji } from '../odroczone.js';
 import { splatyOdroczone, dataTxt, POWTARZANIE, harmonogram, nowaSeriaDoZapisu } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga } from './wpisy.js';
 
 // Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
 const POZYCZKI = { pozyczyl: { wydatek: 'pozyczka-udzielona', przychod: 'splata-otrzymana' }, winien: { wydatek: 'splata-oddana', przychod: 'pozyczka-otrzymana' } };
@@ -18,7 +18,7 @@ const BARWY = { domyslny: 'turkusowy', nadchodzace: 'pomaranczowy', subskrypcja:
 const PLANOWANE = ['nadchodzace', 'subskrypcja', 'powtarzalne'];
 const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
 
-const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac:1', razy: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
+const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac:1', razy: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
@@ -32,7 +32,7 @@ export function edytuj(id) {
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
     nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null,
-    tryb: d ? 'domyslny' : Object.keys(POZYCZKI).find(k => Object.values(POZYCZKI[k]).includes(t.typ)) || 'domyslny', cel_id: t.cel_id || null, tagi: (t.tagi || '').replaceAll(',', ', '), opis: t.opis || '' };
+    tryb: d ? 'domyslny' : Object.keys(POZYCZKI).find(k => Object.values(POZYCZKI[k]).includes(t.typ)) || 'domyslny', cel_id: t.cel_id || null, tagi: (t.tagi || '').replaceAll(',', ', '), opis: t.opis || '', nastepny_miesiac: !!t.nastepny_miesiac };
   location.hash = '#dodaj';
 }
 
@@ -43,6 +43,7 @@ const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
 const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : s.rodzaj;
 const zKategoria = () => !pozycza() || typ() === 'pozyczka-udzielona';
 const kategoriaWymagana = () => typ() === 'pozyczka-udzielona';
+const naNastepny = () => typ() === 'przychod' && s.nastepny_miesiac;
 const zCelem = () => typ() === 'wydatek' || (s.rodzaj === 'przelew' && (!edytowany || edytowany.t.typ === 'przelew-wyplyw'));
 const waluta = id => znajdz('KONTA', id)?.waluta || 'PLN';
 const dwieWaluty = () => s.rodzaj === 'przelew' && s.na_id && waluta(s.na_id) !== waluta(zKonta());
@@ -182,6 +183,7 @@ export const ekran = {
     </div><div class="d-kol">
       ${przelewam ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => !edytowany || !PLANOWANE.includes(t)).map(([t, n]) => [t, n, 'kol kol-' + BARWY[t]]), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
       ${pozycza() ? osoby() : ''}
+      ${typ() === 'przychod' && !plan ? przelacznik('Licz do budżetu na następny miesiąc', s.nastepny_miesiac, { akcja: 'nastepny' }) : ''}
       ${plan && s.tryb !== 'nadchodzace' ? powtarzanie() : ''}
       ${plan ? '<small>Trafi do Planowanych. Konto zmieni się dopiero, gdy oznaczysz płatność jako zapłaconą.</small>' : ''}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
@@ -207,6 +209,7 @@ export const ekran = {
       if (s.rodzaj !== kierunek) { s.kategoria_id = null; s.reczna = false; }
       if (typ() !== 'wydatek') s.filar = s.cel_id = null;
     },
+    nastepny() { s.nastepny_miesiac = !s.nastepny_miesiac; },
     wiecej() { s.wiecej = !s.wiecej; },
     cel(el) { s.cel_id = el.dataset.wartosc || null; if (s.cel_id && s.rodzaj === 'przelew') s.filar = 'majatek'; },
     tag(el) {
@@ -234,6 +237,7 @@ export const ekran = {
       if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
       if (data > dzien()) throw new Error('Ta data jest w przyszłości. Wybierz dzisiejszą albo wcześniejszą, a dla przyszłej płatności rodzaj „Nadchodzące”.');
       if (!konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
+      if (!edytowany && !mimoPowtorki({ kwota, data, konto_id, typ: s.rodzaj === 'przelew' ? 'przelew-wyplyw' : typ() })) return;
       if (s.rodzaj === 'przelew') {
         if (!s.na_id) throw new Error('Wybierz konto, na które idą pieniądze.');
         const kwotaNa = dwieWaluty() ? grosze(s.kwota_na) : kwota;
@@ -249,7 +253,7 @@ export const ekran = {
         const t = edytowany?.t, { osoba_id, imie, inne } = pozycza() ? wybranaOsoba() : { osoba_id: t && ['wydatek', 'przychod'].includes(t.typ) ? t.osoba_id || null : null, inne: [] };
         const kategoria_id = zKategoria() ? kategoria() : t?.kategoria_id || null, wyjatek = wyjatekBudzetu(kategoria_id);
         if (kategoriaWymagana() && !kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
-        const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...dodatki(t) };
+        const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...(naNastepny() || t?.nastepny_miesiac ? { nastepny_miesiac: naNastepny() || null } : {}), ...dodatki(t) };
         if (t) {
           const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });
           await popraw([[t, e.pola]], [...e.inne, ...inne], e.uwaga);

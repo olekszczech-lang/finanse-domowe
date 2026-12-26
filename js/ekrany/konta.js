@@ -1,4 +1,5 @@
-import { wiersze, kontaAktywne, znajdz, zapisz, saldoKonta, razem, kto } from '../dane.js';
+import { wiersze, kontaAktywne, znajdz, zapisz, zapiszUstawienie, saldoKonta, razem, kursy, kto } from '../dane.js';
+import { polaczenie, wywolaj } from '../api.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -29,12 +30,24 @@ function konto(k) {
   </div>` : ''}</div>`;
 }
 
+/** Raz dziennie średnie kursy NBP dla walut kont. Zapisuje właściciel, a druga osoba dostaje je z Arkusza. Bez odpowiedzi zostają poprzednie. */
+export async function odswiezKursy() {
+  const waluty = [...new Set(wiersze('KONTA').map(k => k.waluta || 'PLN'))].filter(w => w !== 'PLN'), k = kursy();
+  if (!kto.admin || !polaczenie() || !waluty.length || (k.data === dzien() && waluty.every(w => k[w]))) return;
+  try {
+    const nowe = { data: dzien() };
+    for (const w of waluty) nowe[w] = (await wywolaj('krypto', { co: 'kurs', waluta: w, data: dzien() })).kurs;
+    await zapiszUstawienie('kursy', nowe);
+  } catch { /* brak internetu albo starszy serwer: ekran Konta mówi, czego nie ma w sumie */ }
+}
+
 export const ekran = {
   tytul: 'Konta',
   render() {
     const aktywne = kontaAktywne(), ukryte = wiersze('KONTA').filter(k => k.ukryte);
-    const obce = aktywne.some(k => (k.waluta || 'PLN') !== 'PLN');
-    return `<div class="duza"><span class="etykieta">Razem na kontach</span><strong>${kwotaTxt(razem())}</strong>${obce ? '<small>Bez kont w innych walutach.</small>' : ''}</div>
+    const obce = [...new Set(aktywne.map(k => k.waluta || 'PLN'))].filter(w => w !== 'PLN'), kurs = kursy(), bez = obce.filter(w => !kurs[w]);
+    const opis = [obce.length > bez.length && 'Kurs NBP: ' + obce.filter(w => kurs[w]).map(w => `${w} ${kurs[w].toLocaleString('pl-PL', { minimumFractionDigits: 4 })}`).join(', ') + '.', bez.length && `Bez kont w ${bez.join(' i ')}, bo nie ma jeszcze kursu.`].filter(Boolean).join(' ');
+    return `<div class="duza"><span class="etykieta">Razem na kontach</span><strong>${kwotaTxt(razem())}</strong>${opis ? `<small>${esc(opis)}</small>` : ''}</div>
     <section class="karta lista">${aktywne.map(konto).join('') || '<p class="pusto">Nie masz jeszcze kont. Dodaj pierwsze albo wczytaj plik startowy w <a href="#ustawienia">Ustawieniach</a>.</p>'}</section>
     ${dodawanie ? `<form class="karta waska" data-akcja="dodaj"><h2>Nowe konto</h2>
       <label for="nn">Nazwa</label><input id="nn" name="nowa_nazwa" maxlength="60" required placeholder="np. OKX">
@@ -56,6 +69,7 @@ export const ekran = {
       const { cofnij } = await zapisz([{ tabela: 'KONTA', pola, gdyCofniete: { ukryte: true } }]);
       form.reset();
       dodawanie = false;
+      odswiezKursy();
       komunikat('Dodano konto ' + nazwa, cofnij);
     },
     async nazwa(form) {

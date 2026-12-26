@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv } from '../js/krypto.js';
+import { liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const o = (rodzaj, data, pola) => ({ rodzaj, data, konto_id: 'k', status: 'zapisana', ...pola });
@@ -135,4 +135,20 @@ test('sprawdzGieldy: brak zgody przerywa próbę, a niedziałające źródło ty
   s.siec.brakZgody = false;
   s.g.sprawdzGieldy();
   assert.deepEqual(s.log.slice(-4).map(l => / OK/.test(l)), [true, true, true, false]);
+});
+
+test('kontrola przed PIT-38: brak zakupu, brak historii na giełdzie i kwota bez kursu', () => {
+  const op = [
+    o('sprzedaz', '2026-01-01', { moneta_id: 'eth', ilosc: 2, kwota: 100 }),
+    o('kupno', '2026-01-02', { moneta_id: 'btc', ilosc: 1, kwota: 100, waluta: 'EUR' }),
+    o('przeniesienie', '2026-01-03', { moneta_id: 'btc', ilosc: 1, ilosc_za: 1, konto_za_id: 'bybit', konto_id: 'k' }),
+  ];
+  assert.deepEqual(braki(op).map(b => [b.co, b.moneta_id || b.operacja.moneta_id, b.konto_id]), [['zakup', 'eth', undefined], ['konto', 'btc', 'bybit'], ['kwota', 'btc', undefined]]);
+  assert.deepEqual(braki([o('kupno', '2026-01-01', { moneta_id: 'btc', ilosc: 1, kwota: 100, waluta: 'EUR', kurs: 4.2 }), o('sprzedaz', '2026-01-02', { moneta_id: 'btc', ilosc: 1, kwota: 100 })]), []);
+});
+
+test('wpłata idzie do monet poniżej celu i zawsze daje całą kwotę', () => {
+  assert.deepEqual(rozdzielWplate([{ id: 'btc', wartosc: 8000, cel: 50 }, { id: 'eth', wartosc: 1000, cel: 30 }, { id: 'sol', wartosc: 0, cel: 20 }], 1000), [{ id: 'eth', kwota: 500 }, { id: 'sol', kwota: 500 }]);
+  const w = rozdzielWplate([{ id: 'a', wartosc: 0, cel: 33.3 }, { id: 'b', wartosc: 0, cel: 33.3 }, { id: 'c', wartosc: 0, cel: 33.4 }], 100);
+  assert.equal(w.reduce((s, x) => s + x.kwota, 0), 100);
 });
