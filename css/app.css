@@ -96,9 +96,12 @@ a.ciemny{display:flex;align-items:center;border-radius:14px;color:inherit;text-d
 .d-wybrana:not([class*=k-]){color:var(--cichy)}
 #kategorie .kafle{grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:12px 4px}
 #kategorie .ciemny{align-self:flex-start;flex:none}
+.k-potrzeby{--kol:var(--potrzeby)}.k-zachcianki{--kol:var(--zachcianki)}.k-majatek{--kol:var(--majatek)}.k-przychod{--kol:var(--przychod)}
 .kol-czerwony{--kol:#FF8A80}.kol-pomaranczowy{--kol:#FFB36B}.kol-zolty{--kol:#F4DA6A}.kol-zielony{--kol:#9BD67A}.kol-turkusowy{--kol:#7ADBC0}.kol-niebieski{--kol:#8FB8FF}.kol-fioletowy{--kol:#C3A6FF}.kol-rozowy{--kol:#F0A3CB}.kol-brazowy{--kol:#CFA98A}.kol-brak{--kol:var(--guzik)}
-.wybor .kol{box-shadow:inset 0 0 0 1.5px var(--kol)}
-.wybor .kol[aria-pressed=true]{background:var(--kol)}
+/* Konta mają obwódkę, a rodzaje wpisu i podkategorie samo tło, żeby rzędy się nie zlewały. */
+.wybor .kol{color:var(--tekst);background:color-mix(in srgb,var(--kol) 10%,var(--karta));box-shadow:inset 0 0 0 1.5px var(--kol)}
+#d-tryb .kol,#d-pod .kol{background:color-mix(in srgb,var(--kol) 24%,var(--karta));box-shadow:none}
+.wybor .kol[aria-pressed=true],#d-tryb .kol[aria-pressed=true],#d-pod .kol[aria-pressed=true]{color:var(--tlo);background:var(--kol)}
 .kropka{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:7px;background:var(--kol)}
 small .kropka{width:8px;height:8px;margin-right:4px}
 .kolory{display:flex;flex-wrap:wrap;gap:8px}

@@ -68,7 +68,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 
 | Tabela | Pola |
 |---|---|
-| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
+| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`; puste to kolor automatyczny); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota), `krypto_nietypowe`, `krypto_konto_okx` |
