@@ -22,6 +22,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)` | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu) | `wpisy`, `transakcje` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
@@ -29,6 +30,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/transakcje.js` | `ekran`, `pokaz(filtry)` (otwiera listę z filtrami), `nazwaMiesiaca(m)` | `wpisy`, `transakcje` |
 | `js/ekrany/pozyczki.js` | `ekran`: kto komu ile oddaje | `wpisy`, `planowane` |
 | `js/ekrany/budzet.js` | `ekran`, `kartaBudzetu()` (paski na Start) | `budzet`, `planowane`, `transakcje` |
+| `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `wpisy`, `planowane` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
@@ -51,14 +53,22 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota) |
-| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `import_id`, `odcisk`, `dodano` (czas ISO, kolejność w obrębie dnia) |
+| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
 | `PLANOWANE` | seria: `nazwa`, `typ`, `kwota`, `konto_id`, `kategoria_id`, `osoba_id`, `termin` (pierwszy), `powtarzanie` (`tydzien`, `miesiac`, `rok` albo puste), `co_ile`, `koniec` (ostatni możliwy dzień), `liczba_rat`, `status` (`aktywna`, `anulowana`) |
 | `PLANOWANE_WYJATKI` | zmiana jednego terminu, `id` = `<planowana_id>:<termin>`: `planowana_id`, `termin`, `konto_id` (jak w serii), `przelozono_na`, `kwota` (zapamiętana przy wpłacie), `status` (`pominieta`) |
 
 Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_termin` sięga kwoty. Import albo inny moduł zamyka zaległość, wpisując te dwa pola do transakcji.
 
+## Import wyciągów
+
+- Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
+- Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
+- Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
+- Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
+
 ## Reguły, które łatwo zepsuć
 
+- Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
 - Saldo liczy tylko ruchy **po** `data_salda`. Dzięki temu import starszej historii nie zmienia salda.
 - Druga osoba nie dostaje z serwera kont `osoba-1` ani wierszy z ich `konto_id`, dopóki właściciel nie włączy zgody. Moduł z danymi konta musi więc używać pola `konto_id`. Wiersz bez `konto_id` widzą obie osoby.

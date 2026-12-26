@@ -32,6 +32,11 @@ test('plan dolicza się tylko do bieżącego miesiąca, razem z zaległościami'
   assert.equal(budzet('2026-01', { ...dane, transakcje, otwarte, dochod: 500 }).podstawa, 500);
 });
 
+test('zwrot za zakup zmniejsza wydatki, a nie powiększa dochodu', () => {
+  const b = budzet('2026-01', { ...dane, transakcje: [t('przychod', 1000, { kategoria_id: 'pensja' }), t('wydatek', 500, { kategoria_id: 'kino' }), t('przychod', 200, { kategoria_id: 'kino' })] });
+  assert.deepEqual([b.wplywy, b.filary.zachcianki.wydane, b.wydatki], [1000, 300, 300]);
+});
+
 test('sąsiedni miesiąc przechodzi przez rok', () => {
   assert.deepEqual([sasiedni('2026-01', -1), sasiedni('2025-12', 1)], ['2025-12', '2026-01']);
 });

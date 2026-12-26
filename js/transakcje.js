@@ -6,23 +6,23 @@ const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
 
 // id kategorii z pliku startowego → początki słów. Krótkie słowa (do 4 liter) muszą pasować w całości.
 const SLOWNIK = {
-  'kat-spozywcze': 'biedron lidl zabka auchan kaufland carrefour netto dino aldi lewiatan stokrotk intermarche piekarni warzywniak spozywcz zakupy',
-  'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad',
+  'kat-spozywcze': 'biedron lidl zabka auchan kaufland carrefour netto dino aldi lewiatan stokrotk intermarche piekarni warzywniak spozywcz transgourmet zakupy',
+  'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad amic mobilet',
   'kat-auto-i-transport-komunikacja-miejska': 'bilet mpk ztm uber bolt taxi jakdojade tramwaj autobus',
-  'kat-zdrowie-apteka-i-suplementy': 'aptek leki suplement',
-  'kat-zdrowie-lekarze-i-zabiegi': 'lekarz dentyst stomatolog badani wizyta',
-  'kat-dzieci-i-edukacja': 'przedszkol szkola szkoly podreczni',
+  'kat-zdrowie-apteka-i-suplementy': 'aptek leki suplement gemini',
+  'kat-zdrowie-lekarze-i-zabiegi': 'lekarz dentyst stomatolog badani wizyta szpital',
+  'kat-dzieci-i-edukacja': 'przedszkol szkola szkoly podreczni stolowk smyk',
   'kat-chemia-i-kosmetyki': 'rossmann hebe pepco drogeri',
-  'kat-odziez-i-obuwie': 'buty ubrani ubrania odziez spodnie kurtk reserved zalando ccc',
+  'kat-odziez-i-obuwie': 'buty ubrani ubrania odziez spodnie kurtk reserved zalando ccc sinsay mohito primark eobuwie modivo',
   'kat-zwierzeta': 'karma weteryna',
   'kat-mieszkanie-i-rachunki-prad': 'prad tauron enea energa',
   'kat-mieszkanie-i-rachunki-czynsz': 'czynsz',
   'kat-mieszkanie-i-rachunki-internet-i-telefon': 'internet telefon orange play plus',
-  'kat-jedzenie-na-miescie-i-przekaski': 'kawa kawiarni restaurac pizza pizzeri kebab obiad lody kfc sushi burger mcdonald cukierni',
+  'kat-jedzenie-na-miescie-i-przekaski': 'kawa kawiarni restaurac pizza pizzeri kebab obiad lody kfc sushi burger mcdonald cukierni glovo',
   'kat-rozrywka-sport-subskrypcje': 'kino teatr koncert basen silowni',
-  'kat-rozrywka-sport-subskrypcje-oprogramowanie-i-subskrypcje': 'netflix spotify youtube disney google icloud',
-  'kat-zakupy-osobiste-i-hobby': 'allegro amazon temu aliexpress',
-  'kat-dom-i-wyposazenie': 'ikea castorama leroy jysk obi',
+  'kat-rozrywka-sport-subskrypcje-oprogramowanie-i-subskrypcje': 'netflix spotify youtube disney google icloud storytel',
+  'kat-zakupy-osobiste-i-hobby': 'allegro amazon temu aliexpress vinted empik',
+  'kat-dom-i-wyposazenie': 'ikea castorama leroy jysk obi action tedi',
   'kat-podroze': 'hotel booking airbnb nocleg',
   'kat-prezenty-i-uroczystosci': 'prezent urodzin kwiaty kwiaciarni',
   'kat-wynagrodzenie': 'wyplat wynagrodz pensja premia',
@@ -56,7 +56,7 @@ export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (
 /** Przelew to dwa wiersze. Na liście zostaje wypływ, a wpływ tylko wtedy, gdy wypływu na niej nie ma. */
 export function bezDrugiejStrony(lista) {
   const wyplywy = new Set(lista.filter(t => t.typ === 'przelew-wyplyw').map(t => t.id_pary));
-  return lista.filter(t => t.typ !== 'przelew-wplyw' || !wyplywy.has(t.id_pary));
+  return lista.filter(t => t.typ !== 'przelew-wplyw' || !t.id_pary || !wyplywy.has(t.id_pary));
 }
 
 const NA_POCZATEK = ['Biedronka', 'Paliwo', 'Kawa', 'Apteka', 'Allegro'];

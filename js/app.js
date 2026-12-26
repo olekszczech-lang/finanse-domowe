@@ -13,6 +13,7 @@ import { ekran as dodaj } from './ekrany/dodaj.js';
 import { ekran as planowane, ileZaleglych } from './ekrany/planowane.js';
 import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
+import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
 
 /*
@@ -21,7 +22,7 @@ import { ekran as budzet } from './ekrany/budzet.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -29,6 +30,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],

@@ -45,4 +45,5 @@ test('częste zakupy, kolejność i przelewy na liście', () => {
   const wyplyw = { typ: 'przelew-wyplyw', id_pary: 'p' }, wplyw = { typ: 'przelew-wplyw', id_pary: 'p' };
   assert.deepEqual(bezDrugiejStrony([wplyw, wyplyw]), [wyplyw]);
   assert.deepEqual(bezDrugiejStrony([wplyw]), [wplyw]);
+  assert.equal(bezDrugiejStrony([{ typ: 'przelew-wyplyw' }, { typ: 'przelew-wplyw' }]).length, 2, 'dwa przelewy bez pary to dwa wpisy');
 });

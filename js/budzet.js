@@ -21,15 +21,16 @@ export function budzet(miesiac, { transakcje, otwarte, kategorie, konta, osoby, 
 
   for (const t of transakcje) {
     if (!t.data.startsWith(miesiac) || !czyLiczySie(t) || dziecka(t)) continue;
-    const f = filar(t, kategorie);
+    // Zwrot za zakup to wpływ z kategorią wydatku: zmniejsza wydatki, zamiast powiększać dochód.
+    const zwrot = t.typ === 'przychod' && filar({ ...t, typ: 'wydatek' }, kategorie), f = zwrot || filar(t, kategorie), kwota = zwrot ? -t.kwota : t.kwota;
     if (!f && t.typ !== 'przychod' && t.typ !== 'wydatek') continue;
     if (!wZlotowkach(t)) w.inneWaluty++;
-    else if (t.typ === 'przychod') w.wplywy += t.kwota;
+    else if (t.typ === 'przychod' && !zwrot) w.wplywy += t.kwota;
     else if (!f) w.bezKategorii += t.kwota;
     else {
       const k = kategorie.get(t.kategoria_id), id = t.typ === 'splata-oddana' ? 'raty' : t.typ === 'przelew-wyplyw' ? 'przelewy' : k?.rodzic_id || k?.id || 'bez';
-      w.filary[f].wydane += t.kwota;
-      w.filary[f].kategorie.set(id, (w.filary[f].kategorie.get(id) || 0) + t.kwota);
+      w.filary[f].wydane += kwota;
+      w.filary[f].kategorie.set(id, (w.filary[f].kategorie.get(id) || 0) + kwota);
     }
   }
   // Zaległości z poprzednich miesięcy też trzeba zapłacić w tym.
