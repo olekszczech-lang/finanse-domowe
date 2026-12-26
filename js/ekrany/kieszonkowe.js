@@ -18,8 +18,8 @@ const WSKAZOWKI = [
 let panel = null; // { co: 'ruch' | 'cel' | 'zakup' | 'oddane' | 'lista', id: konto dziecka, konto_id: wybrane konto rodzica } albo { co: 'dziecko' }
 addEventListener('hashchange', () => { panel = null; });
 
-const kontoDziecka = o => kontaAktywne().find(k => k.wlasciciel_id === o.id);
-const kategoria = () => {
+export const kontoDziecka = o => kontaAktywne().find(k => k.wlasciciel_id === o.id);
+export const kategoria = () => {
   const lista = wiersze('KATEGORIE').filter(k => !k.ukryta && k.grupa !== 'przychod' && /^kieszonkowe/i.test(k.nazwa));
   return (lista.find(k => k.rodzic_id) || lista[0])?.id || null;
 };
