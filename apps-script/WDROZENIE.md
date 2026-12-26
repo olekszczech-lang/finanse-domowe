@@ -45,6 +45,31 @@ Panel „Rozliczenia z mamą” zapisuje na Twoim Dysku plik `finanse-domowe-mos
 3. Otwórz panel i na dole strony „Panel” kliknij **Wyślij do aplikacji Finanse**. Przy pierwszym razie Claude zapyta o zgodę na zapis na Dysku. Później panel wysyła zmiany sam, gdy jest otwarty.
 4. W aplikacji otwórz **Paragony** i kliknij **Odśwież**.
 
+## 7. Krypto: ceny, alerty i konto OKX
+
+Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu, nigdy do aplikacji, czatu ani repozytorium.
+
+**Kod (jeśli robisz część 6 po raz pierwszy, zrób to razem, z jednym wdrożeniem)**
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script** i podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs).
+2. Przy napisie **Pliki** kliknij **+ → Skrypt**, nazwij go `Krypto`, usuń to, co w nim jest, i wklej [Krypto.gs](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Krypto.gs). Zapisz oba pliki (Ctrl+S).
+
+**Darmowy klucz do cen**
+
+3. Załóż konto na [CoinGecko API](https://www.coingecko.com/en/api/pricing), wybierz darmowy plan **Demo** i utwórz klucz. Bez klucza ceny często się nie pobiorą, bo limit dzielisz z innymi użytkownikami Google.
+4. Wybierz **Ustawienia projektu** (koło zębate) → **Właściwości skryptu → Dodaj właściwość skryptu**. Nazwa: `COINGECKO_KLUCZ`, wartość: klucz. Zapisz.
+
+**Konto OKX (niekonieczne)**
+
+5. Na stronie OKX utwórz klucz API z uprawnieniem **tylko Read**. Nie zaznaczaj Trade ani Withdraw. Adres IP zostaw pusty.
+6. Dodaj trzy właściwości skryptu: `OKX_KLUCZ` (API key), `OKX_SEKRET` (secret key) i `OKX_HASLO` (passphrase).
+
+**Sprawdzenie i wdrożenie**
+
+7. W edytorze wybierz funkcję **sprawdzGieldy** i kliknij **Uruchom**. Zgódź się na łączenie z zewnętrznymi usługami. W dzienniku zobaczysz, które źródła działają. Wynik nie zawiera kluczy ani kwot. Bybit EU może odmówić, bo blokuje adresy z USA, a z takich często korzysta Google.
+8. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
+9. Dla alertów uruchom raz funkcję **wlaczAlertyKrypto**. Najpierw musi działać bot z części 5. Rynek jest sprawdzany co 15 minut.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.

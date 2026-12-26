@@ -1,6 +1,7 @@
 // Namiastka usług Google, żeby prawdziwy Kod.gs dało się uruchomić w testach.
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 
 class Karta {
   constructor(nazwa) { this.nazwa = nazwa; this.k = [['']]; this.maxW = 1000; this.maxK = 26; }
@@ -35,7 +36,7 @@ function komorka(v) {
 }
 
 export function serwer() {
-  const karty = [], wlasc = new Map(), log = [], wyzwalacze = [], telegram = { nowe: [], wyslane: [] }, dysk = [];
+  const karty = [], wlasc = new Map(), log = [], wyzwalacze = [], telegram = { nowe: [], wyslane: [] }, dysk = [], siec = { odpowiedz: null };
   const wyjscie = t => ({ t, setMimeType() { return this; } });
   const ss = {
     getSheets: () => karty,
@@ -43,22 +44,35 @@ export function serwer() {
     insertSheet: n => { const k = new Karta(n); karty.push(k); return k; },
     deleteSheet: k => karty.splice(karty.indexOf(k), 1),
   };
+  // siec.odpowiedz(url, opcje) zwraca treść albo { kod } zamiast prawdziwego internetu.
+  const odpowiedz = (url, o) => { const t = siec.odpowiedz(url, o); return { getResponseCode: () => t.kod || 200, getContentText: () => JSON.stringify(t) }; };
   const g = vm.createContext({
     console: { log: t => log.push(t) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v) }) },
     DriveApp: { searchFiles: () => { const l = dysk.filter(f => !f.kosz); return { hasNext: () => l.length > 0, next: () => l.shift() }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    ScriptApp: { getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
-    UrlFetchApp: { fetch: (url, o) => { if (url.endsWith('/sendMessage')) telegram.wyslane.push(JSON.parse(o.payload)); return { getContentText: () => JSON.stringify({ ok: true, result: url.endsWith('/getUpdates') ? telegram.nowe : {} }) }; } },
+    ScriptApp: { getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
+    UrlFetchApp: {
+      fetch: (url, o) => {
+        if (!url.startsWith('https://api.telegram.org/')) return odpowiedz(url, o);
+        if (url.endsWith('/sendMessage')) telegram.wyslane.push(JSON.parse(o.payload));
+        return { getContentText: () => JSON.stringify({ ok: true, result: url.endsWith('/getUpdates') ? telegram.nowe : {} }) };
+      },
+      fetchAll: l => l.map(o => odpowiedz(o.url, o)),
+    },
     ContentService: { createTextOutput: wyjscie, MimeType: { JSON: 'json' } },
-    Utilities: { getUuid: () => crypto.randomUUID() },
+    Utilities: {
+      getUuid: () => crypto.randomUUID(), base64Encode: b => b.toString('base64'),
+      computeHmacSha256Signature: (t, k) => createHmac('sha256', k).update(t).digest(),
+      formatDate: (d, strefa) => new Intl.DateTimeFormat('sv-SE', { timeZone: strefa }).format(d),
+    },
   });
-  vm.runInContext(readFileSync(new URL('../apps-script/Kod.gs', import.meta.url), 'utf8'), g);
+  for (const p of ['Kod.gs', 'Krypto.gs']) vm.runInContext(readFileSync(new URL('../apps-script/' + p, import.meta.url), 'utf8'), g);
   g.przygotuj();
   const surowo = tresc => g.doPost({ postData: { contents: tresc } }).t;
   return {
-    log, ss, surowo, g, wlasc, telegram, wyzwalacze, dysk,
+    log, ss, surowo, g, wlasc, telegram, wyzwalacze, dysk, siec,
     tokeny: { wlasciciel: wlasc.get('TOKEN_osoba-1'), partner: wlasc.get('TOKEN_osoba-2') },
     wywolaj: (token, akcja, dane = {}) => JSON.parse(surowo(JSON.stringify({ token, akcja, ...dane }))),
   };

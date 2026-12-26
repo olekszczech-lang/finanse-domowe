@@ -54,7 +54,7 @@ export const ekran = {
     <section class="karta"><h2>Dane</h2><button type="button" class="link" data-akcja="kopia">Pobierz kopię danych</button>
       <label class="link">Wczytaj plik startowy albo kopię<input type="file" accept=".json,application/json" data-zmiana="plik" class="tylko-czytnik"></label>
       <p class="cichy">Wczytanie dodaje brakujące wpisy i nie zmienia tych, które już są.</p>${wersja ? `<p class="cichy">Wersja aplikacji: ${esc(wersja)}</p>` : ''}</section>
-    <section class="karta"><h2>Pozostałe połączenia</h2><p class="cichy">Panel z paragonami łączy się w zakładce <a href="#skrzynka">Paragony</a>. One River, Bybit EU i OKX pojawią się tutaj razem ze swoimi modułami.</p></section></div>`;
+    <section class="karta"><h2>Pozostałe połączenia</h2><p class="cichy">Panel z paragonami łączy się w zakładce <a href="#skrzynka">Paragony</a>. OKX i ceny monet są w zakładce <a href="#krypto">Krypto</a>. One River pojawi się tutaj razem ze swoim modułem.</p></section></div>`;
   },
   akcje: {
     async krok(el) {
