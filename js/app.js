@@ -59,7 +59,7 @@ function rysuj() {
   // Niezapisany tekst i fokus przeżywają przerysowanie, np. gdy w tle przyszły zmiany z Arkusza.
   const wpisane = new Map([...widok.querySelectorAll('input[name]:not([type=file])')].filter(i => i.value !== i.defaultValue).map(i => [i.name, i.value]));
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
-  const przewiniete = [...widok.querySelectorAll('.pasek[id],.kafle')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
+  const przewiniete = [...widok.querySelectorAll('.pasek[id]')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
   const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1>${pytajnik(t)}${t === 'zgloszenia' ? '' : przyciskZgloszenia}</div>`;
   widok.innerHTML = naglowek + e.render();

@@ -8,7 +8,7 @@ import { splata, poEdycji } from '../odroczone.js';
 import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
 
 const pusty = () => ({ rodzaj: 'wydatek', kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
@@ -36,18 +36,36 @@ const pasek = (id, html) => `<div class="pasek" id="${id}">${html}</div>`;
 function konta(akcja, wybrane, opis) {
   const lista = kontaAktywne(), obecne = znajdz('KONTA', wybrane);
   if (obecne && !lista.includes(obecne)) lista.push(obecne);
-  return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa]), wybrane, { akcja }, opis));
+  return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa, klasaKonta(k)]), wybrane, { akcja }, opis));
 }
 
 /** Kategorie rysują się osobno, bo zmieniają się podczas pisania nazwy. */
 function kategorie() {
   const id = kategoria(), k = znajdz('KATEGORIE', id), glowna = k?.rodzic_id || id;
-  const lista = kategorieDla(s.rodzaj), obecna = znajdz('KATEGORIE', glowna);
-  if (obecna && !lista.includes(obecna)) lista.push(obecna);
-  const pod = glowna ? podkategorie(glowna) : [];
-  return `<div class="kafle" id="d-kafle" role="group" aria-label="Kategoria">${lista.map(x => `<button type="button" aria-pressed="${x.id === glowna}" class="k-${esc(x.grupa)}" data-akcja="kategoria" data-id="${esc(x.id)}">${ikona(x.ikona, 24)}<span>${esc(x.nazwa)}</span></button>`).join('')}</div>
+  const g = znajdz('KATEGORIE', glowna), pod = g ? podkategorie(glowna) : [];
+  return `<button type="button" class="d-wybrana${g ? ' k-' + esc(g.grupa) : ''}" data-akcja="wybierz"><i>${ikona(g?.ikona, 32)}</i><span><b>${esc(g?.nazwa || 'Wybierz kategorię')}</b><small>${g ? 'Dotknij, żeby zmienić kategorię' : 'Teraz wpis jest bez kategorii'}</small></span>${ikona('dol', 20)}</button>
     ${pod.length ? pasek('d-pod', wybor(pod.map(p => [p.id, p.nazwa]), id, { akcja: 'podkategoria', id: glowna }, 'Podkategoria')) : ''}`;
 }
+// Okno jest poza #widok, więc przerysowanie ekranu go nie zamyka.
+const okno = document.getElementById('kategorie');
+function wybierzKategorie() {
+  const id = kategoria();
+  okno.innerHTML = `<div class="naglowek"><h2 id="kat-tytul">Wybierz kategorię</h2><button type="button" class="ciemny" data-zamknij>Zamknij</button></div>
+    <div class="i-tresc">${kafle(kategorieDla(s.rodzaj), znajdz('KATEGORIE', id)?.rodzic_id || id, 'kategoria')}${id ? przycisk('Bez kategorii', { wartosc: '' }) : ''}</div>`;
+  okno.showModal();
+}
+okno.addEventListener('click', z => {
+  const el = z.target.closest('[data-wartosc]');
+  if (el) {
+    const nowa = el.dataset.wartosc || null, obecna = kategoria();
+    // Ta sama kategoria główna nie kasuje wybranej podkategorii.
+    s.kategoria_id = nowa && znajdz('KATEGORIE', obecna)?.rodzic_id === nowa ? obecna : nowa;
+    s.reczna = true;
+  } else if (z.target !== okno && !z.target.closest('[data-zamknij]')) return;
+  okno.close();
+  dispatchEvent(new Event('odrysuj'));
+});
+addEventListener('hashchange', () => okno.close());
 function podsumowanie() {
   const z = znajdz('KONTA', zKonta())?.nazwa || 'brak konta';
   if (s.rodzaj === 'przelew') return `${z} → ${znajdz('KONTA', s.na_id)?.nazwa || 'wybierz konto'}`;
@@ -128,7 +146,7 @@ export const ekran = {
       s.reczna = false;
       s.konto_id = kontaAktywne().some(k => k.id === c.konto_id) ? c.konto_id : null;
     },
-    kategoria(el) { const juz = kategoria() === el.dataset.id; s.kategoria_id = juz ? null : el.dataset.id; s.reczna = true; },
+    wybierz: wybierzKategorie,
     podkategoria(el) { s.kategoria_id = kategoria() === el.dataset.wartosc ? el.dataset.id : el.dataset.wartosc; s.reczna = true; },
     konto(el) { s.konto_id = el.dataset.wartosc; },
     na(el) { s.na_id = el.dataset.wartosc; },

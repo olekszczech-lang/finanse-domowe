@@ -7,7 +7,7 @@ import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
 import { zeSplatami } from '../odroczone.js';
 import { otwarteDlaParagonow as otwarte, dataTxt } from './planowane.js';
@@ -81,7 +81,7 @@ addEventListener('hashchange', () => { if (location.hash !== '#skrzynka') s = nu
 /** Kafelki jak przy dodawaniu wpisu. Kategoria z podkategoriami zostaje otwarta, żeby dało się ją doprecyzować. */
 function kafelki(lista, co) {
   const k = znajdz('KATEGORIE', co), glowna = k?.rodzic_id || co, pod = lista.some(x => x.id === glowna) ? podkategorie(glowna) : [];
-  return `<div class="kafle" role="group" aria-label="Kategoria">${lista.map(x => `<button type="button" aria-pressed="${x.id === glowna}" class="k-${esc(x.grupa)}" data-akcja="co" data-wartosc="${esc(x.id)}">${ikona(x.ikona, 24)}<span>${esc(x.nazwa)}</span></button>`).join('')}</div>
+  return `${kafle(lista, glowna, 'co')}
     ${pod.length ? wybor(pod.map(p => [p.id, p.nazwa]), co, { akcja: 'co' }, 'Podkategoria') : ''}`;
 }
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;

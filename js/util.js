@@ -25,7 +25,7 @@ export function komunikat(tekst, cofnij, napis = 'Cofnij') {
 // Drobne elementy wspólne dla ekranów. `dane` trafia do akcji jako el.dataset.
 const atrybuty = dane => Object.entries(dane).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
 export const przycisk = (napis, dane, klasa = 'ciemny') => `<button type="button" class="${klasa}"${atrybuty(dane)}>${esc(napis)}</button>`;
-/** opcje: [[wartosc, napis]] */
-export const wybor = (opcje, wybrana, dane, opis) => `<div class="wybor" role="group" aria-label="${esc(opis)}">${opcje.map(([w, n]) =>
-  `<button type="button" aria-pressed="${w === wybrana}"${atrybuty({ ...dane, wartosc: w })}>${esc(n)}</button>`).join('')}</div>`;
+/** opcje: [[wartosc, napis, klasa]], klasa niekonieczna */
+export const wybor = (opcje, wybrana, dane, opis) => `<div class="wybor" role="group" aria-label="${esc(opis)}">${opcje.map(([w, n, klasa]) =>
+  `<button type="button"${klasa ? ` class="${klasa}"` : ''} aria-pressed="${w === wybrana}"${atrybuty({ ...dane, wartosc: w })}>${esc(n)}</button>`).join('')}</div>`;
 export const przelacznik = (napis, wlaczony, dane) => `<button type="button" role="switch" class="przelacznik" aria-checked="${!!wlaczony}"${atrybuty(dane)}><span>${esc(napis)}</span><i aria-hidden="true"></i></button>`;

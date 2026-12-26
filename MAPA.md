@@ -27,7 +27,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
-| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu) | `wpisy`, `transakcje` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
 | `js/ekrany/planowane.js` | `ekran`, `platnosc(w)` (wiersz z przyciskami) i `akcjePlatnosci` (trzeba dodać do akcji ekranu), `kartaZaleglych(ile)`, `stanWydatkow()`, `ileZaleglych()`, `otwarte(doDnia)` (niezapłacone terminy), `otwarteDlaParagonow()`, `otwarteDlaImportu()`, `splatyOdroczone(konto_id)`, `wplata(w)` (wpisy zamykające termin), `nowaPlanowana(pola)` i `formularzPlanowanej()` (formularz na innym ekranie), `dataTxt(data)` | `wpisy`, `planowane` |
@@ -64,7 +64,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 
 | Tabela | Pola |
 |---|---|
-| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`; konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
+| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota), `krypto_nietypowe`, `krypto_konto_okx` |

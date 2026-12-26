@@ -17,6 +17,15 @@ export const druga = t => wiersze('TRANSAKCJE').find(x => x.id_pary === t.id_par
 export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
   .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
 
+/** Siatka ikon głównych kategorii. Dotknięcie wywołuje `akcja` z data-wartosc. */
+export const kafle = (lista, wybrana, akcja) => `<div class="kafle" role="group" aria-label="Kategoria">${lista.map(k => `<button type="button" aria-pressed="${k.id === wybrana}" class="k-${esc(k.grupa)}" data-akcja="${akcja}" data-wartosc="${esc(k.id)}"><i>${ikona(k.ikona, 28)}</i><span>${esc(k.nazwa)}</span></button>`).join('')}</div>`;
+
+/** Kolory kont: nazwa z pola `kolor` → napis. Barwy są w app.css jako .kol-<nazwa>. */
+export const KOLORY = { czerwony: 'Czerwony', pomaranczowy: 'Pomarańczowy', zolty: 'Żółty', zielony: 'Zielony', turkusowy: 'Turkusowy', niebieski: 'Niebieski', fioletowy: 'Fioletowy', rozowy: 'Różowy', brazowy: 'Brązowy' };
+export const klasaKonta = k => k && Object.hasOwn(KOLORY, k.kolor ?? '') ? 'kol kol-' + k.kolor : '';
+/** Kropka w kolorze konta przed jego nazwą; nic, gdy konto nie ma koloru. */
+export const kropka = k => klasaKonta(k) && `<i class="kropka ${klasaKonta(k)}" aria-hidden="true"></i>`;
+
 /** Wiersz listy. dane trafiają do akcji, wybrany: true/false w trybie zaznaczania. */
 export function wpis(t, dane, wybrany) {
   const k = znajdz('KATEGORIE', t.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
@@ -28,7 +37,7 @@ export function wpis(t, dane, wybrany) {
   const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
   return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
-    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + esc(nazwaKonta)}</small></span>
+    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}</small></span>
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 
