@@ -1,4 +1,5 @@
 // Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
+import { pasujeDoRaty, splata } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { czyWplyw, ileDni } from './planowane.js';
@@ -156,11 +157,16 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
       if (!r.wlasny && (r.sklep || !domownicy.some(o => slowa.includes(o)))) return null;
       return 'konto:' + (konta.find(k => k.id !== konto.id && !k.ukryte && waluta(k.id) === waluta(konto.id) && uprosc(r.opis).includes(uprosc(k.nazwa)))?.id || '');
     };
+    // Spłata Allegro Pay nie jest wydatkiem, bo wydatkiem był zakup. Bez otwartego zakupu nie zgadujemy.
+    const splaca = () => {
+      const k = znak < 0 && konta.find(x => x.splata_z && (r.nazwa + r.opis).toLowerCase().replace(/\s/g, '').includes(x.nazwa.toLowerCase().replace(/\s/g, '')));
+      return k && otwarte.some(w => w.p.konto_do_id === k.id && !(w.p.data_zakupu > data)) ? 'konto:' + k.id : null;
+    };
     const pasuje = t => t.suma === znak * kwota, taSama = t => uprosc(t.nazwa) === uprosc(r.nazwa) ? 0 : 0.5;
     const wpis = wez(reczne, t => t.id, pasuje, 3.5, t => Math.min(blisko(t.data), blisko(t.planowany_termin)) + taSama(t));
     const para = !wpis && !r.sklep && wez(strony, t => t.id, t => t.kwota === kwota && kierunek(t.typ) === -znak, 3, t => blisko(t.data));
-    const plan = !wpis && !para && wez(otwarte, w => w.klucz, w => w.p.konto_id === konto.id && w.zostalo === kwota && czyWplyw(w.p.typ) === znak > 0, 7, w => blisko(w.kiedy));
-    p.co = wpis ? 'wpis:' + wpis.id : para ? 'para:' + para.id : plan ? 'plan:' + plan.klucz : uczone() ?? wlasny() ?? kategoria();
+    const plan = !wpis && !para && wez(otwarte, w => w.klucz, w => w.p.konto_id === konto.id && pasujeDoRaty(w, kwota) && czyWplyw(w.p.typ) === znak > 0, 7, w => blisko(w.kiedy));
+    p.co = wpis ? 'wpis:' + wpis.id : para ? 'para:' + para.id : plan ? 'plan:' + plan.klucz : splaca() ?? uczone() ?? wlasny() ?? kategoria();
     p.wpisy = wpis?.wpisy;
     pozycje.push(p);
   }
@@ -183,6 +189,8 @@ export function rodzajWpisu(co, znak, otwarte) {
 /** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. */
 export function doZapisu(pozycje, konto_id, otwarte) {
   const import_id = crypto.randomUUID(), teraz = Date.now(), zmiany = [];
+  // Kopia, bo splata() odejmuje od terminów. Wskazane wprost nie są do wzięcia przez inne operacje.
+  const wskazane = new Set(pozycje.map(p => p.co)), terminy = otwarte.map(w => ({ ...w })), wolne = terminy.filter(w => !wskazane.has('plan:' + w.klucz));
   const nowy = ({ id, ...pola }) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola: { status: 'zapisana', import_id, ...pola }, gdyCofniete: { status: 'anulowana', odcisk: null } });
   const popraw = (id, pola) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola });
   pozycje.forEach((p, i) => {
@@ -191,7 +199,13 @@ export function doZapisu(pozycje, konto_id, otwarte) {
     if (rodzaj === 'wpis') return (p.wpisy || [id]).forEach(w => popraw(w, { odcisk: p.odcisk }));
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
     const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };
-    if (rodzaj === 'konto' && id) {
+    const raty = !minus && rodzaj === 'konto' ? [] : rodzaj === 'konto' ? wolne.filter(w => w.p.konto_do_id === id) : rodzaj === 'plan' ? terminy.filter(w => w.klucz === id && w.p.konto_do_id) : [];
+    if (raty.length) {
+      const s = splata({ z: konto_id, na: raty[0].p.konto_do_id, kwota, data, nazwa }, raty);
+      // Nazwa z banku zostaje w opisie, a odcisk ma tylko strona, którą widać w wyciągu.
+      for (const t of s.wpisy) nowy(t.konto_id === konto_id ? { ...pola, ...t, opis: `${nazwa}, ${opis}`.slice(0, 200) } : { ...t, dodano: pola.dodano });
+      zmiany.push(...s.inne);
+    } else if (rodzaj === 'konto' && id) {
       const para = przelew({ z: minus ? konto_id : id, na: minus ? id : konto_id, kwota, data, nazwa });
       for (const s of para) nowy(s.konto_id === konto_id ? { ...s, ...pola } : { ...s, dodano: pola.dodano });
     } else if (rodzaj === 'konto') nowy({ ...pola, typ: minus ? 'przelew-wyplyw' : 'przelew-wplyw' });

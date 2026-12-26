@@ -1,8 +1,9 @@
 // Wspólne dla ekranów, które pokazują albo zapisują transakcje.
-import { wiersze, znajdz, zapisz, kontaAktywne, ustawienie } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, ustawienie } from '../dane.js';
 import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
+import { zeSplatami, poStatusie } from '../odroczone.js';
 import { kluczKonta } from './ustawienia.js';
 
 export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
@@ -16,6 +17,15 @@ export const druga = t => wiersze('TRANSAKCJE').find(x => x.id_pary === t.id_par
 export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
   .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
 
+/** Siatka ikon głównych kategorii. Dotknięcie wywołuje `akcja` z data-wartosc. */
+export const kafle = (lista, wybrana, akcja) => `<div class="kafle" role="group" aria-label="Kategoria">${lista.map(k => `<button type="button" aria-pressed="${k.id === wybrana}" class="k-${esc(k.grupa)}" data-akcja="${akcja}" data-wartosc="${esc(k.id)}"><i>${ikona(k.ikona, 28)}</i><span>${esc(k.nazwa)}</span></button>`).join('')}</div>`;
+
+/** Kolory kont: nazwa z pola `kolor` → napis. Barwy są w app.css jako .kol-<nazwa>. */
+export const KOLORY = { czerwony: 'Czerwony', pomaranczowy: 'Pomarańczowy', zolty: 'Żółty', zielony: 'Zielony', turkusowy: 'Turkusowy', niebieski: 'Niebieski', fioletowy: 'Fioletowy', rozowy: 'Różowy', brazowy: 'Brązowy' };
+export const klasaKonta = k => k && Object.hasOwn(KOLORY, k.kolor ?? '') ? 'kol kol-' + k.kolor : '';
+/** Kropka w kolorze konta przed jego nazwą; nic, gdy konto nie ma koloru. */
+export const kropka = k => klasaKonta(k) && `<i class="kropka ${klasaKonta(k)}" aria-hidden="true"></i>`;
+
 /** Wiersz listy. dane trafiają do akcji, wybrany: true/false w trybie zaznaczania. */
 export function wpis(t, dane, wybrany) {
   const k = znajdz('KATEGORIE', t.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
@@ -27,14 +37,15 @@ export function wpis(t, dane, wybrany) {
   const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
   return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
-    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + esc(nazwaKonta)}</small></span>
+    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}</small></span>
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 
 /** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. tresc: własny napis w dymku. */
 export async function dodajWpisy(pola, inne = [], tresc = '') {
   const dodano = new Date().toISOString();
-  const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })).concat(inne));
+  const zmiany = pola.map(({ id = crypto.randomUUID(), ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } }));
+  const { cofnij } = await zapisz(zeSplatami(zmiany, mapa('KONTA')).concat(inne));
   const [p] = pola, k = znajdz('KONTA', p.konto_id);
   komunikat(`${tresc || `Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}`}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
 }
@@ -49,8 +60,9 @@ export async function ustawStatus(idy, status) {
     if (!d) throw new Error(`Wpis „${t.nazwa}” może zmienić tylko osoba, która widzi oba konta.`);
     wszystkie.add(d.id);
   }
-  const { cofnij } = await zapisz([...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })));
-  komunikat(status === 'anulowana' ? (idy.length > 1 ? 'Anulowano wpisy: ' + idy.length : 'Anulowano wpis') : 'Przywrócono wpis', cofnij);
+  const { inne, uwaga } = poStatusie([...wszystkie].map(id => znajdz('TRANSAKCJE', id)), status, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE') });
+  const { cofnij } = await zapisz([...[...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })), ...inne]);
+  komunikat((status === 'anulowana' ? (idy.length > 1 ? 'Anulowano wpisy: ' + idy.length : 'Anulowano wpis') : 'Przywrócono wpis') + (uwaga && '. ' + uwaga), cofnij);
 }
 
 export function nazwaDnia(d) {

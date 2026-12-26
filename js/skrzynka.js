@@ -107,7 +107,7 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
     }
     if (wpis && !i) zmiany.push({ tabela: 'TRANSAKCJE', id: wpis.id, pola: wspolne });
     else zmiany.push({ tabela: 'TRANSAKCJE', pola: { status: 'zapisana', dodano, konto_id: wpis?.konto_id || konto_id, data: wpis?.data || data, ...wspolne,
-      ...(wpis?.odcisk ? { odcisk: wpis.odcisk } : {}), ...(wpis?.import_id ? { import_id: wpis.import_id } : {}) }, gdyCofniete: { status: 'anulowana', odcisk: null } });
+      ...(wpis?.odcisk ? { odcisk: wpis.odcisk } : {}), ...(wpis?.import_id ? { import_id: wpis.import_id } : {}), ...(wpis?.splata_id ? { splata_id: wpis.splata_id } : {}) }, gdyCofniete: { status: 'anulowana', odcisk: null } });
     zmiany.push(...inne);
   });
   return zmiany;

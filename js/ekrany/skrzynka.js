@@ -7,9 +7,10 @@ import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
-import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
+import { zeSplatami } from '../odroczone.js';
+import { otwarteDlaParagonow as otwarte, dataTxt } from './planowane.js';
 import { nazwaMiesiaca } from './transakcje.js';
 
 const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
@@ -80,7 +81,7 @@ addEventListener('hashchange', () => { if (location.hash !== '#skrzynka') s = nu
 /** Kafelki jak przy dodawaniu wpisu. Kategoria z podkategoriami zostaje otwarta, żeby dało się ją doprecyzować. */
 function kafelki(lista, co) {
   const k = znajdz('KATEGORIE', co), glowna = k?.rodzic_id || co, pod = lista.some(x => x.id === glowna) ? podkategorie(glowna) : [];
-  return `<div class="kafle" role="group" aria-label="Kategoria">${lista.map(x => `<button type="button" aria-pressed="${x.id === glowna}" class="k-${esc(x.grupa)}" data-akcja="co" data-wartosc="${esc(x.id)}">${ikona(x.ikona, 24)}<span>${esc(x.nazwa)}</span></button>`).join('')}</div>
+  return `${kafle(lista, glowna, 'co')}
     ${pod.length ? wybor(pod.map(p => [p.id, p.nazwa]), co, { akcja: 'co' }, 'Podkategoria') : ''}`;
 }
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
@@ -188,7 +189,8 @@ export const ekran = {
       const wpis = s.wpis || (rodzaj === 'wpis' ? znajdz('TRANSAKCJE', id) : null);
       if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       if (!wpis && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
-      const { cofnij } = await zapisz(rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)));
+      const zmiany = rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)).map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
+      const { cofnij } = await zapisz(wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA')));
       komunikat(s.wpis ? 'Podzielono: ' + s.nazwa : 'Zatwierdzono: ' + s.nazwa, cofnij);
       const powrot = s.wpis;
       s = null;

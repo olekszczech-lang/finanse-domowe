@@ -51,6 +51,6 @@ export function zmianaKwoty(t, kwota, transakcje) {
   const platnosc_id = t.platnosc_id || 'podzial:' + t.id;
   return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota, platnosc_id } }, ...dziecka,
     { tabela: 'TRANSAKCJE', id, gdyCofniete: { status: 'anulowana', odcisk: null }, pola: { typ: 'wydatek', status: 'zapisana', kwota: wlasna, data: t.data, konto_id: t.konto_id, kategoria_id,
-      nazwa: t.nazwa, opis: 'Część bez zwrotu', platnosc_id, odcisk: t.odcisk ?? null, import_id: t.import_id ?? null, dodano: t.dodano ?? null } }];
+      nazwa: t.nazwa, opis: 'Część bez zwrotu', platnosc_id, odcisk: t.odcisk ?? null, import_id: t.import_id ?? null, dodano: t.dodano ?? null, ...(t.splata_id ? { splata_id: t.splata_id } : {}) } }];
 }
 const anuluj = (id, transakcje) => transakcje.has(id) ? [{ tabela: 'TRANSAKCJE', id, pola: { status: 'anulowana', odcisk: null } }] : [];

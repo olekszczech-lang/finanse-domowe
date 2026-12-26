@@ -5,7 +5,7 @@ import { uprosc } from '../transakcje.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../wyciagi.js';
 import { esc, komunikat, przycisk } from '../util.js';
 import { opcjeKategorii, kategorieDla, osobyRozliczen, dlaKogo } from './wpisy.js';
-import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
+import { otwarteDlaImportu as otwarte, dataTxt } from './planowane.js';
 
 let s = null; // { wyciag, konto_id, pozycje, juz, historia, historiaDo }
 
@@ -32,7 +32,7 @@ function opcje([p]) {
     : rodzaj === 'para' ? opcja(p.co, `Przelew, druga strona: ${znajdz('KONTA', bez.konto_id)?.nazwa}`, p.co)
     : rodzaj === 'plan' ? opcja(p.co, 'Zaplanowane: ' + znajdz('PLANOWANE', id.slice(0, id.lastIndexOf(':')))?.nazwa, p.co) : '';
   return `${szczegolna}${opcja('', 'Bez kategorii', p.co)}${opcja('pomin', 'Pomiń', p.co)}
-    <optgroup label="${minus ? 'Przelew własny na konto' : 'Przelew własny z konta'}">${kontaAktywne().filter(k => k.id !== s.konto_id && (k.waluta || 'PLN') === s.wyciag.waluta).map(k => opcja('konto:' + k.id, 'Przelew: ' + k.nazwa, p.co)).join('')}${opcja('konto:', 'Przelew: inne moje konto', p.co)}</optgroup>
+    <optgroup label="${minus ? 'Przelew własny na konto' : 'Przelew własny z konta'}">${kontaAktywne().filter(k => k.id !== s.konto_id && (k.waluta || 'PLN') === s.wyciag.waluta).map(k => opcja('konto:' + k.id, (k.splata_z && minus ? 'Spłata: ' : 'Przelew: ') + k.nazwa, p.co)).join('')}${opcja('konto:', 'Przelew: inne moje konto', p.co)}</optgroup>
     ${osobyRozliczen().length ? `<optgroup label="Rozliczenia">${osobyRozliczen().map(o => opcja('osoba:' + o.id, minus ? dlaKogo(o) : 'Oddaje: ' + o.nazwa, p.co)).join('')}</optgroup>` : ''}
     ${minus ? '' : `<optgroup label="Przychód">${opcjeKategorii(kategorieDla('przychod'), p.co)}</optgroup>`}
     <optgroup label="${minus ? 'Wydatek' : 'Zwrot za zakup'}">${opcjeKategorii(kategorieDla('wydatek'), p.co)}</optgroup>`;

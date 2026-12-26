@@ -1,5 +1,5 @@
 // Wydatki i plan w wybranym okresie, podzielone na słupki wykresu. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
-import { czyLiczySie } from './pieniadze.js';
+import { czyLiczySie, ruch } from './pieniadze.js';
 import { zalicz, sasiedni, dziecka, wZlotowkach } from './budzet.js';
 import { dodajDni, ileDni, czyWplyw } from './planowane.js';
 import { uprosc } from './transakcje.js';
@@ -35,45 +35,57 @@ export function odcinki({ od, doDnia }, krok) {
   return lista;
 }
 
+const POZYCZKI = /^(pozyczka|splata)/;
 /**
- * Wydatki okresu według tych samych zasad co budżet. dane: { transakcje, kategorie, konta, osoby }.
- * kategorie: Map(id → { kwota, filar, slupki: [kwota], pod: Map(id podkategorii | '' → kwota) }).
+ * Przepływy okresu według tych samych zasad co budżet. dane: { transakcje, kategorie, konta, osoby }.
+ * strony.wydatki i strony.wplywy: { kategorie: Map(id → { kwota, slupki: [kwota], pod: Map(id podkategorii | '' → kwota), wpisy }), nazwy }.
+ * pozyczki: oddane i pożyczone Tobie minus Twoje pożyczki i spłaty (bez rat z planu, bo te są w wydatkach). wynik: o ile przybyło po wszystkim.
  */
 export function analiza(okres, { transakcje, ...reszta }, krok = dobierzKrok(okres)) {
-  const w = { krok, wydatki: 0, wplywy: 0, odlozone: 0, dlaInnych: 0, inneWaluty: 0, kategorie: new Map(), nazwy: new Map(),
-    slupki: odcinki(okres, krok).map(o => ({ ...o, wplywy: 0, wydatki: 0, potrzeby: 0, zachcianki: 0, bez: 0 })) };
+  const strona = () => ({ kategorie: new Map(), nazwy: new Map() });
+  const w = { krok, wydatki: 0, wplywy: 0, odlozone: 0, pozyczki: 0, dlaInnych: 0, inneWaluty: 0, strony: { wydatki: strona(), wplywy: strona() },
+    slupki: odcinki(okres, krok).map(o => ({ ...o, wplywy: 0, wydatki: 0, potrzeby: 0, zachcianki: 0, bez: 0, odlozone: 0, pozyczki: 0 })) };
   for (const t of transakcje) {
     if (t.data < okres.od || t.data > okres.doDnia) continue;
-    if (t.typ === 'pozyczka-udzielona' && czyLiczySie(t) && wZlotowkach(t, reszta.konta)) w.dlaInnych += t.kwota;
-    const p = zalicz(t, reszta);
-    if (!p) continue;
-    const i = w.slupki.findIndex(s => t.data <= s.doDnia), s = w.slupki[i];
-    if (p.co === 'waluta') w.inneWaluty++;
-    else if (p.co === 'wplyw') { w.wplywy += p.kwota; s.wplywy += p.kwota; }
-    else if (p.co === 'majatek') w.odlozone += p.kwota;
+    const p = zalicz(t, reszta), i = w.slupki.findIndex(s => t.data <= s.doDnia), s = w.slupki[i], dodaj = (pole, kwota) => { w[pole] += kwota; s[pole] += kwota; };
+    if (!p) {
+      if (!POZYCZKI.test(t.typ) || !czyLiczySie(t) || dziecka(t, reszta.konta, reszta.osoby)) continue;
+      if (!wZlotowkach(t, reszta.konta)) { w.inneWaluty++; continue; }
+      dodaj('pozyczki', ruch(t));
+      if (t.typ === 'pozyczka-udzielona') w.dlaInnych += t.kwota;
+    } else if (p.co === 'waluta') w.inneWaluty++;
+    else if (p.co === 'majatek') dodaj('odlozone', p.kwota);
     else {
-      w.wydatki += p.kwota; s.wydatki += p.kwota; s[p.co] += p.kwota;
-      const k = w.kategorie.get(p.id) || { kwota: 0, filar: p.co, slupki: w.slupki.map(() => 0), pod: new Map() };
+      const pole = p.co === 'wplyw' ? 'wplywy' : 'wydatki', { kategorie, nazwy } = w.strony[pole];
+      dodaj(pole, p.kwota);
+      if (pole === 'wydatki') s[p.co] += p.kwota;
+      const k = kategorie.get(p.id) || { kwota: 0, slupki: w.slupki.map(() => 0), pod: new Map(), wpisy: [] };
       const pod = reszta.kategorie.get(t.kategoria_id)?.rodzic_id ? t.kategoria_id : '';
-      k.kwota += p.kwota; k.slupki[i] += p.kwota; k.pod.set(pod, (k.pod.get(pod) || 0) + p.kwota);
-      w.kategorie.set(p.id, k);
-      const n = w.nazwy.get(uprosc(t.nazwa)) || { nazwa: t.nazwa || 'Bez nazwy', kwota: 0, razy: 0 };
+      k.kwota += p.kwota; k.slupki[i] += p.kwota; k.pod.set(pod, (k.pod.get(pod) || 0) + p.kwota); k.wpisy.push(t);
+      kategorie.set(p.id, k);
+      const n = nazwy.get(uprosc(t.nazwa)) || { nazwa: t.nazwa || 'Bez nazwy', kwota: 0, razy: 0 };
       n.kwota += p.kwota; n.razy += p.kwota > 0 ? 1 : 0;
-      w.nazwy.set(uprosc(t.nazwa), n);
+      nazwy.set(uprosc(t.nazwa), n);
     }
   }
+  const wynik = x => x.wplywy - x.wydatki - x.odlozone + x.pozyczki;
+  let narastajaco = 0;
+  for (const s of w.slupki) { s.wynik = wynik(s); s.narastajaco = narastajaco += s.wynik; }
+  w.wynik = wynik(w);
   return w;
 }
 
 /**
  * Niezapłacone terminy od dziś do `doDnia`. Zaległe płatności liczą się na dziś, a spóźnione wpływy tylko w `spoznione`.
  * naKontach: pieniądze do wydania dziś; stan: [{ data, kwota, co }] dzień po dniu, tylko z kont do wydania.
+ * kategorie: Map(id kategorii głównej | 'raty' | 'bez' → { kwota, terminy }). konta: zobacz potrzebyKont.
  */
-export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, konta, osoby }) {
+export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, konta, osoby }) {
   const krok = ileDni(dzis, doDnia) > 92 ? 'miesiac' : 'tydzien', zmiany = new Map();
-  const w = { krok, wydatki: 0, wplywy: 0, zalegle: 0, spoznione: 0, inneWaluty: 0, pozycje: new Map(), stan: [],
+  const w = { krok, wydatki: 0, wplywy: 0, zalegle: 0, spoznione: 0, inneWaluty: 0, kategorie: new Map(), stan: [],
     slupki: odcinki({ od: dzis, doDnia }, krok).map(o => ({ ...o, wplywy: 0, wydatki: 0 })) };
-  for (const { p, kiedy, zostalo } of otwarte) {
+  for (const o of otwarte) {
+    const { p, kiedy, zostalo } = o;
     if (kiedy > doDnia || dziecka(p, konta, osoby)) continue;
     if (!wZlotowkach(p, konta)) { w.inneWaluty++; continue; }
     const wplyw = czyWplyw(p.typ), data = kiedy < dzis ? dzis : kiedy, co = wplyw ? 'wplywy' : 'wydatki';
@@ -82,9 +94,9 @@ export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, konta, osoby })
     w[co] += zostalo;
     w.slupki.find(s => data <= s.doDnia)[co] += zostalo;
     if (!wplyw) {
-      const k = uprosc(p.nazwa), x = w.pozycje.get(k) || { p, kwota: 0, razy: 0 };
-      x.kwota += zostalo; x.razy++;
-      w.pozycje.set(k, x);
+      const k = kategorie.get(p.kategoria_id), id = p.typ === 'splata-oddana' ? 'raty' : k?.rodzic_id || k?.id || 'bez', x = w.kategorie.get(id) || { kwota: 0, terminy: [] };
+      x.kwota += zostalo; x.terminy.push(o);
+      w.kategorie.set(id, x);
     }
     const konto = konta.get(p.konto_id);
     if (konto && !konto.do_wydania) continue;
@@ -98,6 +110,36 @@ export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, konta, osoby })
     w.stan.push({ data, kwota, co: zmiany.get(data)?.co || [] });
   }
   return w;
+}
+
+/**
+ * Ile pieniędzy musi być na każdym koncie, z którego plan coś płaci: [{ id, zaplata, wplywy, jest, brakuje, kiedyBrak, terminy }].
+ * saldo(konto_id) → grosze albo null, gdy konta nie widać. brakuje: tyle dołożyć, żeby starczyło w każdym dniu; kwoty w walucie konta.
+ * Tego samego dnia najpierw schodzą płatności, bo wpływ może przyjść później.
+ */
+export function potrzebyKont(otwarte, { dzis, doDnia, saldo, konta, osoby }) {
+  const w = new Map();
+  for (const o of otwarte) {
+    const wplyw = czyWplyw(o.p.typ);
+    if (o.kiedy > doDnia || (wplyw && o.kiedy < dzis) || dziecka(o.p, konta, osoby)) continue;
+    const id = konta.has(o.p.konto_id) ? o.p.konto_id : '', k = w.get(id) || { id, zaplata: 0, wplywy: 0, jest: id ? saldo(id) : null, brakuje: 0, kiedyBrak: null, terminy: [] };
+    k[wplyw ? 'wplywy' : 'zaplata'] += o.zostalo;
+    k.terminy.push(o);
+    w.set(id, k);
+  }
+  const wynik = [...w.values()].filter(k => k.zaplata).sort((a, b) => b.zaplata - a.zaplata);
+  for (const k of wynik) {
+    k.terminy.sort((a, b) => a.kiedy.localeCompare(b.kiedy) || czyWplyw(a.p.typ) - czyWplyw(b.p.typ));
+    if (k.jest == null) continue;
+    let stan = k.jest;
+    for (const o of k.terminy) {
+      stan += czyWplyw(o.p.typ) ? o.zostalo : -o.zostalo;
+      if (stan >= 0) continue;
+      k.kiedyBrak ||= o.kiedy < dzis ? dzis : o.kiedy;
+      k.brakuje = Math.max(k.brakuje, -stan);
+    }
+  }
+  return wynik;
 }
 
 /** Okrągłe wartości osi od co najwyżej `min` do co najmniej `max`, zawsze z zerem, w najwyżej 5 krokach. */
