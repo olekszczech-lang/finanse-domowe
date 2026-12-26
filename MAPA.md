@@ -26,7 +26,8 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu) | `wpisy`, `transakcje` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
@@ -36,7 +37,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/odroczone.js`, `js/ekrany/kredyty.js` | karty, formularze i akcje dla ekranu Pożyczki | `odroczone`, `kredyty`, `planowane`, `wpisy` |
 | `js/ekrany/budzet.js` | `ekran`, `kartaBudzetu()` (paski na Start) | `budzet`, `planowane`, `transakcje` |
 | `js/ekrany/analiza.js` | `ekran`: cashflow, wydatki, wpływy i plan na wykresach | `analiza`, `planowane`, `transakcje` |
-| `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `wpisy`, `planowane` |
+| `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `pdf`, `wpisy`, `planowane` |
 | `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
@@ -83,7 +84,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Import wyciągów
 
-- Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
+- Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Gdy bank podaje numer operacji, `odcisk` ustaw od razu. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.

@@ -97,3 +97,24 @@ test('pamięta wybór z poprzedniego importu', () => {
     { id: '3', typ: 'wydatek', konto_id: 'r', kwota: 7, data: '2026-02-01', nazwa: 'żabka', odcisk: 'p', kategoria_id: 'inna' }];
   assert.deepEqual(dopasuj(revolut(), konta[1], dane(t)).pozycje.map(p => p.co), ['konto:g', 'inna']);
 });
+
+/** Zmyślony PDF w układzie pliku OKX: dwie strony, a operacja przechodzi z jednej na drugą. */
+async function pdfOkx(spend = '-7.00') {
+  const { deflateSync } = await import('node:zlib');
+  const f = (n, t) => `BT\n1 0 0 1 42 700 Tm\n/F${n} 9 Tf\n${t.map(x => `(${x})Tj`).join('\n')}\nET\n`, l = (...t) => t.map(x => f(1, [x])).join('');
+  const strumien = (nr, t, d = deflateSync(Buffer.from(t, 'latin1'))) => `${nr} 0 obj\n<</Filter/FlateDecode/Length ${d.length}>>stream\n${d.toString('latin1')}\nendstream\nendobj\n`;
+  const naglowek = l('DATE', 'TRANSACTION ID', 'DESCRIPTION', 'AMOUNT');
+  return new Uint8Array(Buffer.from('%PDF-1.5\n'
+    + strumien(5, l('OKX Card Statement', 'December 15, 2025 - January 14, 2026', 'TRANSACTIONS') + naglowek + l('Dec 31', '100000000000000000000001') + f(3, ['\0\x01\0\\)\0\x03']) + l('-10.00 EUR', '-43.00 PLN', 'Jan 2', '100000000000000000000002', 'SKLEP \\(TEST\\) 12', '+3.00 EUR'))
+    + strumien(6, naglowek + l('+1,012.90 PLN', 'PERIOD SUMMARY', 'Total spend', `${spend} EUR`, 'Total refund', '+0.00 EUR', 'Total fees', '+0.00 EUR'))
+    + '7 0 obj\n<</Type/Page/Resources<</Font<</F1 2 0 R/F3 4 0 R>>>>>>\nendobj\n4 0 obj\n<</Type/Font/Encoding/Identity-H/ToUnicode 9 0 R>>\nendobj\n'
+    + strumien(9, 'beginbfrange\n<0001><0001><017b>\n<0029><0029><0141>\n<0003><0003><0061>\nendbfrange'), 'latin1'));
+}
+test('karta OKX: PDF z polskimi znakami, przełom stron i roku, zwrot', async () => {
+  const { liniePdf } = await import('../js/pdf.js');
+  const w = wczytajWyciag((await liniePdf(await pdfOkx())).join('\n'));
+  assert.deepEqual([w.bank, w.doDnia, w.saldo], ['OKX', '2026-01-14', null]);
+  assert.deepEqual(w.wiersze.map(x => [x.data, x.nazwa, x.kwota, x.zwrot, x.odcisk]), [['2026-01-02', 'Sklep (test)', 101290, true, 'okx|100000000000000000000002'], ['2025-12-31', 'ŻŁa', -4300, false, 'okx|100000000000000000000001']]);
+  await assert.rejects(async () => wczytajWyciag((await liniePdf(await pdfOkx('-8.00'))).join('\n')), /podsumowaniem/);
+  assert.throws(() => wczytajWyciag('OKX Card Statement\nMay 1, 2026 - May 31, 2026\nTRANSACTIONS\nMay 2\n1000000000\nSKLEP\n-1.00 EUR\nPERIOD SUMMARY'), /Nie rozumiem operacji/);
+});

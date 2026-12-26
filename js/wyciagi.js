@@ -29,7 +29,7 @@ function kwotaZ(tekst, gdzie) {
 const zWielkiej = t => t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s-])\p{L}/gu, z => z.toUpperCase()) : t;
 /** Nazwa bez numerów sklepów, adresu i formy prawnej. karta: ostatnie słowo to miasto. */
 function krotko(tekst, karta) {
-  let t = tekst.replace(/^(JMP S\.A\.|UniCreditPL\*)\s*|\*\*\S+/g, '').replace(/\s+(S\. ?A\.|SP\. ?Z|SPÓŁKA|UL\.|ELIXIR|- ).*/i, '').trim();
+  let t = tekst.replace(/^(JMP S\.A\.|UniCreditPL\*)\s*|\*\*\S+/g, '').replace(/\s+(S\. ?A\.|SP\.? ?Z\b|SPÓŁKA|UL\.|ELIXIR|- ).*/i, '').trim();
   if (/^[\w-]+(\.[\w-]+)*\.(pl|com|eu)\s/i.test(t)) return t.split(/\s/)[0];
   const s = t.split(/\s+/).slice(0, karta && t.includes(' ') ? -1 : undefined), cyfra = s.findIndex(x => /\d/.test(x));
   const przed = s.slice(0, cyfra < 0 ? undefined : cyfra).join(' ');
@@ -77,12 +77,38 @@ function revolut(w) {
   return { bank: 'Revolut', waluta: 'PLN', doDnia: ostatni?.data, saldo: ostatni?.saldo ?? null, wiersze: wszystkie.filter(x => !/\{from\}|Pockets/.test(x.opis)).reverse() };
 }
 
-/** Tekst pliku → { bank, waluta, doDnia, saldo, wiersze } od najnowszych. Rzuca błąd, gdy czegoś nie rozumie, żeby operacja nie zginęła po cichu. */
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** Miesięczny wyciąg karty OKX: linie z PDF. Każdy zakup to data, numer, sklep, kwota w EUR i kwota w PLN. */
+function okx(linie) {
+  const okres = linie.map(l => l.match(/^[A-Z][a-z]+ \d+, \d{4} - ([A-Z][a-z]+) (\d+), (\d{4})$/)).find(Boolean);
+  const miesiac = okres ? MONTHS.indexOf(okres[1].toLowerCase()) : -1, dwie = n => String(n).padStart(2, '0');
+  if (miesiac < 0) throw new Error('Nie widzę okresu w tym wyciągu OKX. Nic nie zostało zapisane.');
+  const kwotaW = (l, waluta) => { const m = l?.match(/^([+-][\d,]+\.\d\d) ([A-Z]{3})$/); return m?.[2] === waluta ? grosze(m[1].replace(/[+,]/g, '')) : null; };
+  const razem = n => kwotaW(linie[linie.indexOf(n) + 1], 'EUR');
+  // Na przełomie stron między kwotą w EUR a kwotą w PLN stoi nagłówek tabeli.
+  const tabela = linie.slice(linie.indexOf('TRANSACTIONS') + 1, linie.indexOf('PERIOD SUMMARY')).filter(l => !/^(DATE|TRANSACTION ID|DESCRIPTION|AMOUNT|Page \d+ of.*|\d)$/.test(l));
+  const wiersze = [];
+  let euro = 0;
+  for (let i = 0; i < tabela.length; i += 5) {
+    const [data, nr, opis, eur, pln] = tabela.slice(i, i + 5), [, m, d] = data.match(/^([A-Z][a-z]{2}) (\d{1,2})$/) || [];
+    const mies = MONTHS.findIndex(x => m && x.startsWith(m.toLowerCase())), wEuro = kwotaW(eur, 'EUR'), kwota = kwotaW(pln, 'PLN');
+    // shortcut: zakup bez kwoty w PLN zatrzymuje import; obsłużyć, gdy pojawi się pierwszy taki wyciąg.
+    if (mies < 0 || !/^\d{10,}$/.test(nr) || wEuro === null || kwota === null) throw new Error(`Nie rozumiem operacji „${[data, opis, eur, pln].filter(Boolean).join(', ')}”. Nic nie zostało zapisane.`);
+    euro += wEuro;
+    wiersze.push({ data: `${okres[3] - (mies > miesiac)}-${dwie(mies + 1)}-${dwie(d)}`, kwota, opis: `${opis}, ${eur}`, nazwa: krotko(opis), odcisk: 'okx|' + nr, sklep: true, zwrot: kwota > 0 });
+  }
+  if (razem('Total fees') !== 0) throw new Error('W tym wyciągu są opłaty, których aplikacja jeszcze nie umie wczytać. Nic nie zostało zapisane.');
+  if (razem('Total spend') === null || euro !== razem('Total spend') + razem('Total refund')) throw new Error('Suma operacji nie zgadza się z podsumowaniem wyciągu. Nic nie zostało zapisane.');
+  return { bank: 'OKX', waluta: 'PLN', doDnia: `${okres[3]}-${dwie(miesiac + 1)}-${dwie(okres[2])}`, saldo: null, wiersze: wiersze.reverse() };
+}
+
+/** Tekst pliku (PDF jako linie) → { bank, waluta, doDnia, saldo, wiersze } od najnowszych. Rzuca błąd, gdy czegoś nie rozumie, żeby operacja nie zginęła po cichu. */
 export function wczytajWyciag(tekst) {
+  if (tekst.startsWith('OKX Card Statement')) return okx(tekst.split('\n'));
   const w = csv(tekst.replace(/^\ufeff/, '')), [n] = w;
   const wynik = /^\d{4}-\d\d-\d\d$/.test(n?.[0]) && /^\d\d-\d\d-\d{4}$/.test(n[1]) && n.length >= 8 ? erste(w)
     : n?.[0].startsWith('Rachunki bieżące') ? revolut(w) : null;
-  if (!wynik) throw new Error('Nie rozpoznaję tego pliku. Teraz działają wyciągi CSV z Erste i skonsolidowany wyciąg CSV z Revoluta po polsku.');
+  if (!wynik) throw new Error('Nie rozpoznaję tego pliku. Teraz działają wyciągi CSV z Erste, skonsolidowany wyciąg CSV z Revoluta po polsku i miesięczny wyciąg PDF karty OKX.');
   const ile = new Map();
   // Od najstarszych: gdy dwie operacje wyglądają tak samo, numer nie zmieni się w dłuższym wyciągu.
   for (const x of [...wynik.wiersze].reverse()) {
