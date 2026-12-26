@@ -97,7 +97,7 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   const wpisy = most.wpisy.filter(w => nowe('wpis:' + w.id)).map(w => {
     const znak = kierunek(w.typ), zwykly = w.typ === 'wydatek' || w.typ === 'przychod', tekst = k => typeof w[k] === 'string' ? w[k].trim().slice(0, 200) : '';
     // Tylko to, czego nie mówi samo `co`.
-    const pola = { typ: w.typ, ...(tekst('tagi') && { tagi: tekst('tagi') }), ...(w.typ === 'wydatek' && Object.hasOwn(FILARY, w.filar) && { filar: w.filar }), ...(w.typ === 'wydatek' && tekst('cel_id') && { cel_id: tekst('cel_id') }) };
+    const pola = { typ: w.typ, ...(w.typ === 'pozyczka-udzielona' && kategorie.has(w.kategoria_id) && { kategoria_id: w.kategoria_id }), ...(tekst('tagi') && { tagi: tekst('tagi') }), ...(w.typ === 'wydatek' && Object.hasOwn(FILARY, w.filar) && { filar: w.filar }), ...(w.typ === 'wydatek' && tekst('cel_id') && { cel_id: tekst('cel_id') }) };
     let co = '', nowaOsoba;
     if (zwykly) co = kategorie.has(w.kategoria_id) ? w.kategoria_id : podpowiedz(w.nazwa, w.typ, transakcje, kategorie) || '';
     else {

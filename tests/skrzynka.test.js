@@ -103,10 +103,10 @@ test('ręczne wpisy z panelu: typ, tagi, budżet i nowa osoba trafiają do trans
   const w = (id, typ, r) => ({ id, typ, data: '2026-02-03', nazwa: 'Wpis ' + id, kwota: 1000, konto: 'e', ...r });
   const most = r => wczytajMost(plik({ paragony: [], mama: [], wpisy: r }));
   const d = dane([], []), kat = [...d.kategorie.keys()][0];
-  const p = doZatwierdzenia(most([w('a', 'wydatek', { kategoria_id: kat, filar: 'majatek', tagi: 'x,y', notatka: 'n' }), w('b', 'pozyczka-otrzymana', { osoba: 'Sąsiad' }), w('c', 'splata-oddana', { osoba: 'sasiad ' }), w('d', 'pozyczka-udzielona', { osoba: 'MAMA' })]), d);
+  const p = doZatwierdzenia(most([w('a', 'wydatek', { kategoria_id: kat, filar: 'majatek', tagi: 'x,y', notatka: 'n' }), w('b', 'pozyczka-otrzymana', { osoba: 'Sąsiad' }), w('c', 'splata-oddana', { osoba: 'sasiad ' }), w('d', 'pozyczka-udzielona', { osoba: 'MAMA', kategoria_id: kat })]), d);
   const zmiany = p.flatMap(x => rozpisz(x, { konto_id: x.konto_id, data: x.data }, [])), t = Object.fromEntries(zmiany.filter(z => z.tabela === 'TRANSAKCJE').map(z => [z.pola.platnosc_id, z.pola]));
   assert.deepEqual([t['wpis:a'].typ, t['wpis:a'].kategoria_id, t['wpis:a'].filar, t['wpis:a'].tagi, t['wpis:a'].opis], ['wydatek', kat, 'majatek', 'x,y', 'n']);
-  assert.deepEqual([t['wpis:b'].typ, t['wpis:c'].typ, t['wpis:d'].typ, t['wpis:d'].osoba_id], ['pozyczka-otrzymana', 'splata-oddana', 'pozyczka-udzielona', 'o-mama']);
+  assert.deepEqual([t['wpis:b'].typ, t['wpis:c'].typ, t['wpis:d'].typ, t['wpis:d'].osoba_id, t['wpis:d'].kategoria_id], ['pozyczka-otrzymana', 'splata-oddana', 'pozyczka-udzielona', 'o-mama', kat]);
   const osoby = zmiany.filter(z => z.tabela === 'OSOBY');
   assert.deepEqual([osoby.length, new Set([...osoby.map(z => z.id), t['wpis:b'].osoba_id, t['wpis:c'].osoba_id]).size], [2, 1], 'jedna nowa osoba');
   assert.deepEqual(doZatwierdzenia(most([w('a', 'wydatek')]), dane(Object.values(t), [])), [], 'zatwierdzony wpis znika');
