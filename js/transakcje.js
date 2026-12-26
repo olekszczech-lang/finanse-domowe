@@ -1,5 +1,6 @@
 // Rozpoznawanie wpisu i porządek na liście. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
 import { czyLiczySie, kierunek } from './pieniadze.js';
+import { ileDni } from './planowane.js';
 
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
@@ -99,4 +100,20 @@ export function rozbierz(tekst, konta, osoby) {
   if (konto) reszta = reszta.split(/\s+/).filter(s => !wlasne(konto).includes(slowa(s)[0])).join(' ');
   const nazwa = reszta.replace(/\s+/g, ' ').replace(/^[\s,;+-]+|[\s,;+-]+$/g, '');
   return { kwota: m?.[2] ?? '', rodzaj: m?.[1] ? 'przychod' : 'wydatek', nazwa: nazwa && nazwa[0].toUpperCase() + nazwa.slice(1), konto_id: konto?.id ?? null, osoba_id: osoba?.id ?? null };
+}
+
+/** "84" znajduje 84,00 i 84,20, a "84,2" tylko 84,20–84,29. */
+export function pasujeKwota(tekst, kwota) {
+  const t = String(tekst).replace(/\s|zł/gi, '').replace('.', ','), k = (kwota / 100).toFixed(2).replace('.', ',');
+  return /^\d+(,\d{0,2})?$/.test(t) && (t.includes(',') ? k.startsWith(t) : k.split(',')[0] === t);
+}
+
+/** Zapisany już wpis z tą samą kwotą, typem i kontem, najwyżej 2 dni wcześniej albo później. */
+export const powtorka = (nowy, transakcje) => transakcje.find(t => czyLiczySie(t) && t.kwota === nowy.kwota && t.konto_id === nowy.konto_id && t.typ === nowy.typ && Math.abs(ileDni(t.data, nowy.data)) <= 2);
+
+/** Lista do Excela: średnik, przecinek dziesiętny i znak przy kwocie. nazwa(tabela, id) → tekst; para(t) → druga strona przelewu. */
+export function transakcjeCsv(lista, { nazwa, waluta, para, rodzaj }) {
+  const pole = p => { const t = String(p ?? ''); return `"${(/^[=+@\t\r]|^-(?![\d,]+$)/.test(t) ? "'" + t : t).replaceAll('"', '""')}"`; }; // Excel uruchomiłby tekst zaczynający się od =
+  const wiersze = lista.map(t => [t.data, rodzaj(t), t.nazwa, (kierunek(t.typ) * t.kwota / 100).toFixed(2).replace('.', ','), waluta(t), nazwa('KONTA', t.konto_id), nazwa('KONTA', para(t)?.konto_id), nazwa('KATEGORIE', t.kategoria_id), nazwa('OSOBY', t.osoba_id), t.tagi, t.opis]);
+  return '\ufeff' + [['Data', 'Rodzaj', 'Nazwa', 'Kwota', 'Waluta', 'Konto', 'Drugie konto', 'Kategoria', 'Osoba', 'Tagi', 'Notatka'], ...wiersze].map(w => w.map(pole).join(';')).join('\r\n');
 }

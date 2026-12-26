@@ -1,6 +1,6 @@
 // Wydatki i plan w wybranym okresie, podzielone na słupki wykresu. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
 import { czyLiczySie, ruch } from './pieniadze.js';
-import { zalicz, sasiedni, dziecka, wZlotowkach } from './budzet.js';
+import { zalicz, sasiedni, dziecka, naZlote } from './budzet.js';
 import { dodajDni, ileDni, czyWplyw } from './planowane.js';
 import { uprosc } from './transakcje.js';
 
@@ -37,7 +37,7 @@ export function odcinki({ od, doDnia }, krok) {
 
 const POZYCZKI = /^(pozyczka|splata)/;
 /**
- * Przepływy okresu według tych samych zasad co budżet. dane: { transakcje, kategorie, konta, osoby }.
+ * Przepływy okresu według tych samych zasad co budżet. dane: { transakcje, kategorie, konta, osoby, kursy }. Wpływ liczy się w dniu, w którym przyszedł, także gdy budżet liczy go na następny miesiąc.
  * strony.wydatki i strony.wplywy: { kategorie: Map(id → { kwota, slupki: [kwota], pod: Map(id podkategorii | '' → kwota), wpisy }), nazwy }.
  * pozyczki: oddane i pożyczone Tobie minus Twoje pożyczki i spłaty (bez rat z planu, bo te są w wydatkach). wynik: o ile przybyło po wszystkim.
  */
@@ -50,9 +50,10 @@ export function analiza(okres, { transakcje, ...reszta }, krok = dobierzKrok(okr
     const p = zalicz(t, reszta), i = w.slupki.findIndex(s => t.data <= s.doDnia), s = w.slupki[i], dodaj = (pole, kwota) => { w[pole] += kwota; s[pole] += kwota; };
     if (!p) {
       if (!POZYCZKI.test(t.typ) || !czyLiczySie(t) || dziecka(t, reszta.konta, reszta.osoby)) continue;
-      if (!wZlotowkach(t, reszta.konta)) { w.inneWaluty++; continue; }
-      dodaj('pozyczki', ruch(t));
-      if (t.typ === 'pozyczka-udzielona') w.dlaInnych += t.kwota;
+      const kwota = naZlote(ruch(t), t, reszta.konta, reszta.kursy);
+      if (kwota === null) { w.inneWaluty++; continue; }
+      dodaj('pozyczki', kwota);
+      if (t.typ === 'pozyczka-udzielona') w.dlaInnych -= kwota;
     } else if (p.co === 'waluta') w.inneWaluty++;
     else if (p.co === 'majatek') dodaj('odlozone', p.kwota);
     else {
@@ -86,14 +87,14 @@ export function idKategoriiPlanu(p, kategorie) {
  * naKontach: pieniądze do wydania dziś; stan: [{ data, kwota, co }] dzień po dniu, tylko z kont do wydania.
  * kategorie: Map(id kategorii głównej | 'raty' | 'odroczone' | 'bez' → { kwota, terminy }). konta: zobacz potrzebyKont.
  */
-export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, konta, osoby }) {
+export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, konta, osoby, kursy }) {
   const krok = ileDni(dzis, doDnia) > 92 ? 'miesiac' : 'tydzien', zmiany = new Map();
   const w = { krok, wydatki: 0, wplywy: 0, zalegle: 0, spoznione: 0, inneWaluty: 0, kategorie: new Map(), stan: [],
     slupki: odcinki({ od: dzis, doDnia }, krok).map(o => ({ ...o, wplywy: 0, wydatki: 0 })) };
   for (const o of otwarte) {
-    const { p, kiedy, zostalo } = o;
+    const { p, kiedy } = o, zostalo = naZlote(o.zostalo, p, konta, kursy);
     if (kiedy > doDnia || dziecka(p, konta, osoby)) continue;
-    if (!wZlotowkach(p, konta)) { w.inneWaluty++; continue; }
+    if (zostalo === null) { w.inneWaluty++; continue; }
     const wplyw = czyWplyw(p.typ), data = kiedy < dzis ? dzis : kiedy, co = wplyw ? 'wplywy' : 'wydatki';
     if (wplyw && kiedy < dzis) { w.spoznione += zostalo; continue; }
     if (kiedy < dzis) w.zalegle += zostalo;
@@ -105,7 +106,7 @@ export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, kont
       w.kategorie.set(id, x);
     }
     const konto = konta.get(p.konto_id);
-    if (konto && !konto.do_wydania) continue;
+    if (konto && (!konto.do_wydania || (konto.waluta || 'PLN') !== 'PLN')) continue;
     const z = zmiany.get(data) || { kwota: 0, co: [] };
     z.kwota += wplyw ? zostalo : -zostalo; z.co.push(p.nazwa);
     zmiany.set(data, z);

@@ -1,8 +1,9 @@
 // Zaległe i nadchodzące płatności. Wiersz płatności z akcjami pokazuje też Start.
-import { wiersze, znajdz, zapisz, mapa, kontaAktywne, doWydania } from '../dane.js';
-import { grosze, kwotaTxt, kieszonkowe, przelew } from '../pieniadze.js';
+import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kontaAktywne, doWydania, kursy, kto } from '../dane.js';
+import { grosze, kwotaTxt, kieszonkowe, przelew, wZlotych } from '../pieniadze.js';
 import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from '../planowane.js';
-import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
+import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
+import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
 
@@ -21,8 +22,18 @@ const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
 const waluta = p => znajdz('KONTA', p.konto_id)?.waluta || 'PLN';
 
 export const ileZaleglych = () => otwarte().filter(zalega).length;
-/** Liczby na Start: { kwota, dziennie, odjete, wyplata, koniec }. */
-export const stanWydatkow = () => bezpiecznie(doWydania(), otwarte(), mapa('KONTA'), dzien());
+const policzFundusz = od => fundusz(otwarte(dzien(750)), { od, koniec: doWyplaty(otwarte(), dzien()).koniec, dzis: dzien(), konta: mapa('KONTA') });
+/** „Najpierw odłóż”: { cel, odlozone, zostalo } w tym miesiącu. */
+// shortcut: liczy się miesiąc kalendarzowy; okres od wypłaty do wypłaty, gdy przed wypłatą zacznie to przeszkadzać.
+export function doOdlozenia() {
+  const cel = ustawienie('odkladanie', 0) || 0, odlozone = odlozoneW(dzien().slice(0, 7), wiersze('TRANSAKCJE'), { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() });
+  return { cel, odlozone, zostalo: Math.max(0, cel - odlozone) };
+}
+/** Liczby na Start: { kwota, dziennie, odjete, wyplata, koniec, naRzadkie, naOdlozenie }. Dwie ostatnie są już odjęte od kwoty. */
+export function stanWydatkow() {
+  const od = ustawienie('fundusz_od', null), naRzadkie = od ? policzFundusz(od).odlozone : 0, naOdlozenie = doOdlozenia().zostalo;
+  return { ...bezpiecznie(doWydania() - naRzadkie - naOdlozenie, otwarte(), mapa('KONTA'), dzien()), naRzadkie, naOdlozenie };
+}
 
 export const dataTxt = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', ...(Math.abs(ileDni(dzien(), d)) < 180 ? {} : { year: 'numeric' }) });
 const dni = n => n === 1 ? '1 dzień' : n + ' dni';
@@ -30,7 +41,7 @@ function kiedyTxt(d) {
   const n = ileDni(dzien(), d);
   return n === 0 ? 'Dziś' : n === 1 ? 'Jutro' : `${dataTxt(d)}, ${n < 0 ? dni(-n) + ' po terminie' : 'za ' + dni(n)}`;
 }
-/** Suma po walutach, bo nie ma jeszcze kursów: „120,00 zł + 10,00 €”. */
+/** Suma po walutach, bo każdą płaci się osobno: „120,00 zł + 10,00 €”. */
 function sumaTxt(lista) {
   const s = new Map([['PLN', 0]]);
   for (const w of lista) s.set(waluta(w.p), (s.get(waluta(w.p)) || 0) + w.zostalo);
@@ -125,14 +136,33 @@ export function kartaZaleglych(ile = Infinity) {
     ${ile < Infinity ? `<a class="link" href="#planowane">${lista.length > ile ? `Wszystkie zaległe (${lista.length}) i planowane` : 'Planowane płatności'}</a>` : ''}</section>`;
 }
 
+function kartaFunduszu() {
+  const od = ustawienie('fundusz_od', null), f = policzFundusz(od || dzien()), ILE = 6;
+  if (!od && !f.lista.length) return '';
+  return `<section class="karta lista"><div class="naglowek"><h2>Fundusz na rzadkie wydatki</h2>${od ? `<strong>${kwotaTxt(f.odlozone)}</strong>` : ''}</div>
+    <p class="cichy">${od ? `Tyle powinno już czekać na koncie, więc Start nie pokazuje tego jako wolnych pieniędzy. Co miesiąc dochodzi ${kwotaTxt(f.miesiecznie)}.` : `Odkładaj ${kwotaTxt(f.miesiecznie)} miesięcznie, a roczne i jednorazowe płatności Cię nie zaskoczą. Aplikacja odejmie to od kwoty do wydania, bez przelewów.`}</p>
+    ${f.lista.slice(0, ILE).map(({ w, miesiecznie, odlozone }) => `<div class="rzad"><span class="opis"><b>${esc(w.p.nazwa)}</b><small>${esc(dataTxt(w.kiedy))}, ${kwotaTxt(miesiecznie)} miesięcznie</small></span><strong>${od ? `${kwotaTxt(odlozone)} <small>z ${kwotaTxt(w.zostalo)}</small>` : kwotaTxt(w.zostalo)}</strong></div>`).join('') || '<p class="pusto">W planie nie ma teraz rzadkich wydatków.</p>'}
+    ${f.lista.length > ILE ? `<small>I jeszcze ${f.lista.length - ILE}.</small>` : ''}
+    ${kto.admin ? `<div class="obok">${przycisk(od ? 'Wyłącz fundusz' : 'Włącz fundusz', { akcja: 'fundusz' }, od ? 'ciemny' : 'glowny')}</div>` : ''}</section>`;
+}
+
+/** serie: wiersze PLANOWANE, w których jest jeszcze coś do zapłaty. */
+function kartaSubskrypcji(serie) {
+  const lista = serie.filter(p => czySubskrypcja(p) && !p.koniec).map(p => [p, rocznie(p)]), zl = ([p, r]) => wZlotych(r, waluta(p), kursy());
+  if (!lista.length) return '';
+  const rok = lista.reduce((s, x) => s + (zl(x) ?? 0), 0), bez = lista.filter(x => zl(x) === null).length;
+  return `<section class="karta lista"><div class="naglowek"><h2>Subskrypcje</h2><strong>${kwotaTxt(Math.round(rok / 12))} <small>miesięcznie</small></strong></div><p class="cichy">Rocznie ${kwotaTxt(rok)}.${bez ? ` Bez kursu, poza sumą: ${bez}.` : ''}</p>
+    ${lista.sort((a, b) => (zl(b) ?? 0) - (zl(a) ?? 0)).map(([p, r]) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(POWTARZANIE[powtarzanie(p)] || 'Powtarzane')} ${kwotaTxt(p.kwota, waluta(p))}</small></span><strong>${kwotaTxt(r, waluta(p))} <small>rocznie</small></strong>${ikona('prawo', 20)}</button>`).join('')}</section>`;
+}
+
 // ---------- dodawanie i edycja ----------
 
 export const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tydzien:2': 'Co 2 tygodnie', 'miesiac:1': 'Co miesiąc', 'miesiac:2': 'Co 2 miesiące', 'miesiac:3': 'Co kwartał', 'miesiac:6': 'Co pół roku', 'rok:1': 'Co rok' };
 const powtarzanie = p => p.powtarzanie ? p.powtarzanie + ':' + (p.co_ile || 1) : '';
 let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id, konto_dziecka_id, konto_do_id, kredyt_id… }
 /** Pola serii, których formularz nie pokazuje. Muszą przejść do nowej serii, gdy zmienia się kwota albo termin. */
-const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis'];
-const powiazania = p => Object.fromEntries(POWIAZANIA.filter(k => p[k]).map(k => [k, p[k]]));
+const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis', 'garaz_id', 'garaz_stan'];
+const powiazania = p => Object.fromEntries(POWIAZANIA.filter(k => p[k] != null).map(k => [k, p[k]]));
 
 /** Pierwszy termin od dziś, po którym nic jeszcze nie zapłacono ani nie przełożono. */
 function odKiedyZmieniac(p) {
@@ -151,6 +181,7 @@ const nowaSeria = () => ({ id: null, rodzaj: 'wydatek', nazwa: '', kwota: '', te
 export function nowaPlanowana(pola) { s = { ...nowaSeria(), ...pola }; scrollTo(0, 0); }
 export const formularzPlanowanej = () => s ? formularz() : '';
 
+const subskrypcjaF = () => czySubskrypcja({ ...s, typ: s.rodzaj });
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
 function formularz() {
   const p = s.id && znajdz('PLANOWANE', s.id), zamrozone = s.ruszona && !s.nastepny, dziecko = s.konto_dziecka_id, splaca = s.konto_do_id, osoby = dziecko || splaca || s.kredyt_id ? [] : osobyRozliczen(), wydatek = s.rodzaj === 'wydatek';
@@ -165,6 +196,7 @@ function formularz() {
     <div class="dwa"><div><label for="f-konto">Konto</label><select id="f-konto" name="f_konto_id">${opcje([...kontaAktywne(), ...wiersze('KONTA').filter(k => k.ukryte && k.id === s.konto_id)].filter(k => k.id !== dziecko && !(splaca && k.splata_z)).map(k => [k.id, k.nazwa]), s.konto_id)}</select></div>
     ${osoby.length ? `<div><label for="f-osoba">Pożyczka</label><select id="f-osoba" name="f_osoba_id" data-zmiana="odswiez">${opcje([['', 'To nie pożyczka'], ...osoby.map(o => [o.id, (wydatek ? 'Oddajesz: ' : 'Oddaje: ') + o.nazwa])], s.osoba_id)}</select></div>` : ''}
     ${s.osoba_id || splaca ? '' : `<div><label for="f-kategoria">Kategoria</label><select id="f-kategoria" name="f_kategoria_id"><option value="">Bez kategorii</option>${opcjeKategorii(kategorieDla(s.rodzaj), s.kategoria_id)}</select></div>`}</div>
+    ${wydatek && s.powtarzanie && !dziecko && !splaca && !s.osoba_id && !s.kredyt_id ? przelacznik('To subskrypcja', subskrypcjaF(), { akcja: 'subskrypcja' }) : ''}
     ${uwaga ? `<small>${esc(uwaga)}</small>` : ''}
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'zamknijPlanowana' })}</div>
     ${p ? `<div class="obok">${p.powtarzanie && s.nastepny ? przycisk('Zakończ powtarzanie', { akcja: 'zakoncz' }) : ''}${przycisk('Usuń z planu', { akcja: 'usun' })}</div>` : ''}</form>`;
@@ -204,12 +236,17 @@ export const ekran = {
     const serie = [...daleko.values()].sort((a, b) => a.p.nazwa.localeCompare(b.p.nazwa, 'pl'));
     if (!serie.length && !s) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
     return `${s ? formularz() : przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
-    <div class="siatka">${kartaZaleglych()}${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', teraz)}${sekcja('Później', pozniej)}${sekcja('Wpływy', wplywy)}
-    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(({ p }) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (p.subskrypcja ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`).join('')}</section></div>`;
+    <div class="siatka">${kartaZaleglych()}${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', teraz)}${sekcja('Później', pozniej)}${sekcja('Wpływy', wplywy)}${kartaFunduszu()}${kartaSubskrypcji(serie.map(w => w.p))}
+    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(({ p }) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (czySubskrypcja(p) ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`).join('')}</section></div>`;
   },
   akcje: {
     ...akcjePlatnosci,
     odswiez() {},
+    subskrypcja() { s.subskrypcja = !subskrypcjaF(); },
+    async fundusz() {
+      const od = ustawienie('fundusz_od', null), { cofnij } = await zapiszUstawienie('fundusz_od', od ? null : dzien());
+      komunikat(od ? 'Fundusz wyłączony' : 'Fundusz włączony, kwota na Starcie jest teraz mniejsza', cofnij);
+    },
     nowa() { s = nowaSeria(); },
     zmien(el) { s = doFormularza(znajdz('PLANOWANE', el.dataset.id)); scrollTo(0, 0); },
     zamknijPlanowana() { s = null; },

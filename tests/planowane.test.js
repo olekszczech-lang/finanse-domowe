@@ -76,8 +76,9 @@ test('Telegram: połączenie i treść przypomnienia', () => {
     z('PLANOWANE', 'b', { nazwa: 'Prąd', typ: 'wydatek', kwota: 500, termin: '2026-03-03' }),
     z('TRANSAKCJE', 't', wplata(23456, '2026-01-31')),
   ] }).bledy, []);
-  assert.equal(s.g.trescPrzypomnienia_('2026-02-28'), 'Zaległe:\n• Rata, 1 000,00 zł (31.01)\n\nDo zapłaty dziś:\n• Rata, 1 234,56 zł (28.02)\n\nZa 3 dni:\n• Prąd, 5,00 zł (03.03)');
+  assert.equal(s.g.trescPrzypomnienia_('2026-02-28'), 'Zaległe:\n• Rata, 1 000,00 zł (31.01)\n\nDo zapłaty dziś:\n• Rata, 1 234,56 zł (28.02)\n\nZa 3 dni:\n• Prąd, 5,00 zł (03.03)\n\nMiało wpłynąć. Jeśli już jest, oznacz „Wpłynęło” w Planowanych:\n• Wypłata, 0,01 zł (01.02)');
+  assert.doesNotMatch(s.g.trescPrzypomnienia_('2026-02-01'), /Miało wpłynąć/, 'w dniu wypłaty jeszcze nie przypomina');
   assert.match(s.g.trescPrzypomnienia_('2026-03-01'), /W tym tygodniu:\n• Prąd/);
-  s.wywolaj(A, 'zapisz', { zmiany: [z('USTAWIENIA', 'przypomnienia', { wartosc: '{"zalegle":false}' })] });
+  s.wywolaj(A, 'zapisz', { zmiany: [z('USTAWIENIA', 'przypomnienia', { wartosc: '{"zalegle":false,"wplywy":false}' })] });
   assert.equal(s.g.trescPrzypomnienia_('2026-02-05'), '');
 });

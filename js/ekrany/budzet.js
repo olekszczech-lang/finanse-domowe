@@ -1,5 +1,5 @@
 // Limity 50/30/20, limity kategorii i podsumowanie miesiąca.
-import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kto } from '../dane.js';
+import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kursy, kto } from '../dane.js';
 import { FILARY, grosze, kwotaTxt, rozliczenie } from '../pieniadze.js';
 import { budzet, sasiedni } from '../budzet.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
@@ -13,7 +13,7 @@ const teraz = () => dzien().slice(0, 7);
 let wybrany = null, otwarta = null, wszystkie = false, zmianaDochodu = false; // wybrany: null to bieżący miesiąc
 addEventListener('hashchange', () => { wybrany = otwarta = null; wszystkie = zmianaDochodu = false; });
 
-const policz = m => budzet(m, { transakcje: wiersze('TRANSAKCJE'), otwarte: otwarte(), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), podzial: ustawienie('podzial', PODZIAL), dochod: ustawienie('budzet_dochod', null), dzis: dzien() });
+const policz = m => budzet(m, { transakcje: wiersze('TRANSAKCJE'), otwarte: otwarte(), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), podzial: ustawienie('podzial', PODZIAL), dochod: ustawienie('budzet_dochod', null), dzis: dzien(), kursy: kursy() });
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
 const miara = (wydane, limit, klasa) => `<progress class="${klasa}" aria-hidden="true" max="${limit || 1}" value="${limit ? Math.min(wydane, limit) : 0}"></progress>`;
@@ -87,7 +87,7 @@ export const ekran = {
     <div class="obok">${przycisk(wszystkie ? 'Ukryj kategorie bez wydatków' : 'Pokaż wszystkie kategorie', { akcja: 'wszystkie' })}</div>
     <div class="siatka">${podsumowanie(b, m)}${b.podstawa ? dochod(b) : ''}
     ${winni.length ? `<section class="karta lista"><div class="naglowek"><h2>Poza budżetem</h2><a href="#pozyczki">Pożyczki</a></div>${winni.map(([n, kwota]) => `<div class="rzad"><span class="opis"><b>${esc(n)}</b><small>Do oddania Tobie</small></span><strong class="uwaga">${kwotaTxt(kwota)}</strong></div>`).join('')}</section>` : ''}</div>
-    ${b.inneWaluty ? `<p class="cichy">Wpisy w innych walutach, których tu nie ma: ${b.inneWaluty}. Dojdą razem z kursami.</p>` : ''}${kto.admin ? '' : '<p class="cichy">Liczone tylko z kont, które widzisz.</p>'}`;
+    ${b.inneWaluty ? `<p class="cichy">Wpisy w walutach bez kursu, których tu nie ma: ${b.inneWaluty}.</p>` : ''}${kto.admin ? '' : '<p class="cichy">Liczone tylko z kont, które widzisz.</p>'}`;
   },
   akcje: {
     miesiac(el) { const m = sasiedni(wybrany || teraz(), Number(el.dataset.o)); wybrany = m >= teraz() ? null : m; },

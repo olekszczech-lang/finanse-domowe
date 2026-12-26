@@ -73,3 +73,19 @@ test('karta rośnie ponad 1000 wierszy, a LOG pamięta poprzednią wartość', (
   s.wywolaj(A, 'zapisz', { zmiany: [z('TRANSAKCJE', 't1', { kwota: 9 })] });
   assert.equal(s.ss.getSheetByName('LOG').k.at(-1)[4], '{"kwota":500}');
 });
+
+test('odtworzenie z kopii: nowy skrypt oddaje te same dane, ma nowe tokeny i liczy zmiany dalej', () => {
+  const { s, A, B } = przygotowany(), przed = s.wywolaj(A, 'pobierz'), n = serwer();
+  // Kopia Arkusza ma karty, ale nie właściwości skryptu.
+  for (const k of [...n.ss.getSheets()]) n.ss.deleteSheet(k);
+  for (const k of s.ss.getSheets()) n.ss.insertSheet(k.nazwa).k = structuredClone(k.k);
+  n.wlasc.clear();
+  n.g.przygotuj();
+  const A2 = n.wlasc.get('TOKEN_osoba-1'), po = n.wywolaj(A2, 'pobierz');
+  assert.deepEqual(po.wiersze, przed.wiersze);
+  assert.equal(n.wywolaj(A, 'pobierz').ok, false, 'stary token nie działa');
+  assert.equal(idy(n.wywolaj(n.wlasc.get('TOKEN_osoba-2'), 'pobierz')), idy(s.wywolaj(B, 'pobierz')), 'druga osoba nadal nie widzi kont właściciela');
+  assert.equal(n.wywolaj(A2, 'pobierz', { od: po.kursor }).wiersze.length, 0);
+  n.wywolaj(A2, 'zapisz', { zmiany: [z('TRANSAKCJE', 't1', { kwota: 1 })] });
+  assert.equal(idy(n.wywolaj(A2, 'pobierz', { od: po.kursor })), 't1');
+});

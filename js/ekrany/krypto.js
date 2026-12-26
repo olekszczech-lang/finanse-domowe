@@ -1,7 +1,7 @@
 // Rynek krypto, portfel, alerty i dziennik do PIT-38. Ceny i saldo OKX pobiera serwer (Krypto.gs), tu nie ma żadnych kluczy.
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
-import { RODZAJE, liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv } from '../krypto.js';
+import { RODZAJE, liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
@@ -16,6 +16,7 @@ const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 let rynek = null, blad = '', trwa = false, proba = 0;
 let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, okx = null, ileOperacji = 20;
 let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto, zKonta }
+let udzialy = false, wplata = null; // otwarty formularz udziałów; wplata: [{ id, kwota }]
 let alert = { moneta: '', rodzaj: 'powyzej' };
 const wykresy = new Map(); // `id:dni` → [[czas, cena]] albo tekst błędu
 
@@ -39,7 +40,7 @@ const zeZnakiem = g => (g > 0 ? '+' : '') + kwotaTxt(g);
 function przyjmijBlad(e) { return /^Nieznana akcja|krypto_ is not defined/.test(e.message) ? 'stary-serwer' : e.message; }
 
 /** Najpierw ostatnia zapamiętana kopia, potem świeże ceny. */
-async function odswiez() {
+export async function odswiez() {
   if (trwa) return;
   trwa = true;
   proba = Date.now();
@@ -64,7 +65,7 @@ async function pobierzWykres(id) {
   odrysuj();
 }
 
-function wPortfelu() {
+export function portfelKrypto() {
   const ceny = new Map();
   if (rynek) for (const m of [...rynek.top, ...rynek.monety]) if (m.cena != null) ceny.set(m.id, m.cena * rynek.usdpln);
   return portfel(operacje(), ceny);
@@ -177,16 +178,39 @@ function kartaOkx() {
 }
 const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa))?.id || '';
 
+const celUdzialu = id => znajdz('KRYPTO_MONETY', id)?.cel_udzial || 0;
+const saCele = () => monety().some(m => m.cel_udzial);
+function odCelu(m) {
+  if (!saCele() || m.wartosc === null) return '';
+  const cel = celUdzialu(m.id), roznica = Math.round(m.udzial * 100 - cel);
+  return `, cel ${cel}%${Math.abs(roznica) < 1 ? '' : roznica > 0 ? `, za dużo o ${roznica} pkt` : `, brakuje ${-roznica} pkt`}`;
+}
+/** Wartości i cele monet, które wchodzą do podziału. null, gdy którejś brakuje ceny. */
+function doPodzialu(p) {
+  const wartosci = new Map(p.monety.map(m => [m.id, m.wartosc]));
+  const lista = [...new Set([...p.monety.filter(m => m.ilosc).map(m => m.id), ...monety().filter(m => m.cel_udzial).map(m => m.id)])].map(id => ({ id, wartosc: wartosci.has(id) ? wartosci.get(id) : 0, cel: celUdzialu(id) }));
+  return lista.some(m => m.wartosc === null) ? null : lista;
+}
+function kartaUdzialow() {
+  if (!monety().length) return '';
+  if (udzialy) return `<section class="karta"><h2>Docelowy podział portfela</h2><form data-akcja="zapiszUdzialy" novalidate autocomplete="off">${monety().map(m => `<label for="kr-u-${esc(m.id)}">${esc(m.symbol)}, ile procent</label><input id="kr-u-${esc(m.id)}" name="kr_u_${esc(m.id)}" data-moneta="${esc(m.id)}" inputmode="decimal" placeholder="0" value="${m.cel_udzial ? String(m.cel_udzial).replace('.', ',') : ''}">`).join('')}
+    <small>Razem musi być 100. Puste pola to brak celu. Monetę, której tu nie ma, dodaj w zakładce Rynek.</small><div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'udzialy' })}</div></form></section>`;
+  if (!saCele()) return `<section class="karta"><h2>Docelowy podział portfela</h2><p class="cichy">Ustal, ile procent ma zajmować każda moneta. Zobaczysz, co dokupić z następnej wpłaty, bez sprzedawania.</p><div class="obok">${przycisk('Ustaw podział', { akcja: 'udzialy' })}</div></section>`;
+  return `<section class="karta"><h2>Docelowy podział portfela</h2><form data-akcja="wplata" novalidate autocomplete="off"><label for="kr-wplata">Ile chcesz teraz wpłacić, w złotych</label><div class="obok"><input id="kr-wplata" name="kr_wplata" inputmode="decimal"><button class="ciemny">Policz, co dokupić</button></div></form>
+    ${wplata ? `<div>${wplata.map(w => `<div class="rzad"><span class="opis"><b>${esc(symbol(w.id))}</b></span><strong>${kwotaTxt(w.kwota)}</strong></div>`).join('')}</div>` : ''}
+    <small>To wyliczenie z Twoich celów, a nie porada, co kupić. Niczego nie kupuje ani nie zapisuje.</small><div class="obok">${przycisk('Zmień podział', { akcja: 'udzialy' })}</div></section>`;
+}
+
 function portfelHtml() {
   if (f) return formularz();
-  const p = wPortfelu(), lista = operacje().filter(o => o.rodzaj).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : (b.dodano || '') < (a.dodano || '') ? -1 : 1), trzymane = p.monety.filter(m => m.ilosc || m.brakuje);
+  const p = portfelKrypto(), lista = operacje().filter(o => o.rodzaj).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : (b.dodano || '') < (a.dodano || '') ? -1 : 1), trzymane = p.monety.filter(m => m.ilosc || m.brakuje);
   return `${trzymane.length ? `<div class="duza"><h1>Wartość portfela</h1><strong>${kwotaTxt(p.wartosc)}</strong><small>Wynik <span class="${klasa(p.wynik)}">${zeZnakiem(p.wynik)}${p.koszt ? ` (${procent(p.wynik / p.koszt * 100)})` : ''}</span>, zrealizowany <span class="${klasa(p.zrealizowany)}">${zeZnakiem(p.zrealizowany)}</span>, po prowizjach.${p.bezCeny ? ` Bez ceny, poza sumą: ${p.bezCeny}.` : ''}</small></div>` : ''}
   <div class="obok">${przycisk('Dodaj operację', { akcja: 'nowa' }, 'glowny')}</div>
   <div class="siatka">${trzymane.length ? `<section class="karta lista"><div class="naglowek"><h2>Monety</h2></div>${trzymane.map(m => `<div class="kr-moneta"><div class="rzad"><span class="opis"><b>${esc(symbol(m.id))}</b><small>${ilosc(m.ilosc, esc(symbol(m.id)))}, średnio ${kwotaTxt(Math.round(m.srednia * 100))}</small></span>
       <span class="kr-cena"><strong>${m.wartosc === null ? 'brak ceny' : kwotaTxt(m.wartosc)}</strong>${m.wynik === null ? '' : `<small class="${klasa(m.wynik)}">${zeZnakiem(m.wynik)}</small>`}</span></div>
-      <progress class="k-majatek" max="1" value="${m.udzial}" aria-hidden="true"></progress><small>${Math.round(m.udzial * 100)}% portfela</small>
+      <progress class="k-majatek" max="1" value="${m.udzial}" aria-hidden="true"></progress><small>${Math.round(m.udzial * 100)}% portfela${odCelu(m)}</small>
       ${m.brakuje ? `<small class="uwaga">Wydano więcej, niż jest w zakupach: brakuje ${ilosc(m.brakuje, esc(symbol(m.id)))}. Dopisz wcześniejszy zakup.</small>` : ''}</div>`).join('')}</section>` : ''}
-    ${kartaOkx()}
+    ${kartaUdzialow()}${kartaOkx()}
     <section class="karta lista"><div class="naglowek"><h2>Operacje</h2></div>${lista.slice(0, ileOperacji).map(wierszOperacji).join('') || '<p class="pusto">Dodaj pierwszy zakup, a policzę średnią cenę i wynik.</p>'}
       ${lista.length > ileOperacji ? `<div class="szczegoly">${przycisk('Pokaż starsze', { akcja: 'starsze' })}</div>` : ''}</section></div>`;
 }
@@ -209,9 +233,20 @@ function alertyHtml() {
       ${x.status === 'aktywny' ? '' : przycisk('Włącz ponownie', { akcja: 'wznow', id: x.id })}<button type="button" class="kwadrat" data-akcja="usunAlert" data-id="${esc(x.id)}" aria-label="Usuń alert ${esc(symbol(x.moneta_id))}">${ikona('krzyzyk', 20)}</button></div>`).join('') || '<p class="pusto">Nie ma jeszcze żadnych progów.</p>'}</section></div>`;
 }
 
+/** Co uzupełnić, zanim przepiszesz liczby do zeznania. */
+function kontrolaPit() {
+  const konta = kontaGield(), nazwa = id => esc(znajdz('KONTA', id)?.nazwa || 'inne konto'), uzyte = new Set(wazneOperacje().flatMap(o => [o.konto_id, o.konto_za_id]));
+  const uwagi = [...braki(operacje()).map(b => b.co === 'zakup' ? `<b>${esc(symbol(b.moneta_id))}</b>: wydano o ${ilosc(b.ilosc, '')} więcej, niż jest w zakupach. Dopisz wcześniejszy zakup, bo bez niego przepadnie koszt.`
+    : b.co === 'konto' ? `<b>${nazwa(b.konto_id)}</b>: wyszło stąd o ${ilosc(b.ilosc, esc(symbol(b.moneta_id)))} więcej, niż przyszło. Dopisz zakupy z tej giełdy.`
+    : `<b>${esc(RODZAJE[b.operacja.rodzaj])} ${esc(symbol(b.operacja.moneta_id))}</b>, ${esc(nazwaDnia(b.operacja.data))}: brakuje kwoty albo kursu. Anuluj ten wpis i dodaj go od nowa.`),
+  ...konta.filter(k => /bybit|okx/i.test(k.nazwa) && !uzyte.has(k.id)).map(k => `<b>${esc(k.nazwa)}</b>: nie ma tu żadnej operacji. Jeśli były tam zakupy monet, dopisz je.`)];
+  return `<section class="karta"><h2>Kontrola przed PIT-38</h2>${uwagi.length ? uwagi.map(u => `<p class="uwaga">${u}</p>`).join('') : '<p class="k-majatek">Nie widzę braków w zapisanych operacjach.</p>'}
+    <p class="cichy">Koszty wykazuje się w PIT-38 za rok, w którym je poniesiono, także gdy nic nie sprzedano. Aplikacja nie wie o operacjach, których tu nie ma, więc porównaj liczbę wpisów z historią giełdy.</p></section>`;
+}
+
 function pitHtml() {
   const lata = podatek(operacje()).reverse();
-  return `<div class="siatka">${lata.map(x => `<section class="karta lista"><div class="naglowek"><h2>${x.rok}</h2><b>${x.dochod ? 'Podatek ' + kwotaTxt(x.podatek) : 'Bez podatku'}</b></div>
+  return `<div class="siatka">${kontrolaPit()}${lata.map(x => `<section class="karta lista"><div class="naglowek"><h2>${x.rok}</h2><b>${x.dochod ? 'Podatek ' + kwotaTxt(x.podatek) : 'Bez podatku'}</b></div>
     ${[['Przychód', 'Sprzedaż i płatności monetami', x.przychod], ['Koszty', 'Zakupy za pieniądze i prowizje', x.koszty], ['Koszty z poprzednich lat', '', x.zPoprzednich], x.dochod ? ['Dochód', '', x.dochod] : ['Przechodzi na kolejny rok', '', x.nadwyzka]].map(([n, o, k]) => `<div class="rzad"><span class="opis"><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><strong>${kwotaTxt(k)}</strong></div>`).join('')}</section>`).join('') || '<section class="karta"><p class="pusto">Podsumowanie pojawi się po dodaniu operacji w zakładce Portfel.</p></section>'}
     <section class="karta"><h2>Jak to liczę</h2><p class="cichy">Podatek 19% płaci się od sprzedaży za pieniądze i od zapłaty monetami. Zamiana jednej monety na drugą nie jest opodatkowana i nie tworzy kosztu. Zakupy odlicza się w roku, w którym je zrobiono, nawet bez sprzedaży.</p>
       <p class="cichy">To pomoc w zebraniu danych, a nie porada podatkowa. Płatności kartą, stablecoiny i cashback potwierdź u doradcy.</p>
@@ -231,7 +266,7 @@ function stan() {
 
 /** Karta na Start, gdy portfel nie jest pusty. */
 export function kartaKrypto() {
-  const p = wPortfelu();
+  const p = portfelKrypto();
   return !p.wartosc ? '' : `<section class="karta lista"><a class="rzad" href="#krypto"><span class="znak">${ikona('wzrost')}</span><span class="opis"><b>Krypto</b><small>Wynik ${zeZnakiem(p.wynik)}</small></span><strong>${kwotaTxt(p.wartosc)}</strong>${ikona('prawo', 20)}</a></section>`;
 }
 /** Zapamiętane ceny dla Start; świeże pobiera dopiero ekran Krypto. */
@@ -278,6 +313,24 @@ export const ekran = {
       zakladka = 'alerty';
     },
 
+    udzialy() { udzialy = !udzialy; wplata = null; },
+    async zapiszUdzialy(form) {
+      const cele = [...form.querySelectorAll('[data-moneta]')].map(i => [i.dataset.moneta, i.value.trim() ? liczba(i.value) ?? (Number(i.value.replace(',', '.')) === 0 ? 0 : NaN) : 0]);
+      if (cele.some(([, c]) => Number.isNaN(c))) throw new Error('Wpisz procenty jako liczby, na przykład 60.');
+      const suma = Math.round(cele.reduce((s, [, c]) => s + c, 0) * 100) / 100;
+      if (suma && suma !== 100) throw new Error(`Razem jest ${String(suma).replace('.', ',')}%, a powinno być 100%.`);
+      const zmiany = cele.filter(([id, c]) => c !== celUdzialu(id)).map(([id, c]) => ({ tabela: 'KRYPTO_MONETY', id, pola: { cel_udzial: c || null } }));
+      if (zmiany.length) komunikat(suma ? 'Zapisano docelowy podział' : 'Usunięto docelowy podział', (await zapisz(zmiany)).cofnij);
+      form.reset();
+      udzialy = false;
+      wplata = null;
+    },
+    wplata(form) {
+      const kwota = grosze(form.kr_wplata.value), lista = doPodzialu(portfelKrypto());
+      if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
+      if (!lista) throw new Error('Brakuje ceny jednej z monet. Najpierw odśwież ceny.');
+      wplata = rozdzielWplate(lista, kwota);
+    },
     nowa() { f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx(), zKonta: '' }; },
     zamknij() { f = null; },
     rodzaj(el) { f.rodzaj = el.dataset.wartosc; },

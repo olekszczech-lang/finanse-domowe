@@ -4,6 +4,7 @@ import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
 import { zeSplatami, poStatusie } from '../odroczone.js';
+import { powtorka } from '../transakcje.js';
 import { kluczKonta } from './ustawienia.js';
 
 export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
@@ -43,6 +44,12 @@ export function wpis(t, dane, wybrany) {
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
     <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}${t.tagi ? ' ' + esc(tagiTxt(t)) : ''}</small></span>
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
+}
+
+/** Pyta tylko wtedy, gdy podobny wpis już jest. false: nie zapisuj. */
+export function mimoPowtorki(nowy) {
+  const t = powtorka(nowy, wiersze('TRANSAKCJE'));
+  return !t || confirm(`Podobny wpis już jest: ${t.nazwa}, ${kwotaTxt(t.kwota, znajdz('KONTA', t.konto_id)?.waluta)}, ${nazwaDnia(t.data).toLowerCase()}, to samo konto. Zapisać jeszcze jeden?`);
 }
 
 /** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. tresc: własny napis w dymku. */

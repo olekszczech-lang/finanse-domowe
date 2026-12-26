@@ -15,6 +15,9 @@ const FOLDER_KOPII = 'Finanse domowe – kopie';
 
 /** Pierwsze uruchomienie: tokeny i nocna kopia. Można uruchomić ponownie, tokeny zostają. */
 function przygotuj() {
+  // Arkusz odtworzony z kopii ma numery zmian, a jego skrypt jeszcze nie. Bez tego telefony pobierałyby wszystko przy każdej synchronizacji.
+  if (!wlasciwosci_().getProperty('REW'))
+    wlasciwosci_().setProperty('REW', String(arkusz_().getSheets().map(s => s.getName()).filter(poprawnaTabela_).reduce((m, t) => karta_(t).wiersze.reduce((n, w) => Math.max(n, w.rew || 0), m), 0)));
   [WLASCICIEL, PARTNER].forEach(o => { if (!wlasciwosci_().getProperty('TOKEN_' + o)) nowyToken_(o); });
   if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'nocnaKopia'))
     ScriptApp.newTrigger('nocnaKopia').timeBased().everyDays(1).atHour(3).create();
@@ -76,10 +79,10 @@ function wyslijPrzypomnienia() {
 
 function trescPrzypomnienia_(dzis) {
   const zapisane = karta_('USTAWIENIA').poId['przypomnienia'];
-  const wlaczone = Object.assign({ zalegle: true, przed: true, dzis: true, tydzien: true }, zapisane ? JSON.parse(zapisane.wartosc) : {});
+  const wlaczone = Object.assign({ zalegle: true, przed: true, dzis: true, tydzien: true, wplywy: true }, zapisane ? JSON.parse(zapisane.wartosc) : {});
   const konta = karta_('KONTA').poId;
-  const lista = wystapienia(karta_('PLANOWANE').wiersze, karta_('PLANOWANE_WYJATKI').wiersze, karta_('TRANSAKCJE').wiersze, dodajDni(dzis, 7))
-    .filter(w => w.otwarte && !czyWplyw(w.p.typ));
+  const terminyPlanu = wystapienia(karta_('PLANOWANE').wiersze, karta_('PLANOWANE_WYJATKI').wiersze, karta_('TRANSAKCJE').wiersze, dodajDni(dzis, 7)).filter(w => w.otwarte);
+  const lista = terminyPlanu.filter(w => !czyWplyw(w.p.typ));
   const data = d => d.slice(8) + '.' + d.slice(5, 7);
   const kwota = w => { const k = konta[w.p.konto_id], wal = (k && k.waluta) || 'PLN'; return (w.zostalo / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, ' ') + ' ' + (wal === 'PLN' ? 'zł' : wal); };
   const czesc = (tytul, wybrane) => !wybrane.length ? '' : tytul + '\n' + wybrane.slice(0, 20).map(w => '• ' + w.p.nazwa + ', ' + kwota(w) + ' (' + data(w.kiedy) + ')').join('\n')
@@ -90,6 +93,7 @@ function trescPrzypomnienia_(dzis) {
     wlaczone.dzis && czesc('Do zapłaty dziś:', lista.filter(w => w.kiedy === dzis)),
     wlaczone.tydzien && niedziela ? czesc('W tym tygodniu:', lista.filter(w => w.kiedy > dzis))
       : wlaczone.przed && czesc('Za 3 dni:', lista.filter(w => w.kiedy === dodajDni(dzis, 3))),
+    wlaczone.wplywy && czesc('Miało wpłynąć. Jeśli już jest, oznacz „Wpłynęło” w Planowanych:', terminyPlanu.filter(w => czyWplyw(w.p.typ) && w.kiedy < dzis)),
   ].filter(Boolean).join('\n\n');
 }
 

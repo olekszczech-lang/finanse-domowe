@@ -1,5 +1,5 @@
 // Cele oszczędnościowe: postęp, odkładanie i powiązane wpisy.
-import { wiersze, znajdz, mapa, zapisz, kontaAktywne } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, zapiszUstawienie, kontaAktywne, kursy, kto } from '../dane.js';
 import { grosze, kwotaTxt, przelew } from '../pieniadze.js';
 import { stanCelu } from '../cele.js';
 import { poKolei } from '../transakcje.js';
@@ -7,7 +7,7 @@ import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
 import { dodajWpisy, kontoDomyslne, wpis } from './wpisy.js';
 import { edytuj } from './dodaj.js';
-import { dataTxt } from './planowane.js';
+import { dataTxt, doOdlozenia } from './planowane.js';
 
 const IKONY = { cel: 'Cel', palma: 'Wakacje', dom: 'Dom', auto: 'Auto', dzieci: 'Dzieci', serce: 'Zdrowie', torba: 'Zakupy', portfel: 'Poduszka finansowa', wzrost: 'Inwestycje' };
 let otwarty = null, wszystkie = false, formularz = null, odkladanie = null; // formularz: { id?, ikona }, odkladanie: { z, na }
@@ -43,21 +43,38 @@ function karta(c, dane) {
       <span class="opis"><b>${esc(c.nazwa)}</b>${c.termin ? `<small${poTerminie ? ' class="uwaga"' : ''}>do ${esc(dataTxt(c.termin))}</small>` : ''}</span><span class="znak k-majatek">${ikona(c.ikona, 26)}</span></button>
     <div class="naglowek"><small>Transakcje: ${s.wpisy.length}</small><span>${s.zostalo ? `<strong>${kwotaTxt(s.zostalo)}</strong> <small>pozostało z ${kwotaTxt(c.kwota_celu)}</small>` : `<strong class="k-majatek">Cel osiągnięty</strong> <small>${kwotaTxt(c.kwota_celu)}</small>`}</span></div>
     <div class="cel-postep"><progress class="k-majatek" max="100" value="${s.procent}" aria-label="${esc(c.nazwa)}: postęp"></progress><b>${s.procent}%</b></div>
-    ${on ? `<small>Odłożone: ${kwotaTxt(s.odlozone)}.${s.wydane ? ` Wydane na ten cel: ${kwotaTxt(s.wydane)}.` : ''}${s.inneWaluty ? ` Wpisy w innej walucie, niepoliczone: ${s.inneWaluty}.` : ''}</small>
+    ${on ? `<small>Odłożone: ${kwotaTxt(s.odlozone)}.${s.wydane ? ` Wydane na ten cel: ${kwotaTxt(s.wydane)}.` : ''}${s.inneWaluty ? ` Wpisy w walucie bez kursu, niepoliczone: ${s.inneWaluty}.` : ''}</small>
     ${odkladanie && aktywny(c) ? odloz(c) : `<div class="obok">${aktywny(c) ? przycisk('Odłóż', { akcja: 'odkladanie' }, 'glowny') + przycisk('Zmień', { akcja: 'zmien', id: c.id }) : ''}${przycisk(aktywny(c) ? 'Zakończ cel' : 'Przywróć cel', { akcja: 'status', id: c.id })}</div>`}
     <div>${lista.slice(0, wszystkie ? undefined : 20).map(t => wpis(t, { akcja: 'edytuj' })).join('') || '<p class="pusto">Nie ma jeszcze wpisów z tym celem.</p>'}</div>
     ${lista.length > 20 && !wszystkie ? przycisk(`Pokaż starsze (${lista.length - 20})`, { akcja: 'wszystkie' }) : ''}` : ''}</section>`;
 }
 
+/** Stała kwota na miesiąc, której Start nie pokazuje jako wolnej, dopóki nie zostanie odłożona. */
+function najpierwOdloz() {
+  const { cel, odlozone, zostalo } = doOdlozenia();
+  if (!cel && !kto.admin) return '';
+  return `<section class="karta waska"><h2>Najpierw odłóż</h2><p class="cichy">${!cel ? 'Wpisz, ile chcesz odkładać co miesiąc. Zniknie z kwoty do wydania od razu, a nie dopiero, gdy coś zostanie. Zacznij od poduszki finansowej na 3 miesiące wydatków.'
+    : zostalo ? `W tym miesiącu odłożone ${kwotaTxt(odlozone)} z ${kwotaTxt(cel)}. Pozostałe ${kwotaTxt(zostalo)} jest odjęte od kwoty do wydania. Odłóż je przyciskiem przy celu.` : `W tym miesiącu odłożone ${kwotaTxt(odlozone)}. Plan ${kwotaTxt(cel)} wykonany.`}</p>
+    ${cel ? `<progress class="k-majatek" max="${cel}" value="${Math.max(0, Math.min(cel, odlozone))}" aria-label="Odłożone w tym miesiącu"></progress>` : ''}
+    ${kto.admin ? `<form data-akcja="najpierw" novalidate autocomplete="off"><label for="c-najpierw">Kwota na miesiąc</label><div class="obok"><input id="c-najpierw" name="c_najpierw" inputmode="decimal" placeholder="puste: nie odejmuj" value="${naTekst(cel)}"><button class="ciemny">Zapisz</button></div></form>` : ''}</section>`;
+}
+
 export const ekran = {
   tytul: 'Cele',
   render() {
-    const dane = { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY') }, cele = wiersze('CELE'), zakonczone = cele.filter(c => !aktywny(c));
-    return `${formularz ? edycja() : ''}
+    const dane = { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() }, cele = wiersze('CELE'), zakonczone = cele.filter(c => !aktywny(c));
+    return `${formularz ? edycja() : ''}${najpierwOdloz()}
     <div class="siatka">${cele.filter(aktywny).map(c => karta(c, dane)).join('')}${formularz ? '' : `<button type="button" class="cel-nowy" data-akcja="nowy">${ikona('plus', 26)}<span>Dodaj cel</span></button>`}</div>
     ${zakonczone.length ? `<h2>Zakończone</h2><div class="siatka">${zakonczone.map(c => karta(c, dane)).join('')}</div>` : ''}`;
   },
   akcje: {
+    async najpierw(form) {
+      const tekst = form.c_najpierw.value.trim(), kwota = tekst ? grosze(tekst) : 0;
+      if (kwota === null || kwota < 0) throw new Error('Wpisz kwotę, na przykład 500, albo zostaw puste pole.');
+      const { cofnij } = await zapiszUstawienie('odkladanie', kwota);
+      form.reset();
+      komunikat(kwota ? `Co miesiąc najpierw odkładasz ${kwotaTxt(kwota)}` : 'Kwota do wydania nie odejmuje już oszczędności', cofnij);
+    },
     otworz(el) { otwarty = otwarty === el.dataset.id ? null : el.dataset.id; odkladanie = null; wszystkie = false; },
     wszystkie() { wszystkie = true; },
     edytuj(el) { edytuj(el.dataset.id); },

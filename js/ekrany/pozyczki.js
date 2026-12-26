@@ -117,12 +117,20 @@ const nowy = () => ({ id: null, wybrane: new Set(), reczna: false, typ: 'pozyczk
 
 const rozlicza = () => doWyboru().map(p => p.t.id).filter(id => s.wybrane.has(id)).join(',') || null;
 
+const krotkie = () => [...osobyRozliczen(), ...dzieci()].flatMap(o => kartyOsoby(o));
+/** Dla majątku: ile oddają Tobie i ile oddajesz. Bez Allegro Pay, bo ten dług to ujemne saldo jego konta. */
+export function bilansPozyczek() {
+  const w = { oddaje: 0, oddajesz: 0 };
+  for (const k of [...krotkie(), ...kartyKredytow(), ...kartyRat()]) w[k.strona] += k.zostalo;
+  return w;
+}
+
 export const ekran = {
   tytul: 'Pożyczki',
   render() {
-    const krotkie = [...osobyRozliczen(), ...dzieci()].flatMap(o => kartyOsoby(o)), dlugie = [...kartyKredytow(), ...kartyRat(), ...kartyOdroczonych()];
-    const czynne = l => l.filter(k => !k.gotowe), dluga = zakladka ? zakladka === 'dlugo' : !czynne(krotkie).length && dlugie.length > 0;
-    const lista = (dluga ? dlugie : krotkie).filter(k => !strona || k.strona === strona), biezace = czynne(lista), gotowe = lista.filter(k => k.gotowe);
+    const biezaceKarty = krotkie(), dlugie = [...kartyKredytow(), ...kartyRat(), ...kartyOdroczonych()];
+    const czynne = l => l.filter(k => !k.gotowe), dluga = zakladka ? zakladka === 'dlugo' : !czynne(biezaceKarty).length && dlugie.length > 0;
+    const lista = (dluga ? dlugie : biezaceKarty).filter(k => !strona || k.strona === strona), biezace = czynne(lista), gotowe = lista.filter(k => k.gotowe);
     const suma = co => biezace.filter(k => k.strona === co).reduce((x, k) => x + k.zostalo, 0), saldo = suma('oddaje') - suma('oddajesz');
     return `${wybor([['krotko', 'Bieżące'], ['dlugo', 'Długoterminowo']], dluga ? 'dlugo' : 'krotko', { akcja: 'zakladka' }, 'Rodzaj pożyczek')}
     <div class="duza"><span class="etykieta">${saldo > 0 ? 'Do odzyskania' : saldo < 0 ? 'Do oddania' : 'Bilans'}</span><strong>${kwotaTxt(Math.abs(saldo))}</strong>${suma('oddaje') && suma('oddajesz') ? `<small>Oddają Ci ${kwotaTxt(suma('oddaje'))}, oddajesz ${kwotaTxt(suma('oddajesz'))}.</small>` : ''}</div>

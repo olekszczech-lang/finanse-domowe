@@ -36,7 +36,7 @@ function arkusz() {
     <div class="obok">${przycisk('Synchronizuj teraz', { akcja: 'synchronizuj' })}${przycisk('Odłącz urządzenie', { akcja: 'odlacz' })}</div></section>`;
 }
 
-const PRZYPOMNIENIA = { zalegle: 'Codziennie, dopóki coś jest zaległe', przed: '3 dni przed terminem', dzis: 'W dniu płatności', tydzien: 'Podsumowanie w niedzielę' };
+const PRZYPOMNIENIA = { zalegle: 'Codziennie, dopóki coś jest zaległe', przed: '3 dni przed terminem', dzis: 'W dniu płatności', tydzien: 'Podsumowanie w niedzielę', wplywy: 'Codziennie, gdy wypłata albo inny wpływ się spóźnia' };
 function przypomnienia() {
   const p = ustawienie('przypomnienia', {});
   return `<section class="karta"><h2>Przypomnienia na Telegramie</h2>${ustawienie('telegram', false) ? '<p class="cichy">Połączono. Wiadomość przychodzi około 8:00.</p>'

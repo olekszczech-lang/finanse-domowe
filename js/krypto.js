@@ -90,6 +90,31 @@ export function zOkx(t, konto_id, idMonety) {
     : { ...wspolne, rodzaj: 'zamiana', moneta_id: druga, ilosc: ile, moneta_za_id: wspolne.moneta_id, ilosc_za: wspolne.ilosc };
 }
 
+/**
+ * Czego brakuje do PIT-38: [{ co: 'zakup', moneta_id, ilosc } | { co: 'konto', moneta_id, ilosc, konto_id } | { co: 'kwota', operacja }].
+ * zakup: wydano więcej monet, niż kupiono. konto: razem się zgadza, ale na tej giełdzie nie ma historii. kwota: operacja za pieniądze bez kwoty albo kursu.
+ */
+export function braki(operacje) {
+  const w = wazne(operacje), lista = portfel(w, new Map()).monety.filter(m => m.brakuje).map(m => ({ co: 'zakup', moneta_id: m.id, ilosc: m.brakuje })), znane = new Set(lista.map(b => b.moneta_id));
+  for (const konto_id of new Set(w.flatMap(o => [o.konto_id, o.konto_za_id]).filter(Boolean)))
+    for (const [moneta_id, ile] of stanKonta(w, konto_id)) if (ile < -1e-9 && !znane.has(moneta_id)) lista.push({ co: 'konto', moneta_id, ilosc: -ile, konto_id });
+  for (const operacja of w) if (operacja.rodzaj === 'kupno' || ZBYCIE.includes(operacja.rodzaj))
+    if (!(operacja.kwota > 0) || (operacja.waluta && operacja.waluta !== 'PLN' && !operacja.kurs)) lista.push({ co: 'kwota', operacja });
+  return lista;
+}
+
+/**
+ * Jak rozdzielić wpłatę, żeby bez sprzedaży zbliżyć się do docelowych udziałów. monety: [{ id, wartosc, cel }], cel w procentach, razem 100.
+ * Zwraca [{ id, kwota }], suma to dokładnie wpłata. Monet ponad celem nie dokupuje.
+ */
+export function rozdzielWplate(monety, wplata) {
+  const razem = monety.reduce((s, m) => s + m.wartosc, 0) + wplata;
+  const lista = monety.map(m => ({ id: m.id, brak: Math.max(0, razem * m.cel / 100 - m.wartosc) })).filter(m => m.brak).sort((a, b) => b.brak - a.brak), suma = lista.reduce((s, m) => s + m.brak, 0);
+  const wynik = lista.map(m => ({ id: m.id, kwota: Math.floor(wplata * m.brak / suma) }));
+  if (wynik.length) wynik[0].kwota += wplata - wynik.reduce((s, m) => s + m.kwota, 0);
+  return wynik.filter(m => m.kwota);
+}
+
 /** Dziennik do Excela: średnik i przecinek dziesiętny, bo tak czyta go polska wersja. */
 export function dziennikCsv(operacje, nazwaMonety) {
   const zl = g => g == null ? '' : (g / 100).toFixed(2).replace('.', ','), ile = x => x == null ? '' : String(x).includes('e') ? x.toFixed(18).replace(/0+$/, '').replace('.', ',') : String(x).replace('.', ',');

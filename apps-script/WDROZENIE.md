@@ -74,6 +74,18 @@ Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu,
 8. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
 9. Dla alertów uruchom raz funkcję **wlaczAlertyKrypto**. Najpierw musi działać bot z części 5. Rynek jest sprawdzany co 15 minut.
 
+## 8. Odtworzenie danych z kopii
+
+Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wpisie popraw w aplikacji. Na próbę możesz przejść punkty 1–4 i nic nie zmieniać na telefonach: stary Arkusz działa dalej.
+
+1. Na Dysku otwórz folder „Finanse domowe – kopie”. Przy ostatniej dobrej kopii wybierz **⋮ → Utwórz kopię** i pracuj na tej nowej, żeby nocna kopia jej nie usunęła po 30 dniach.
+2. W nowym Arkuszu wybierz **Rozszerzenia → Apps Script**. Kod kopiuje się razem z Arkuszem. Podmień `Kod.gs` na [aktualny](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz.
+3. Uruchom **przygotuj**. W dzienniku pojawią się **nowe tokeny**, bo właściwości skryptu się nie kopiują.
+4. Wdróż jak w części 3. Dostaniesz nowy adres. Otwórz aplikację w oknie prywatnym przeglądarki, połącz ją nowym adresem i tokenem i sprawdź salda oraz ostatnie wpisy.
+5. Jeśli to próba, usuń wdrożenie (**Wdróż → Zarządzaj wdrożeniami → Archiwizuj**) i nowy Arkusz. Jeśli to prawdziwe odtworzenie, idź dalej.
+6. Na każdym urządzeniu wybierz **Ustawienia → Pobierz kopię danych**, potem **Odłącz urządzenie** i połącz je z nowym adresem. Wpisy nowsze niż kopia odzyskasz przyciskiem **Wczytaj plik startowy albo kopię**, na jednym urządzeniu: doda tylko te, których brakuje.
+7. W nowym skrypcie dodaj od nowa właściwości z części 5 i 7 (`TELEGRAM_TOKEN`, `COINGECKO_KLUCZ`, `OKX_…`), uruchom **polaczTelegram** i **wlaczAlertyKrypto**. W starym skrypcie, jeśli jeszcze istnieje, usuń wyzwalacze (ikona zegara), bo przypomnienia przyjdą dwa razy.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.

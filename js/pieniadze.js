@@ -30,6 +30,9 @@ export function kwotaTxt(g, waluta = 'PLN') {
   return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: waluta, useGrouping: 'always' }).format(g / 100).replace('-', '−');
 }
 
+/** Grosze w innej walucie → grosze PLN; null, gdy nie ma kursu. kursy: { EUR: 4.25, … } */
+export const wZlotych = (kwota, waluta, kursy) => (waluta || 'PLN') === 'PLN' ? kwota : kursy?.[waluta] ? Math.round(kwota * kursy[waluta]) : null;
+
 export const czyLiczySie = t => t.status !== 'anulowana';
 
 /** Zmiana salda konta wywołana transakcją, ze znakiem. */

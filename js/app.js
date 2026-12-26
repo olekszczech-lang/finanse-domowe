@@ -2,10 +2,10 @@
 import { wczytaj, gdyZmiana } from './dane.js';
 import * as sync from './sync.js';
 import { polaczenie } from './api.js';
-import { komunikat } from './util.js';
+import { komunikat, dzien } from './util.js';
 import { ikona } from './ikony.js';
 import { ekran as start } from './ekrany/start.js';
-import { ekran as konta } from './ekrany/konta.js';
+import { ekran as konta, odswiezKursy } from './ekrany/konta.js';
 import { ekran as kategorie } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
 import { ekran as transakcje } from './ekrany/transakcje.js';
@@ -16,6 +16,7 @@ import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
 import { ekran as analiza } from './ekrany/analiza.js';
+import { ekran as majatek, zapiszMigawke } from './ekrany/majatek.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
 import { ekran as cele } from './ekrany/cele.js';
@@ -29,7 +30,7 @@ import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js'
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, cele, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, cele, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, majatek, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -37,7 +38,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet i cele', 'budzet', 'Limity i ile zostało do celu'],
-  ['analiza', 'Analiza', 'slupki', 'Cashflow, wydatki, wpływy i plan na wykresach'],
+  ['analiza', 'Analiza i majątek', 'slupki', 'Wykresy przepływów i planu, majątek netto'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],
@@ -50,6 +51,7 @@ const MENU = [
 // Ekrany pod wspólną pozycją menu; pierwszy w wierszu jest w MENU.
 const ZAKLADKI = [
   [['budzet', 'Budżet'], ['cele', 'Cele']],
+  [['analiza', 'Analiza'], ['majatek', 'Majątek']],
   [['konta', 'Konta'], ['kategorie', 'Kategorie']],
   [['ustawienia', 'Ustawienia'], ['instrukcje', 'Instrukcje']],
 ];
@@ -108,6 +110,15 @@ function stanSynchronizacji() {
   if (trasa() === 'ustawienia') rysuj();
 }
 
+let zrobione = '';
+/** Raz dziennie, po udanej synchronizacji: kursy walut, a po nich punkt na wykresie majątku. */
+async function razDziennie() {
+  if (!sync.stan.ostatnio || sync.stan.trwa || zrobione === dzien()) return;
+  zrobione = dzien();
+  await odswiezKursy();
+  await zapiszMigawke();
+}
+
 async function wykonaj(nazwa, el) {
   const akcja = TRASY[trasa()].akcje?.[nazwa];
   if (!akcja || el.ariaBusy === 'true') return;
@@ -138,6 +149,7 @@ try {
   uruchom();
   gdyZmiana(() => { rysuj(); plakietka(); });
   sync.gdyStan(stanSynchronizacji);
+  sync.gdyStan(() => razDziennie().catch(e => console.warn(e)));
   await sync.start();
   rysuj();
   await pobierzMost();
