@@ -1,0 +1,361 @@
+// Rynek krypto, portfel, alerty i dziennik do PIT-38. Ceny i saldo OKX pobiera serwer (Krypto.gs), tu nie ma żadnych kluczy.
+import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
+import { grosze, kwotaTxt } from '../pieniadze.js';
+import { RODZAJE, liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv } from '../krypto.js';
+import { polaczenie, wywolaj } from '../api.js';
+import * as db from '../db.js';
+import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
+import { ikona } from '../ikony.js';
+import { nazwaDnia } from './wpisy.js';
+
+const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#7-krypto-ceny-alerty-i-konto-okx';
+const ZAKLADKI = [['rynek', 'Rynek'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
+const OKRESY = [[1, '1 dzień'], [7, '7 dni'], [30, '30 dni'], [365, 'Rok']];
+const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
+
+let rynek = null, blad = '', trwa = false, proba = 0;
+let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, okx = null, ileOperacji = 20;
+let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto }
+let alert = { moneta: '', rodzaj: 'powyzej' };
+const wykresy = new Map(); // `id:dni` → [[czas, cena]] albo tekst błędu
+
+const odrysuj = () => dispatchEvent(new Event('odrysuj'));
+const operacje = () => wiersze('KRYPTO_OPERACJE');
+const wazneOperacje = () => operacje().filter(o => o.status !== 'anulowana');
+const monety = () => wiersze('KRYPTO_MONETY').sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+const notowanie = id => rynek?.monety.find(m => m.id === id) || rynek?.top.find(m => m.id === id);
+const symbol = id => id ? znajdz('KRYPTO_MONETY', id)?.symbol || notowanie(id)?.symbol || id : '';
+const kontaGield = () => kontaAktywne().filter(k => k.wlasciciel_id === kto.osoba_id || k.wlasciciel_id === 'wspolne');
+
+const usd = c => c == null ? 'brak ceny' : new Intl.NumberFormat('pl-PL', c >= 1 ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', useGrouping: 'always' } : { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumSignificantDigits: 4 }).format(c);
+const duzo = c => c == null ? 'brak danych' : new Intl.NumberFormat('pl-PL', { notation: 'compact', maximumFractionDigits: 1 }).format(c) + ' $';
+const ilosc = (x, s) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 8 }).format(x) + (s && ' ' + s);
+const procent = z => z == null ? 'brak danych' : (z > 0 ? '+' : z < 0 ? '−' : '') + Math.abs(z).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+const klasa = z => z > 0 ? 'k-majatek' : z < 0 ? 'uwaga' : 'cichy';
+const zeZnakiem = g => (g > 0 ? '+' : '') + kwotaTxt(g);
+
+// ---------- pobieranie ----------
+
+function przyjmijBlad(e) { return /^Nieznana akcja|krypto_ is not defined/.test(e.message) ? 'stary-serwer' : e.message; }
+
+/** Najpierw ostatnia zapamiętana kopia, potem świeże ceny. */
+async function odswiez() {
+  if (trwa) return;
+  trwa = true;
+  proba = Date.now();
+  try {
+    if (!rynek && (rynek = await db.meta('krypto') || null)) odrysuj();
+    if (!polaczenie()) return;
+    const idy = new Set(monety().filter(m => m.obserwowana).map(m => m.id));
+    for (const o of wazneOperacje()) for (const id of [o.moneta_id, o.moneta_za_id]) if (id) idy.add(id);
+    for (const a of wiersze('KRYPTO_ALERTY')) if (a.status === 'aktywny') idy.add(a.moneta_id);
+    const { czas, usdpln, zmiana, btc, top, monety: lista, alerty } = await wywolaj('krypto', { co: 'rynek', monety: [...idy] });
+    rynek = { czas, usdpln, zmiana, btc, top, monety: lista, alerty };
+    await db.zapiszMeta('krypto', rynek);
+    blad = '';
+  } catch (e) { blad = przyjmijBlad(e); } finally { trwa = false; odrysuj(); }
+}
+
+async function pobierzWykres(id) {
+  const klucz = id + ':' + dni;
+  if (Array.isArray(wykresy.get(klucz))) return;
+  wykresy.delete(klucz);
+  try { wykresy.set(klucz, (await wywolaj('krypto', { co: 'wykres', moneta: id, dni })).punkty); } catch (e) { wykresy.set(klucz, e.message); }
+  odrysuj();
+}
+
+function wPortfelu() {
+  const ceny = new Map();
+  if (rynek) for (const m of [...rynek.top, ...rynek.monety]) if (m.cena != null) ceny.set(m.id, m.cena * rynek.usdpln);
+  return portfel(operacje(), ceny);
+}
+
+// ---------- wykresy ----------
+
+function linia(ceny, szer, wys) {
+  const min = Math.min(...ceny), max = Math.max(...ceny), y = c => max === min ? wys / 2 : 2 + (max - c) / (max - min) * (wys - 4);
+  return ceny.map((c, i) => (i / (ceny.length - 1) * szer).toFixed(1) + ',' + y(c).toFixed(1)).join(' ');
+}
+const iskra = m => m.linia?.length > 1 ? `<svg class="iskra ${klasa(m.z7)}" aria-hidden="true" viewBox="0 0 64 24" width="64" height="24"><polyline points="${linia(m.linia, 64, 24)}"/></svg>` : '';
+const chwila = t => new Date(t).toLocaleString('pl-PL', dni > 30 ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+function wykres(m) {
+  const p = wykresy.get(m.id + ':' + dni);
+  if (!Array.isArray(p)) return `<p class="${p ? 'uwaga' : 'cichy'} kr-czeka" role="status">${esc(p || 'Wczytuję wykres…')}</p>`;
+  if (p.length < 2) return '<p class="cichy kr-czeka">Brak notowań z tego okresu.</p>';
+  const ceny = p.map(x => x[1]), min = Math.min(...ceny), max = Math.max(...ceny), z = (ceny.at(-1) / ceny[0] - 1) * 100;
+  const opis = `${OKRESY.find(o => o[0] === dni)[1]}: ${procent(z)}, od ${usd(min)} do ${usd(max)}`;
+  return `<div class="kr-wykres" data-klucz="${esc(m.id + ':' + dni)}"><p class="cichy" data-opis="${esc(opis)}">${esc(opis)}</p>
+    <svg role="img" aria-label="Wykres ceny ${esc(m.nazwa)}. ${esc(opis)}" viewBox="0 0 300 100" preserveAspectRatio="none"><polyline class="${klasa(z)}" vector-effect="non-scaling-stroke" points="${linia(ceny, 300, 100)}"/><line hidden y1="0" y2="100" vector-effect="non-scaling-stroke"/></svg>
+    <div class="naglowek"><small>${chwila(p[0][0])}</small><small>${chwila(p.at(-1)[0])}</small></div></div>`;
+}
+// Palec albo mysz nad wykresem: cena i data w miejscu wskazania.
+document.addEventListener('pointermove', z => {
+  const w = z.target.closest?.('.kr-wykres svg')?.parentElement, p = w && wykresy.get(w.dataset.klucz);
+  if (!p) return;
+  const svg = w.querySelector('svg'), r = svg.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (z.clientX - r.left) / r.width)) * (p.length - 1)), l = svg.querySelector('line');
+  for (const x of ['x1', 'x2']) l.setAttribute(x, i / (p.length - 1) * 300);
+  l.removeAttribute('hidden');
+  w.querySelector('p').textContent = `${chwila(p[i][0])}: ${usd(p[i][1])}`;
+});
+document.addEventListener('pointerout', z => {
+  const w = z.target.closest?.('.kr-wykres svg')?.parentElement;
+  if (!w || w.querySelector('svg').contains(z.relatedTarget)) return;
+  w.querySelector('line').setAttribute('hidden', '');
+  const p = w.querySelector('p');
+  p.textContent = p.dataset.opis;
+});
+
+// ---------- rynek ----------
+
+function szczegoly(m) {
+  const pary = [['Cena w złotych', kwotaTxt(Math.round(m.cena * rynek.usdpln * 100))], ['Zakres 24 godzin', `${usd(m.min24)} do ${usd(m.max24)}`], ['1 godzina', procent(m.z1)], ['30 dni', procent(m.z30)],
+    ['Od rekordu ceny', procent(m.szczyt)], ['Kapitalizacja', `${duzo(m.kapital)}, miejsce ${m.miejsce ?? 'nieznane'}`], ['Obrót 24 godzin', duzo(m.obrot)]];
+  return `<div class="szczegoly">${wybor(OKRESY.map(([d, n]) => [String(d), n]), String(dni), { akcja: 'okres', id: m.id }, 'Okres wykresu')}${wykres(m)}
+    <dl class="kr-dane">${pary.map(([n, w]) => `<div><dt>${n}</dt><dd>${esc(w)}</dd></div>`).join('')}</dl>
+    <div class="obok">${przycisk('Ustaw alert', { akcja: 'doAlertu', id: m.id })}${przycisk(znajdz('KRYPTO_MONETY', m.id)?.obserwowana ? 'Przestań obserwować' : 'Obserwuj', { akcja: 'obserwuj', id: m.id })}</div></div>`;
+}
+
+function rzadMonety(m, lista) {
+  const on = otwarta === lista + m.id, n = m.nietypowe;
+  return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-lista="${lista}" data-wartosc="${lista}" data-id="${esc(m.id)}">
+    <span class="opis"><b>${esc(m.symbol)}</b><small>${esc(m.nazwa)}</small>${n ? `<small class="uwaga">Nietypowy ruch: ${procent(n.zmiana)} ${n.godzin === 1 ? 'w godzinę' : 'w dobę'}</small>` : ''}</span>${iskra(m)}
+    <span class="kr-cena"><strong>${usd(m.cena)}</strong><small class="${klasa(m.z24)}">${procent(m.z24)}</small></span></button>${on ? szczegoly(m) : ''}</div>`;
+}
+
+function rynekHtml() {
+  const obserwowane = monety().filter(m => m.obserwowana), rosnaco = (rynek?.top || []).filter(m => m.z24 != null).sort((a, b) => a.z24 - b.z24);
+  const ruchy = [...rosnaco.slice(-5).reverse().filter(m => m.z24 > 0), ...rosnaco.slice(0, 5).filter(m => m.z24 < 0).reverse()];
+  return `${rynek ? `<section class="karta"><dl class="kr-dane"><div><dt>Cały rynek, 24 godziny</dt><dd class="${klasa(rynek.zmiana)}">${procent(rynek.zmiana)}</dd></div><div><dt>Udział BTC w rynku</dt><dd>${rynek.btc.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</dd></div><div><dt>Dolar</dt><dd>${kwotaTxt(Math.round(rynek.usdpln * 100))}</dd></div></dl></section>` : ''}
+  <div class="siatka"><section class="karta lista"><div class="naglowek"><h2>Obserwowane</h2><small>cena i zmiana 24 h</small></div>
+    ${obserwowane.map(m => { const n = notowanie(m.id); return n ? rzadMonety(n, 'o') : `<div class="rzad"><span class="opis"><b>${esc(m.symbol)}</b><small>${esc(m.nazwa)}, ${rynek ? 'bez notowań' : 'czeka na ceny'}</small></span>${przycisk('Usuń', { akcja: 'obserwuj', id: m.id })}</div>`; }).join('') || '<p class="pusto">Dodaj monety, które chcesz śledzić.</p>'}
+    <form class="szczegoly" data-akcja="szukaj" autocomplete="off"><label for="kr-szukaj">Dodaj monetę</label><div class="obok"><input id="kr-szukaj" name="kr_szukaj" maxlength="60" placeholder="np. bitcoin albo SOL"><button class="ciemny">Szukaj</button></div></form>
+    ${znalezione ? znalezione.map(m => `<div class="rzad"><span class="opis"><b>${esc(m.symbol)}</b><small>${esc(m.nazwa)}${m.miejsce ? ', miejsce ' + m.miejsce : ', poza rankingiem'}</small></span>${przycisk('Dodaj', { akcja: 'dodajMonete', id: m.id })}</div>`).join('') || '<p class="pusto">Nic nie znaleziono.</p>' : ''}</section>
+  ${ruchy.length ? `<section class="karta lista"><div class="naglowek"><h2>Największe ruchy</h2><small>pierwsza setka, 24 h</small></div>${ruchy.map(m => rzadMonety(m, 't')).join('')}</section>` : ''}</div>`;
+}
+
+// ---------- portfel ----------
+
+const opcje = (lista, wybrana, pusta) => (pusta ? `<option value="">${pusta}</option>` : '') + lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
+
+function formularz() {
+  const lista = monety().map(m => [m.id, `${m.symbol}, ${m.nazwa}`]), r = f.rodzaj, zPieniedzmi = ['kupno', 'sprzedaz', 'platnosc'].includes(r);
+  const pole = (nazwa, etykieta, podpowiedz = '') => `<label for="kr-${nazwa}">${etykieta}</label><input id="kr-${nazwa}" name="kr_${nazwa}" inputmode="decimal" placeholder="${podpowiedz}">`;
+  const moneta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(lista, f[pole], 'Wybierz')}</select>`;
+  return `<section class="karta waska"><h2>Nowa operacja</h2><form data-akcja="zapiszOperacje" novalidate autocomplete="off">
+    ${wybor(Object.entries(RODZAJE), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
+    ${r === 'koszty' ? `${pole('kwota', 'Nadwyżka kosztów z poprzedniego PIT-38, w złotych')}<small>Data: 1 stycznia roku, w którym ją odliczasz.</small>` : `
+    ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${pole('ilosc', 'Ilość, bez prowizji', 'np. 0,0125')}
+    ${lista.length ? '' : '<small>Najpierw dodaj monetę w zakładce Rynek.</small>'}
+    ${r === 'zamiana' ? moneta('za', 'Oddajesz') + pole('ilosc_za', 'Ilość oddana, razem z prowizją') : ''}
+    ${zPieniedzmi ? `${pole('kwota', { kupno: 'Zapłacona kwota, bez prowizji', sprzedaz: 'Kwota ze sprzedaży, przed prowizją', platnosc: 'Kwota zakupu' }[r])}${pole('prowizja', 'Prowizja', 'puste: bez prowizji')}<span class="etykieta">Waluta</span>${wybor(WALUTY, f.waluta, { akcja: 'waluta' }, 'Waluta')}${f.waluta === 'PLN' ? '' : '<small>Przeliczę po średnim kursie NBP z poprzedniego dnia roboczego.</small>'}` : ''}`}
+    <label for="kr-konto">Konto</label><select id="kr-konto" name="kr_konto" data-zmiana="pole" data-pole="konto">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f.konto, 'Wybierz')}</select>
+    <label for="kr-data">Data</label><input id="kr-data" name="kr_data" type="date" max="${dzien()}" value="${dzien()}">
+    <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Anuluj', { akcja: 'zamknij' })}</div></form></section>`;
+}
+
+function wierszOperacji(o) {
+  const zamiana = o.rodzaj === 'zamiana', kwota = o.kwota == null ? '' : kwotaTxt(o.kwota);
+  const opis = o.rodzaj === 'koszty' ? RODZAJE.koszty : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : ilosc(o.ilosc, symbol(o.moneta_id));
+  return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc(znajdz('KONTA', o.konto_id)?.nazwa || 'inne konto')}</small></span><strong>${kwota}</strong>
+    <button type="button" class="kwadrat" data-akcja="anuluj" data-id="${esc(o.id)}" aria-label="${o.status === 'anulowana' ? 'Przywróć' : 'Anuluj'}: ${esc(opis)}">${ikona(o.status === 'anulowana' ? 'wczytaj' : 'krzyzyk', 20)}</button></div>`;
+}
+
+function kartaOkx() {
+  if (!kto.admin || !polaczenie()) return '';
+  const konto = okx && okx.konto, wpisy = konto ? stanKonta(operacje(), konto) : new Map();
+  const suma = {};
+  for (const [id, ile] of wpisy) suma[symbol(id)] = (suma[symbol(id)] || 0) + ile;
+  const symbole = okx ? [...new Set([...Object.keys(okx.salda), ...Object.keys(suma)])].filter(s => !['EUR', 'PLN', 'USD'].includes(s)) : [];
+  const zgodne = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-6;
+  const roznice = symbole.filter(s => !zgodne(okx.salda[s] || 0, suma[s] || 0));
+  return `<section class="karta"><h2>Konto OKX</h2>${!okx ? '<p class="cichy">Pobiera saldo i transakcje spot z ostatnich 3 miesięcy. Klucz „tylko odczyt” zostaje w Twoim skrypcie Google.</p>'
+    : `${roznice.length ? `<p class="uwaga">Saldo nie zgadza się z wpisami. Dopisz brakujące operacje.</p>${roznice.map(s => `<p><b>${esc(s)}</b> <small>na OKX ${ilosc(okx.salda[s] || 0, '')}, z wpisów ${ilosc(suma[s] || 0, '')}</small></p>`).join('')}` : '<p>Saldo zgadza się z wpisami.</p>'}
+    ${okx.pominiete.length ? `<p class="uwaga">Pominięte transakcje: ${okx.pominiete.length}. ${esc([...new Set(okx.pominiete)].join('; '))}</p>` : ''}`}
+    <form data-akcja="okx"><label for="kr-okx">Konto w aplikacji</label><select id="kr-okx" name="kr_okx" data-zmiana="kontoOkx">${opcje(kontaGield().map(k => [k.id, k.nazwa]), kontoOkx(), 'Wybierz')}</select><div class="obok"><button class="ciemny">Pobierz z OKX</button><a class="ciemny" href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></div></form></section>`;
+}
+const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa))?.id || '';
+
+function portfelHtml() {
+  if (f) return formularz();
+  const p = wPortfelu(), lista = operacje().filter(o => o.rodzaj).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : (b.dodano || '') < (a.dodano || '') ? -1 : 1), trzymane = p.monety.filter(m => m.ilosc || m.brakuje);
+  return `${trzymane.length ? `<div class="duza"><h1>Wartość portfela</h1><strong>${kwotaTxt(p.wartosc)}</strong><small>Wynik <span class="${klasa(p.wynik)}">${zeZnakiem(p.wynik)}${p.koszt ? ` (${procent(p.wynik / p.koszt * 100)})` : ''}</span>, zrealizowany <span class="${klasa(p.zrealizowany)}">${zeZnakiem(p.zrealizowany)}</span>, po prowizjach.${p.bezCeny ? ` Bez ceny, poza sumą: ${p.bezCeny}.` : ''}</small></div>` : ''}
+  <div class="obok">${przycisk('Dodaj operację', { akcja: 'nowa' }, 'glowny')}</div>
+  <div class="siatka">${trzymane.length ? `<section class="karta lista"><div class="naglowek"><h2>Monety</h2></div>${trzymane.map(m => `<div class="kr-moneta"><div class="rzad"><span class="opis"><b>${esc(symbol(m.id))}</b><small>${ilosc(m.ilosc, esc(symbol(m.id)))}, średnio ${kwotaTxt(Math.round(m.srednia * 100))}</small></span>
+      <span class="kr-cena"><strong>${m.wartosc === null ? 'brak ceny' : kwotaTxt(m.wartosc)}</strong>${m.wynik === null ? '' : `<small class="${klasa(m.wynik)}">${zeZnakiem(m.wynik)}</small>`}</span></div>
+      <progress class="k-majatek" max="1" value="${m.udzial}" aria-hidden="true"></progress><small>${Math.round(m.udzial * 100)}% portfela</small>
+      ${m.brakuje ? `<small class="uwaga">Wydano więcej, niż jest w zakupach: brakuje ${ilosc(m.brakuje, esc(symbol(m.id)))}. Dopisz wcześniejszy zakup.</small>` : ''}</div>`).join('')}</section>` : ''}
+    ${kartaOkx()}
+    <section class="karta lista"><div class="naglowek"><h2>Operacje</h2></div>${lista.slice(0, ileOperacji).map(wierszOperacji).join('') || '<p class="pusto">Dodaj pierwszy zakup, a policzę średnią cenę i wynik.</p>'}
+      ${lista.length > ileOperacji ? `<div class="szczegoly">${przycisk('Pokaż starsze', { akcja: 'starsze' })}</div>` : ''}</section></div>`;
+}
+
+// ---------- alerty i PIT ----------
+
+function alertyHtml() {
+  const lista = wiersze('KRYPTO_ALERTY').filter(a => a.status !== 'anulowana'), a = rynek?.alerty;
+  const dawno = a?.ostatnio && Date.now() - Date.parse(a.ostatnio) > 3600000;
+  const stan = !a ? `<p class="uwaga">Alerty jeszcze nie działają. Włącz je raz w skrypcie Google. <a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></p>`
+    : `<p class="${a.blad || dawno ? 'uwaga' : 'cichy'}">${a.blad ? 'Ostatnie sprawdzenie nie powiodło się: ' + esc(a.blad) + ' ' : ''}${a.ostatnio ? 'Rynek sprawdzony: ' + esc(new Date(a.ostatnio).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>`;
+  const wybrana = notowanie(alert.moneta);
+  return `<div class="siatka"><section class="karta"><h2>Alerty na Telegramie</h2>${stan}
+      ${kto.admin ? przelacznik('Nietypowe ruchy obserwowanych monet', ustawienie('krypto_nietypowe', true), { akcja: 'nietypowe' }) : ''}
+      <small>Nietypowy to ruch dużo większy niż zwykłe wahania danej monety z ostatnich dni. O jednej monecie piszę najwyżej raz na dobę w każdą stronę.</small></section>
+    <section class="karta"><h2>Nowy próg ceny</h2><form data-akcja="dodajAlert" novalidate autocomplete="off"><label for="kr-amoneta">Moneta</label><select id="kr-amoneta" name="kr_amoneta" data-zmiana="alertMoneta">${opcje(monety().map(m => [m.id, `${m.symbol}, ${m.nazwa}`]), alert.moneta, 'Wybierz')}</select>
+      ${wybrana ? `<small>Teraz ${usd(wybrana.cena)}</small>` : ''}${wybor([['powyzej', 'Wzrośnie do'], ['ponizej', 'Spadnie do']], alert.rodzaj, { akcja: 'alertRodzaj' }, 'Kierunek')}
+      <label for="kr-prog">Cena w dolarach</label><div class="obok"><input id="kr-prog" name="kr_prog" inputmode="decimal"><button class="glowny">Dodaj alert</button></div></form></section>
+    <section class="karta lista"><div class="naglowek"><h2>Progi</h2></div>${lista.map(x => `<div class="rzad"><span class="opis"><b>${esc(symbol(x.moneta_id))} ${x.rodzaj === 'powyzej' ? 'wzrośnie do' : 'spadnie do'} ${usd(x.prog)}</b><small>${x.status === 'aktywny' ? 'Czeka' : 'Wysłany ' + esc(nazwaDnia(String(x.wyslano).slice(0, 10)).toLowerCase())}</small></span>
+      ${x.status === 'aktywny' ? '' : przycisk('Włącz ponownie', { akcja: 'wznow', id: x.id })}<button type="button" class="kwadrat" data-akcja="usunAlert" data-id="${esc(x.id)}" aria-label="Usuń alert ${esc(symbol(x.moneta_id))}">${ikona('krzyzyk', 20)}</button></div>`).join('') || '<p class="pusto">Nie ma jeszcze żadnych progów.</p>'}</section></div>`;
+}
+
+function pitHtml() {
+  const lata = podatek(operacje()).reverse();
+  return `<div class="siatka">${lata.map(x => `<section class="karta lista"><div class="naglowek"><h2>${x.rok}</h2><b>${x.dochod ? 'Podatek ' + kwotaTxt(x.podatek) : 'Bez podatku'}</b></div>
+    ${[['Przychód', 'Sprzedaż i płatności monetami', x.przychod], ['Koszty', 'Zakupy za pieniądze i prowizje', x.koszty], ['Koszty z poprzednich lat', '', x.zPoprzednich], x.dochod ? ['Dochód', '', x.dochod] : ['Przechodzi na kolejny rok', '', x.nadwyzka]].map(([n, o, k]) => `<div class="rzad"><span class="opis"><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><strong>${kwotaTxt(k)}</strong></div>`).join('')}</section>`).join('') || '<section class="karta"><p class="pusto">Podsumowanie pojawi się po dodaniu operacji w zakładce Portfel.</p></section>'}
+    <section class="karta"><h2>Jak to liczę</h2><p class="cichy">Podatek 19% płaci się od sprzedaży za pieniądze i od zapłaty monetami. Zamiana jednej monety na drugą nie jest opodatkowana i nie tworzy kosztu. Zakupy odlicza się w roku, w którym je zrobiono, nawet bez sprzedaży.</p>
+      <p class="cichy">To pomoc w zebraniu danych, a nie porada podatkowa. Płatności kartą, stablecoiny i cashback potwierdź u doradcy.</p>
+      <p class="cichy"><a href="https://www.podatki.gov.pl/podatki-osobiste/pit/informacje-podstawowe/co-jest-opodatkowane/zbycie-kryptowalut/" target="_blank" rel="noopener">Zasady na podatki.gov.pl</a></p>
+      ${lata.length ? `<div class="obok">${przycisk('Pobierz dziennik', { akcja: 'csv' })}</div>` : ''}</section></div>`;
+}
+
+// ---------- ekran ----------
+
+function stan() {
+  if (!polaczenie()) return '<p class="cichy">Ceny pobiera serwer. Najpierw połącz aplikację z Arkuszem w <a href="#ustawienia">Ustawieniach</a>.</p>';
+  const link = `<a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a>`;
+  const kiedy = rynek ? 'Ceny z ' + esc(new Date(rynek.czas).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : '';
+  return `${blad ? `<p class="uwaga">${blad === 'stary-serwer' ? 'Serwer w Arkuszu nie ma jeszcze modułu krypto. ' + link : esc(blad) + (blad.includes('instrukcji') ? ' ' + link : '')}</p>` : ''}
+    <div class="naglowek kr-stan"><small role="status">${trwa ? 'Pobieram ceny…' : kiedy}${rynek ? '. Dane: <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>' : ''}</small>${przycisk('Odśwież', { akcja: 'odswiez' })}</div>`;
+}
+
+/** Karta na Start, gdy portfel nie jest pusty. */
+export function kartaKrypto() {
+  const p = wPortfelu();
+  return !p.wartosc ? '' : `<section class="karta lista"><a class="rzad" href="#krypto"><span class="znak">${ikona('wzrost')}</span><span class="opis"><b>Krypto</b><small>Wynik ${zeZnakiem(p.wynik)}</small></span><strong>${kwotaTxt(p.wartosc)}</strong>${ikona('prawo', 20)}</a></section>`;
+}
+/** Zapamiętane ceny dla Start; świeże pobiera dopiero ekran Krypto. */
+export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null; }
+
+const dodajMonety = lista => zapisz(lista.map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })));
+const zWaluty = (g, kurs) => Math.round(g * kurs);
+
+export const ekran = {
+  tytul: 'Krypto',
+  render() {
+    if (Date.now() - proba > 300000) setTimeout(odswiez); // po narysowaniu, nie w trakcie
+    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
+  },
+  akcje: {
+    odswiez,
+    zakladka(el) { zakladka = el.dataset.wartosc; f = null; },
+    otworz(el) {
+      const klucz = el.dataset.lista + el.dataset.id;
+      otwarta = otwarta === klucz ? null : klucz;
+      if (otwarta) pobierzWykres(el.dataset.id);
+    },
+    okres(el) { dni = Number(el.dataset.wartosc); pobierzWykres(el.dataset.id); },
+    async szukaj(form) {
+      try { znalezione = (await wywolaj('krypto', { co: 'szukaj', tekst: form.kr_szukaj.value })).monety; } catch (e) { blad = przyjmijBlad(e); throw blad === 'stary-serwer' ? new Error('Najpierw dodaj moduł krypto na serwerze.') : e; }
+    },
+    async dodajMonete(el) {
+      const { miejsce, ...m } = znalezione.find(x => x.id === el.dataset.id);
+      komunikat('Obserwujesz: ' + m.nazwa, (await dodajMonety([{ ...m, obserwowana: true }])).cofnij);
+      znalezione = null;
+      document.getElementById('kr-szukaj').value = '';
+      odswiez();
+    },
+    async obserwuj(el) {
+      const jest = znajdz('KRYPTO_MONETY', el.dataset.id), m = jest || notowanie(el.dataset.id), obserwowana = !jest?.obserwowana;
+      const { cofnij } = await dodajMonety([{ id: m.id, symbol: m.symbol, nazwa: m.nazwa, obserwowana }]);
+      komunikat((obserwowana ? 'Obserwujesz: ' : 'Nie obserwujesz: ') + m.nazwa, cofnij);
+      if (obserwowana) odswiez();
+    },
+    async doAlertu(el) {
+      const m = notowanie(el.dataset.id);
+      if (!znajdz('KRYPTO_MONETY', m.id)) await dodajMonety([{ id: m.id, symbol: m.symbol, nazwa: m.nazwa, obserwowana: true }]);
+      alert.moneta = m.id;
+      zakladka = 'alerty';
+    },
+
+    nowa() { f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx() }; },
+    zamknij() { f = null; },
+    rodzaj(el) { f.rodzaj = el.dataset.wartosc; },
+    waluta(el) { f.waluta = el.dataset.wartosc; },
+    pole(el) { f[el.dataset.pole] = el.value; },
+    starsze() { ileOperacji += 50; },
+    async zapiszOperacje(form) {
+      const { rodzaj, waluta } = f, data = form.kr_data.value, wartosc = n => form.elements['kr_' + n]?.value ?? '', pola = { rodzaj, data, konto_id: f.konto };
+      const ile = (n, opis) => { const x = liczba(wartosc(n)); if (!x) throw new Error('Wpisz ' + opis + ' większą od zera.'); return x; };
+      if (rodzaj !== 'koszty') {
+        if (!f.moneta) throw new Error('Wybierz monetę.');
+        Object.assign(pola, { moneta_id: f.moneta, ilosc: ile('ilosc', 'ilość') });
+      }
+      if (rodzaj === 'zamiana') {
+        if (!f.za || f.za === f.moneta) throw new Error('Wybierz dwie różne monety.');
+        Object.assign(pola, { moneta_za_id: f.za, ilosc_za: ile('ilosc_za', 'ilość oddaną') });
+      }
+      if (!f.konto) throw new Error('Wybierz konto. Dzięki niemu wpis widzi tylko osoba, która widzi to konto.');
+      if (!data || data > dzien()) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
+      if (['kupno', 'sprzedaz', 'platnosc', 'koszty'].includes(rodzaj)) {
+        const kwota = grosze(wartosc('kwota')), prowizja = wartosc('prowizja').trim() ? grosze(wartosc('prowizja')) : 0;
+        if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
+        if (!(prowizja >= 0)) throw new Error('Popraw prowizję albo zostaw puste pole.');
+        const kurs = rodzaj === 'koszty' || waluta === 'PLN' ? 1 : (await wywolaj('krypto', { co: 'kurs', waluta, data })).kurs;
+        Object.assign(pola, { kwota: zWaluty(kwota, kurs), kwota_prowizji: zWaluty(prowizja, kurs) }, kurs === 1 ? {} : { waluta, kurs });
+      }
+      const { cofnij } = await zapisz([{ tabela: 'KRYPTO_OPERACJE', pola: { ...pola, status: 'zapisana', dodano: new Date().toISOString() }, gdyCofniete: { status: 'anulowana' } }]);
+      form.reset();
+      f = null;
+      komunikat('Zapisano: ' + RODZAJE[rodzaj], cofnij);
+      odswiez();
+    },
+    async anuluj(el) {
+      const status = znajdz('KRYPTO_OPERACJE', el.dataset.id).status === 'anulowana' ? 'zapisana' : 'anulowana';
+      komunikat(status === 'anulowana' ? 'Anulowano operację' : 'Przywrócono operację', (await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { status } }])).cofnij);
+    },
+    async kontoOkx(el) { await zapiszUstawienie('krypto_konto_okx', el.value); },
+    async okx() {
+      const konto = kontoOkx();
+      if (!konto) throw new Error('Wybierz konto, do którego należą te transakcje.');
+      const { salda, transakcje } = await wywolaj('krypto', { co: 'okx' }), nowe = [], noweMonety = new Map(), pominiete = [];
+      const idMonety = s => {
+        const znana = monety().find(m => m.symbol === s) || rynek?.top.find(m => m.symbol === s) || noweMonety.get(s);
+        if (!znana) throw new Error(`nieznana moneta ${s}, dodaj ją do obserwowanych`);
+        if (!znajdz('KRYPTO_MONETY', znana.id)) noweMonety.set(s, { id: znana.id, symbol: s, nazwa: znana.nazwa, obserwowana: false });
+        return znana.id;
+      };
+      for (const t of transakcje) {
+        if (znajdz('KRYPTO_OPERACJE', 'okx:' + t.id)) continue;
+        try { nowe.push({ tabela: 'KRYPTO_OPERACJE', id: 'okx:' + t.id, pola: zOkx(t, konto, idMonety), gdyCofniete: { status: 'anulowana' } }); } catch (e) { pominiete.push(e.message); }
+      }
+      const zmiany = [...[...noweMonety.values()].map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })), ...nowe];
+      const cofnij = zmiany.length ? (await zapisz(zmiany)).cofnij : undefined;
+      okx = { salda, konto, pominiete };
+      komunikat(nowe.length ? 'Nowe operacje z OKX: ' + nowe.length : 'Nie ma nowych transakcji.', cofnij);
+      odswiez();
+    },
+
+    async nietypowe() { await zapiszUstawienie('krypto_nietypowe', !ustawienie('krypto_nietypowe', true)); },
+    alertMoneta(el) { alert.moneta = el.value; },
+    alertRodzaj(el) { alert.rodzaj = el.dataset.wartosc; },
+    async dodajAlert(form) {
+      const prog = liczba(form.kr_prog.value), cena = notowanie(alert.moneta)?.cena;
+      if (!alert.moneta) throw new Error('Wybierz monetę.');
+      if (!prog) throw new Error('Wpisz cenę większą od zera.');
+      if (cena != null && (alert.rodzaj === 'powyzej' ? cena >= prog : cena <= prog)) throw new Error(`Cena już jest ${alert.rodzaj === 'powyzej' ? 'powyżej' : 'poniżej'} tego progu: ${usd(cena)}.`);
+      const { cofnij } = await zapisz([{ tabela: 'KRYPTO_ALERTY', pola: { moneta_id: alert.moneta, rodzaj: alert.rodzaj, prog, status: 'aktywny' }, gdyCofniete: { status: 'anulowana' } }]);
+      document.getElementById('kr-prog').value = ''; // zapis narysował formularz od nowa
+      komunikat('Dodano alert: ' + symbol(alert.moneta), cofnij);
+    },
+    async wznow(el) { await zapisz([{ tabela: 'KRYPTO_ALERTY', id: el.dataset.id, pola: { status: 'aktywny' } }]); },
+    async usunAlert(el) { komunikat('Usunięto alert', (await zapisz([{ tabela: 'KRYPTO_ALERTY', id: el.dataset.id, pola: { status: 'anulowana' } }])).cofnij); },
+
+    csv() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([dziennikCsv(operacje(), symbol)], { type: 'text/csv' }));
+      a.download = `krypto-pit38-${dzien()}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    },
+  },
+};

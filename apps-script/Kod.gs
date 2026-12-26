@@ -186,6 +186,7 @@ function doPost(e) {
     else if (z.akcja === 'pobierz') odp = pobierz_(Number(z.od) || 0, kto);
     else if (z.akcja === 'zapisz') odp = zapisz_(z.zmiany, kto);
     else if (z.akcja === 'most') odp = most_(kto);
+    else if (z.akcja === 'krypto') odp = krypto_(z, kto); // plik Krypto.gs
     else throw new Error('Nieznana akcja.');
     odp.ok = true;
     odp.kto = kto;
