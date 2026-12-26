@@ -73,6 +73,7 @@ export const INSTRUKCJE = {
   krypto: { tytul: 'Krypto', kroki: [
     ['Rynek', 'Wyszukaj monetę i dodaj ją do obserwowanych. Po dotknięciu monety zobaczysz wykres i szczegóły. Dotknij wykresu, żeby odczytać cenę z danej chwili.'],
     ['Portfel', 'Dodawaj operacje: kupno, sprzedaż, płatność kartą, zamianę i nagrodę. Z nich liczy się średnia cena i wynik. Najpierw dodaj monetę w zakładce Rynek.'],
+    ['Przeniesienie między giełdami', 'Gdy wysyłasz monety na inną giełdę, dodaj „Przeniesienie między giełdami”: ile wysłano i ile dotarło. Koszt zakupu zostaje, a do PIT-38 nic nie trafia. Nie zapisuj tego jako sprzedaży i kupna.'],
     ['OKX', '„Pobierz z OKX” wczytuje transakcje spot z ostatnich 3 miesięcy i porównuje saldo z wpisami. Wymaga klucza tylko do odczytu.'],
     ['Alerty', 'Ustaw cenę, przy której przyjdzie wiadomość na Telegram. Rynek jest sprawdzany co 15 minut. Wysłany alert możesz włączyć ponownie.'],
     ['PIT-38', 'Podsumowuje lata i pozwala pobrać dziennik operacji. To pomoc w zebraniu danych, a nie porada podatkowa.'],

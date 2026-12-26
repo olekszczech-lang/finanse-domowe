@@ -25,6 +25,17 @@ test('portfel: średnia z prowizją, zamiana przenosi koszt, sprzedaż daje wyni
   assert.equal(portfel(op, new Map()).bezCeny, 2);
 });
 
+test('przeniesienie między giełdami: koszt zostaje, ubywa opłata sieciowa, PIT bez zmian', () => {
+  const op = [
+    o('kupno', '2026-01-01', { moneta_id: 'btc', ilosc: 1, kwota: 1000, konto_id: 'bybit' }),
+    o('przeniesienie', '2026-01-02', { moneta_id: 'btc', ilosc: 0.9, ilosc_za: 1, konto_za_id: 'bybit', konto_id: 'okx' }),
+  ];
+  const [btc] = portfel(op, new Map()).monety;
+  assert.deepEqual([btc.ilosc, btc.koszt, btc.zrealizowany, btc.brakuje], [0.9, 1000, 0, 0]);
+  assert.deepEqual([stanKonta(op, 'bybit').get('btc'), stanKonta(op, 'okx').get('btc')], [0, 0.9]);
+  assert.deepEqual(podatek(op), podatek(op.slice(0, 1)));
+});
+
 test('portfel mówi, że sprzedano więcej, niż kupiono', () => {
   assert.equal(portfel([o('kupno', '2026-01-01', { moneta_id: 'x', ilosc: 1, kwota: 100 }), o('sprzedaz', '2026-01-02', { moneta_id: 'x', ilosc: 3, kwota: 100 })], new Map()).monety[0].brakuje, 2);
 });

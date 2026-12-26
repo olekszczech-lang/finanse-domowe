@@ -1,5 +1,5 @@
 // Portfel krypto i dziennik do PIT-38. Bez DOM i bazy. Kwoty w groszach PLN, ilości monet jako zwykłe liczby.
-export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', koszty: 'Koszty z poprzednich lat' };
+export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Koszty z poprzednich lat' };
 const ZBYCIE = ['sprzedaz', 'platnosc'];
 const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
 
@@ -13,6 +13,7 @@ const wazne = operacje => operacje.filter(o => o.status !== 'anulowana').sort((a
 
 /**
  * Średnia cena zakupu razem z prowizją. Zamiana przenosi koszt na nową monetę, więc BTC kupiony za USDC ma koszt w złotych, za które kupiono USDC.
+ * Przeniesienie zmienia tylko giełdę: ubywa opłata sieciowa, a cały koszt zostaje przy monetach, które dotarły.
  * `ceny`: Map(moneta_id → cena w zł). Moneta bez ceny ma wartość null i nie wchodzi do sumy.
  */
 export function portfel(operacje, ceny) {
@@ -30,6 +31,7 @@ export function portfel(operacje, ceny) {
     if (o.rodzaj === 'kupno') dodaj(o.moneta_id, o.ilosc, o.kwota + (o.kwota_prowizji || 0));
     else if (o.rodzaj === 'nagroda') dodaj(o.moneta_id, o.ilosc, 0);
     else if (o.rodzaj === 'zamiana') dodaj(o.moneta_id, o.ilosc, zdejmij(o.moneta_za_id, o.ilosc_za));
+    else if (o.rodzaj === 'przeniesienie') dodaj(o.moneta_id, o.ilosc, zdejmij(o.moneta_id, o.ilosc_za));
     else if (ZBYCIE.includes(o.rodzaj)) { const koszt = zdejmij(o.moneta_id, o.ilosc); moneta(o.moneta_id).zrealizowany += o.kwota - (o.kwota_prowizji || 0) - koszt; }
   }
   const monety = [...m.values()].map(x => {
@@ -45,6 +47,7 @@ export function portfel(operacje, ceny) {
 export function stanKonta(operacje, konto_id) {
   const s = new Map(), ruch = (id, ile) => s.set(id, bezSzumu((s.get(id) || 0) + ile));
   for (const o of wazne(operacje)) {
+    if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) ruch(o.moneta_id, -o.ilosc_za);
     if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
     ruch(o.moneta_id, ZBYCIE.includes(o.rodzaj) ? -o.ilosc : o.ilosc);
     if (o.rodzaj === 'zamiana') ruch(o.moneta_za_id, -o.ilosc_za);
