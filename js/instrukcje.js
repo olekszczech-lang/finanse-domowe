@@ -20,7 +20,9 @@ export const INSTRUKCJE = {
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],
-    ['Zakup za kogoś', 'Wybierz „Dla: …” albo „Dla mamy”. Powstanie pożyczka: pieniądze znikają z konta, ale nie wchodzą do budżetu, a osoba pojawia się w Pożyczkach. Gdy oddaje, dodaj Przychód i wybierz „Oddaje: …”.'],
+    ['Rodzaj wpisu', '„Nadchodzące” to jednorazowa płatność z terminem, a „Subskrypcja” i „Powtarzalne” wracają same. Wszystkie trzy trafiają do Planowanych i nie zmieniają konta, dopóki ich nie zapłacisz.'],
+    ['Pożyczka albo zakup za kogoś', 'Wybierz „Pożyczył”, gdy ktoś ma oddać Tobie, albo „Winien”, gdy Ty masz oddać. Wskaż osobę lub dotknij „+ Nowa osoba” i wpisz imię. Zwrot dodasz tak samo, przełączając u góry na „Oddaje mi” albo „Oddaję”. Pożyczki nie wchodzą do budżetu.'],
+    ['Budżet, cel i tagi', 'Na telefonie są pod „Więcej”. Budżet zmienia grupę 50/30/20 tylko dla tego wpisu. Cele zakładasz na ekranie Cele. Tagi wpisz po przecinku, a potem znajdziesz po nich transakcje.'],
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
   ] },
   planowane: { tytul: 'Planowane', kroki: [
@@ -33,7 +35,7 @@ export const INSTRUKCJE = {
     ['Przypomnienia', 'Po połączeniu bota przychodzą na Telegram około 8:00. Wybierzesz je w Ustawieniach.'],
   ] },
   transakcje: { tytul: 'Transakcje', kroki: [
-    ['Szukanie', 'Wpisz fragment nazwy albo opisu i zawęź listę miesiącem, kontem, kategorią i rodzajem.'],
+    ['Szukanie', 'Wpisz fragment nazwy, notatki albo tagu i zawęź listę miesiącem, kontem, kategorią i rodzajem.'],
     ['Poprawianie', 'Dotknij wpisu, żeby zmienić kwotę, datę, konto albo kategorię. Tam też ustawisz inną grupę budżetu tylko dla tego jednego wpisu.'],
     ['Kilka naraz', 'Dotknij „Zaznacz kilka”, wybierz wpisy i zmień im kategorię albo je anuluj.'],
     ['Podział płatności', 'Otwórz wpis i wybierz „Podziel na części”. Jeden przelew może być na przykład częściowo wypłatą, a częściowo zwrotem. Suma części musi się zgadzać z kwotą wpisu.'],
@@ -110,7 +112,7 @@ export const INSTRUKCJE = {
   ] },
   pozyczki: { tytul: 'Pożyczki', kroki: [
     ['Co tu widać', 'Kto oddaje Tobie i komu oddajesz Ty, także dzieci. Dotknij osoby, żeby zobaczyć konkretne wpisy, których to dotyczy.'],
-    ['Jak powstaje pożyczka', 'Przy dodawaniu wydatku wybierz „Dla: …” albo dodaj ją tutaj. Saldo konta spada od razu, ale zakup nie wchodzi do budżetu ani do wydatków w Analizie. Zakup za dziecko dodaj w Kieszonkowem.'],
+    ['Jak powstaje pożyczka', 'Przy dodawaniu wydatku wybierz „Pożyczył” i osobę albo dodaj ją tutaj. Saldo konta spada od razu, ale zakup nie wchodzi do budżetu ani do wydatków w Analizie. Zakup za dziecko dodaj w Kieszonkowem.'],
     ['Zapisz zwrot', 'Zaznacz, za co jest zwrot, a kwota policzy się sama. Możesz ją zmienić, podać datę i wybrać konto, na które wpłynęły pieniądze. Bez zaznaczenia zwrot zamyka najstarsze wpisy.'],
     ['Zmiana kwoty do zwrotu', 'Dotknij zakupu i wpisz, ile ma wrócić. Reszta staje się Twoim wydatkiem i wchodzi do budżetu. Zero oznacza, że nic nie wraca.'],
     ['Zwroty i rozliczone', '„Pokaż zwroty i rozliczone” pokazuje, który zwrot pokrył który zakup. „Wybierz, za co” pozwala to poprawić.'],

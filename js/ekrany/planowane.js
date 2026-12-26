@@ -85,6 +85,8 @@ export function wplata(w, { kwota = w.zostalo, data = dzien(), konto_id = kontoP
   if ((znajdz('KONTA', konto_id).waluta || 'PLN') !== waluta(p)) throw new Error('To konto ma inną walutę niż płatność.');
   // Zapamiętana kwota terminu: późniejsza zmiana ceny nie zrobi zaległości z tego, co już zapłacone.
   const wpis = { typ: p.typ, kwota, data, konto_id, kategoria_id: p.kategoria_id ?? null, osoba_id: p.osoba_id ?? null, nazwa: p.nazwa, planowana_id: p.id, planowany_termin: w.termin };
+  // Cel i wyjątek w budżecie ma tylko wydatek.
+  for (const k of p.typ === 'wydatek' ? ['filar', 'cel_id', 'tagi', 'opis'] : ['tagi', 'opis']) if (p[k]) wpis[k] = p[k];
   if (p.konto_do_id) {
     const [z, na] = przelew({ z: konto_id, na: p.konto_do_id, kwota, data, nazwa: p.nazwa });
     return { wpisy: [{ ...z, planowana_id: p.id, planowany_termin: w.termin }, na], wyjatki: [wyjatek(w, { kwota: calosc ? w.zaplacono + kwota : w.kwota })] };
@@ -123,11 +125,11 @@ export function kartaZaleglych(ile = Infinity) {
 
 // ---------- dodawanie i edycja ----------
 
-const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tydzien:2': 'Co 2 tygodnie', 'miesiac:1': 'Co miesiąc', 'miesiac:2': 'Co 2 miesiące', 'miesiac:3': 'Co kwartał', 'miesiac:6': 'Co pół roku', 'rok:1': 'Co rok' };
+export const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tydzien:2': 'Co 2 tygodnie', 'miesiac:1': 'Co miesiąc', 'miesiac:2': 'Co 2 miesiące', 'miesiac:3': 'Co kwartał', 'miesiac:6': 'Co pół roku', 'rok:1': 'Co rok' };
 const powtarzanie = p => p.powtarzanie ? p.powtarzanie + ':' + (p.co_ile || 1) : '';
 let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id, konto_dziecka_id, konto_do_id, kredyt_id… }
 /** Pola serii, których formularz nie pokazuje. Muszą przejść do nowej serii, gdy zmienia się kwota albo termin. */
-const POWIAZANIA = ['konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id'];
+const POWIAZANIA = ['konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis'];
 const powiazania = p => Object.fromEntries(POWIAZANIA.filter(k => p[k]).map(k => [k, p[k]]));
 
 /** Pierwszy termin od dziś, po którym nic jeszcze nie zapłacono ani nie przełożono. */
@@ -176,11 +178,16 @@ function zFormularzaPlanowanej() {
   if (s.konto_dziecka_id && (znajdz('KONTA', s.konto_id).waluta || 'PLN') !== (znajdz('KONTA', s.konto_dziecka_id)?.waluta || 'PLN')) throw new Error('To konto ma inną walutę niż konto dziecka.');
   const opis = { ...powiazania(s), nazwa, typ: s.konto_do_id ? 'przelew-wyplyw' : osoba_id ? (wydatek ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj, konto_id: s.konto_id, kategoria_id: osoba_id ? null : s.kategoria_id || null, osoba_id: osoba_id || null };
   if (s.ruszona && !s.nastepny) return { opis };
-  const kwota = grosze(s.kwota), [co, ile] = s.powtarzanie.split(':'), razy = s.powtarzanie && s.razy.trim();
+  return { opis, plan: harmonogram(s) };
+}
+export const nowaSeriaDoZapisu = pola => ({ tabela: 'PLANOWANE', pola: { ...pola, status: 'aktywna' }, gdyCofniete: { status: 'anulowana' } });
+/** Teksty z formularza → pola serii. Błąd, gdy coś jest wpisane źle. */
+export function harmonogram(f) {
+  const kwota = grosze(f.kwota), [co, ile] = f.powtarzanie.split(':'), razy = f.powtarzanie && f.razy.trim();
   if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
-  if (!/^\d{4}-\d\d-\d\d$/.test(s.termin) || s.termin < '2000') throw new Error('Wybierz termin.');
+  if (!/^\d{4}-\d\d-\d\d$/.test(f.termin) || f.termin < '2000') throw new Error('Wybierz termin.');
   if (razy && !(/^\d{1,3}$/.test(razy) && Number(razy) > 0)) throw new Error('Liczba rat to liczba od 1 do 999. Puste pole oznacza bez końca.');
-  return { opis, plan: { kwota, termin: s.termin, powtarzanie: co || null, co_ile: ile ? Number(ile) : null, liczba_rat: razy ? Number(razy) : null } };
+  return { kwota, termin: f.termin, powtarzanie: co || null, co_ile: ile ? Number(ile) : null, liczba_rat: razy ? Number(razy) : null };
 }
 
 export const ekran = {
@@ -196,7 +203,7 @@ export const ekran = {
     if (!serie.length && !s) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
     return `${s ? formularz() : przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
     <div class="siatka">${kartaZaleglych()}${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', teraz)}${sekcja('Później', pozniej)}${sekcja('Wpływy', wplywy)}
-    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(({ p }) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`).join('')}</section></div>`;
+    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(({ p }) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (p.subskrypcja ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`).join('')}</section></div>`;
   },
   akcje: {
     ...akcjePlatnosci,
@@ -207,14 +214,13 @@ export const ekran = {
     rodzajPlanowanej(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = ''; },
     async zapiszPlanowana() {
       const { opis, plan } = zFormularzaPlanowanej(), p = s.id && znajdz('PLANOWANE', s.id), zmiany = [];
-      const nowa = pola => ({ tabela: 'PLANOWANE', pola: { ...pola, status: 'aktywna' }, gdyCofniete: { status: 'anulowana' } });
-      if (!p) zmiany.push(nowa({ ...opis, ...plan }));
+      if (!p) zmiany.push(nowaSeriaDoZapisu({ ...opis, ...plan }));
       else {
         const bylo = zFormularzaBylo(p), inny = plan && Object.keys(plan).some(k => (plan[k] ?? null) !== (bylo[k] ?? null));
         if (inny && s.ruszona) {
           if (s.termin < dzien()) throw new Error('Następny termin nie może być w przeszłości.');
           // Zapłacone i zaległe zostają w starej serii, a zmiana zaczyna nową.
-          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }, nowa({ ...opis, ...plan }));
+          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }, nowaSeriaDoZapisu({ ...opis, ...plan }));
         } else {
           zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { ...opis, ...(s.ruszona ? {} : plan) } });
           if (opis.konto_id !== p.konto_id) for (const w of wiersze('PLANOWANE_WYJATKI')) if (w.planowana_id === p.id) zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id: w.id, pola: { konto_id: opis.konto_id } });

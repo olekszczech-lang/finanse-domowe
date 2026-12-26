@@ -26,6 +26,8 @@ export const klasaKonta = k => k && Object.hasOwn(KOLORY, k.kolor ?? '') ? 'kol 
 /** Kropka w kolorze konta przed jego nazwą; nic, gdy konto nie ma koloru. */
 export const kropka = k => klasaKonta(k) && `<i class="kropka ${klasaKonta(k)}" aria-hidden="true"></i>`;
 
+export const tagiTxt = t => t.tagi ? t.tagi.split(',').map(n => '#' + n).join(' ') : '';
+
 /** Wiersz listy. dane trafiają do akcji, wybrany: true/false w trybie zaznaczania. */
 export function wpis(t, dane, wybrany) {
   const k = znajdz('KATEGORIE', t.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
@@ -37,7 +39,7 @@ export function wpis(t, dane, wybrany) {
   const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
   return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
-    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}</small></span>
+    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}${t.tagi ? ' ' + esc(tagiTxt(t)) : ''}</small></span>
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 

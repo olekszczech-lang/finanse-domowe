@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei } from '../js/transakcje.js';
+import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei } from '../js/transakcje.js';
 
 const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
 const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
@@ -46,4 +46,10 @@ test('częste zakupy, kolejność i przelewy na liście', () => {
   assert.deepEqual(bezDrugiejStrony([wplyw, wyplyw]), [wyplyw]);
   assert.deepEqual(bezDrugiejStrony([wplyw]), [wplyw]);
   assert.equal(bezDrugiejStrony([{ typ: 'przelew-wyplyw' }, { typ: 'przelew-wplyw' }]).length, 2, 'dwa przelewy bez pary to dwa wpisy');
+});
+
+test('tagi', () => {
+  assert.equal(czytajTagi(' Wakacje, #praca,, wakacje , nad  morzem'), 'wakacje,praca,nad morzem');
+  assert.equal(czytajTagi(' , #'), null);
+  assert.deepEqual(uzywaneTagi([w('1', { tagi: 'a,b' }), w('2', { tagi: 'b' }), w('3', { tagi: 'c', status: 'anulowana' })]), ['b', 'a']);
 });

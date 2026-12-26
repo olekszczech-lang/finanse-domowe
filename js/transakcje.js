@@ -50,6 +50,15 @@ export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
   return null;
 }
 
+/** "Wakacje, #praca, wakacje" → "wakacje,praca"; null, gdy nie ma żadnego. */
+export const czytajTagi = tekst => [...new Set(String(tekst ?? '').toLowerCase().split(',').map(t => t.trim().replace(/^#+\s*/, '').replace(/\s+/g, ' ')).filter(Boolean))].join(',') || null;
+/** Używane tagi, od najczęstszego. */
+export function uzywaneTagi(transakcje, ile = 10) {
+  const m = new Map();
+  for (const t of transakcje) if (t.tagi && czyLiczySie(t)) for (const n of t.tagi.split(',')) m.set(n, (m.get(n) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, ile).map(([n]) => n);
+}
+
 /** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */
 export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.dodano || '').localeCompare(a.dodano || '');
 

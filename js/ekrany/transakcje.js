@@ -3,7 +3,7 @@ import { czyLiczySie } from '../pieniadze.js';
 import { uprosc, poKolei, bezDrugiejStrony } from '../transakcje.js';
 import { dodajDni } from '../planowane.js';
 import { esc, komunikat, przycisk, wybor } from '../util.js';
-import { wpis, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus } from './wpisy.js';
+import { wpis, tagiTxt, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus } from './wpisy.js';
 import { edytuj } from './dodaj.js';
 
 const RODZAJE = {
@@ -31,7 +31,7 @@ function znalezione() {
   const wKategorii = t => t.kategoria_id === f.kategoria || znajdz('KATEGORIE', t.kategoria_id)?.rodzic_id === f.kategoria;
   return bezDrugiejStrony(wiersze('TRANSAKCJE').filter(t => czyLiczySie(t) === (f.rodzaj !== 'anulowane') && RODZAJE[f.rodzaj][1](t)
     && (!f.konto || t.konto_id === f.konto) && (!f.miesiac || t.data.startsWith(f.miesiac)) && (!f.okres || (t.data >= f.okres.od && t.data <= f.okres.doDnia)) && (!f.kategoria || wKategorii(t))
-    && (!szukaj || uprosc(t.nazwa + ' ' + (t.opis || '')).includes(szukaj)))).sort(poKolei);
+    && (!szukaj || uprosc(`${t.nazwa} ${t.opis || ''} ${tagiTxt(t)}`).includes(szukaj)))).sort(poKolei);
 }
 
 function lista() {

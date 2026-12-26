@@ -104,8 +104,8 @@ small .kropka{width:8px;height:8px;margin-right:4px}
 .kolory{display:flex;flex-wrap:wrap;gap:8px}
 .kolory button{width:44px;height:44px;border-radius:14px;background:var(--kol);color:var(--tlo);display:flex;align-items:center;justify-content:center}
 .kolory .kol-brak{color:var(--tekst)}
-#dodaj,.d-srodek,.d-dol,#d-kategorie{display:flex;flex-direction:column;gap:12px}
-.d-srodek>.ciemny{align-self:flex-start}
+#dodaj,.d-srodek,.d-kol,.d-dol,#d-kategorie{min-width:0;display:flex;flex-direction:column;gap:12px}
+.d-kol>.ciemny{align-self:flex-start}
 .d-gora{display:flex;align-items:center;gap:6px;margin-left:-8px}
 .d-kwota{display:flex;align-items:baseline;justify-content:center;gap:8px}
 .d-kwota{position:relative}
@@ -116,7 +116,7 @@ small .kropka{width:8px;height:8px;margin-right:4px}
 @supports(field-sizing:content){.d-kwota input{field-sizing:content;width:auto;min-width:1ch}}
 .d-kwota span{font-size:24px;font-weight:700;color:var(--cichy)}
 .d-pola{display:flex;gap:8px}
-.d-pola input{background:var(--karta)}
+.d-kol input:not([name=d_kwota]),.d-kol select{background:var(--karta)}
 .d-pola [type=date]{flex:0 0 150px}
 .klawisze{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;touch-action:manipulation}
 .klawisze button{height:clamp(44px,6.4dvh,56px);border-radius:16px;background:var(--karta);font-size:24px;font-weight:600}
@@ -251,12 +251,13 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
 #komunikat .cofnij{height:44px;padding:0 14px;font-weight:800;color:#0B5E4B}
 #komunikat :focus-visible{outline-color:#0B5E4B}
 
+body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
 @media(max-width:899px){
   body:has(#dodaj) #dolne{display:none}
-  body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
   #dodaj{position:fixed;inset:0;padding:calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));gap:8px}
   .d-srodek{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-  .d-srodek>*{flex:none}
+  .d-srodek>*,.d-kol>*{flex:none}
+  .d-wiecej:not(.otwarte){display:none}
 }
 @media(min-width:900px){
   body{display:flex}
@@ -276,11 +277,16 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
   #podglad p{display:flex;align-items:baseline;gap:12px;font-size:17px}
   #podglad select{flex:1 1 180px}
   #dodaj{max-width:640px}
+  .d-kol .pasek{margin:0;padding:0}
   .pasek .wybor{flex-wrap:wrap;width:auto}
   .klawisze{display:none}
   .kafle{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
   #widok{padding:0;gap:20px}
   .duza strong{font-size:54px}
   #komunikat{left:50%;right:auto;translate:-50%;width:min(520px,calc(100vw - 32px));bottom:24px}
+}
+@media(min-width:1150px){
+  #dodaj{max-width:1080px}
+  .d-srodek{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
