@@ -27,6 +27,9 @@ const D = {
   paragon: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6',
   aparat: 'M4 8h3l2-3h6l2 3h3v11H4V8zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   pomoc: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM9.5 9.7a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.7M12 16.6h.01',
+  dymek: 'M4 5h16v11h-8l-4 4v-4H4V5z',
+  problem: 'M12 4l9 16H3l9-16zM12 10v4M12 17h.01',
+  pomysl: 'M9 18h6M10 21h4M9 15a6 6 0 1 1 6 0v3H9v-3z',
   krzyzyk: 'M8 8l8 8M16 8l-8 8',
 };
 export const ikona = (n, rozmiar = 22) => `<svg aria-hidden="true" width="${rozmiar}" height="${rozmiar}" viewBox="0 0 24 24"><path d="${D[n] || D.metka}"/></svg>`;
