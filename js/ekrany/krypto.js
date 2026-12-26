@@ -15,7 +15,7 @@ const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 
 let rynek = null, blad = '', trwa = false, proba = 0;
 let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, okx = null, ileOperacji = 20;
-let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto }
+let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto, zKonta }
 let alert = { moneta: '', rodzaj: 'powyzej' };
 const wykresy = new Map(); // `id:dni` → [[czas, cena]] albo tekst błędu
 
@@ -141,15 +141,16 @@ const opcje = (lista, wybrana, pusta) => (pusta ? `<option value="">${pusta}</op
 function formularz() {
   const lista = monety().map(m => [m.id, `${m.symbol}, ${m.nazwa}`]), r = f.rodzaj, zPieniedzmi = ['kupno', 'sprzedaz', 'platnosc'].includes(r);
   const pole = (nazwa, etykieta, podpowiedz = '') => `<label for="kr-${nazwa}">${etykieta}</label><input id="kr-${nazwa}" name="kr_${nazwa}" inputmode="decimal" placeholder="${podpowiedz}">`;
+  const konta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f[pole], 'Wybierz')}</select>`;
   const moneta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(lista, f[pole], 'Wybierz')}</select>`;
   return `<section class="karta waska"><h2>Nowa operacja</h2><form data-akcja="zapiszOperacje" novalidate autocomplete="off">
     ${wybor(Object.entries(RODZAJE), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
     ${r === 'koszty' ? `${pole('kwota', 'Nadwyżka kosztów z poprzedniego PIT-38, w złotych')}<small>Data: 1 stycznia roku, w którym ją odliczasz.</small>` : `
-    ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${pole('ilosc', 'Ilość, bez prowizji', 'np. 0,0125')}
+    ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${r === 'przeniesienie' ? pole('ilosc_za', 'Ilość wysłana, razem z opłatą sieciową') : ''}${pole('ilosc', r === 'przeniesienie' ? 'Ilość, która dotarła' : 'Ilość, bez prowizji', 'np. 0,0125')}
     ${lista.length ? '' : '<small>Najpierw dodaj monetę w zakładce Rynek.</small>'}
     ${r === 'zamiana' ? moneta('za', 'Oddajesz') + pole('ilosc_za', 'Ilość oddana, razem z prowizją') : ''}
     ${zPieniedzmi ? `${pole('kwota', { kupno: 'Zapłacona kwota, bez prowizji', sprzedaz: 'Kwota ze sprzedaży, przed prowizją', platnosc: 'Kwota zakupu' }[r])}${pole('prowizja', 'Prowizja', 'puste: bez prowizji')}<span class="etykieta">Waluta</span>${wybor(WALUTY, f.waluta, { akcja: 'waluta' }, 'Waluta')}${f.waluta === 'PLN' ? '' : '<small>Przeliczę po średnim kursie NBP z poprzedniego dnia roboczego.</small>'}` : ''}`}
-    <label for="kr-konto">Konto</label><select id="kr-konto" name="kr_konto" data-zmiana="pole" data-pole="konto">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f.konto, 'Wybierz')}</select>
+    ${r === 'przeniesienie' ? konta('zKonta', 'Z konta') + konta('konto', 'Na konto') : konta('konto', 'Konto')}
     <label for="kr-data">Data</label><input id="kr-data" name="kr_data" type="date" max="${dzien()}" value="${dzien()}">
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Anuluj', { akcja: 'zamknij' })}</div></form></section>`;
 }
@@ -157,7 +158,7 @@ function formularz() {
 function wierszOperacji(o) {
   const zamiana = o.rodzaj === 'zamiana', kwota = o.kwota == null ? '' : kwotaTxt(o.kwota);
   const opis = o.rodzaj === 'koszty' ? RODZAJE.koszty : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : ilosc(o.ilosc, symbol(o.moneta_id));
-  return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc(znajdz('KONTA', o.konto_id)?.nazwa || 'inne konto')}</small></span><strong>${kwota}</strong>
+  return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc((o.konto_za_id ? [o.konto_za_id, o.konto_id] : [o.konto_id]).map(id => znajdz('KONTA', id)?.nazwa || 'inne konto').join(' → '))}</small></span><strong>${kwota}</strong>
     <button type="button" class="kwadrat" data-akcja="anuluj" data-id="${esc(o.id)}" aria-label="${o.status === 'anulowana' ? 'Przywróć' : 'Anuluj'}: ${esc(opis)}">${ikona(o.status === 'anulowana' ? 'wczytaj' : 'krzyzyk', 20)}</button></div>`;
 }
 
@@ -170,7 +171,7 @@ function kartaOkx() {
   const zgodne = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-6;
   const roznice = symbole.filter(s => !zgodne(okx.salda[s] || 0, suma[s] || 0));
   return `<section class="karta"><h2>Konto OKX</h2>${!okx ? '<p class="cichy">Pobiera saldo i transakcje spot z ostatnich 3 miesięcy. Klucz „tylko odczyt” zostaje w Twoim skrypcie Google.</p>'
-    : `${roznice.length ? `<p class="uwaga">Saldo nie zgadza się z wpisami. Dopisz brakujące operacje.</p>${roznice.map(s => `<p><b>${esc(s)}</b> <small>na OKX ${ilosc(okx.salda[s] || 0, '')}, z wpisów ${ilosc(suma[s] || 0, '')}</small></p>`).join('')}` : '<p>Saldo zgadza się z wpisami.</p>'}
+    : `${roznice.length ? `<p class="uwaga">Saldo nie zgadza się z wpisami. Dopisz brakujące operacje. Monety przysłane z innej giełdy dodaj jako „Przeniesienie między giełdami”.</p>${roznice.map(s => `<p><b>${esc(s)}</b> <small>na OKX ${ilosc(okx.salda[s] || 0, '')}, z wpisów ${ilosc(suma[s] || 0, '')}</small></p>`).join('')}` : '<p>Saldo zgadza się z wpisami.</p>'}
     ${okx.pominiete.length ? `<p class="uwaga">Pominięte transakcje: ${okx.pominiete.length}. ${esc([...new Set(okx.pominiete)].join('; '))}</p>` : ''}`}
     <form data-akcja="okx"><label for="kr-okx">Konto w aplikacji</label><select id="kr-okx" name="kr_okx" data-zmiana="kontoOkx">${opcje(kontaGield().map(k => [k.id, k.nazwa]), kontoOkx(), 'Wybierz')}</select><div class="obok"><button class="ciemny">Pobierz z OKX</button><a class="ciemny" href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></div></form></section>`;
 }
@@ -277,7 +278,7 @@ export const ekran = {
       zakladka = 'alerty';
     },
 
-    nowa() { f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx() }; },
+    nowa() { f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx(), zKonta: '' }; },
     zamknij() { f = null; },
     rodzaj(el) { f.rodzaj = el.dataset.wartosc; },
     waluta(el) { f.waluta = el.dataset.wartosc; },
@@ -293,6 +294,11 @@ export const ekran = {
       if (rodzaj === 'zamiana') {
         if (!f.za || f.za === f.moneta) throw new Error('Wybierz dwie różne monety.');
         Object.assign(pola, { moneta_za_id: f.za, ilosc_za: ile('ilosc_za', 'ilość oddaną') });
+      }
+      if (rodzaj === 'przeniesienie') {
+        if (!f.zKonta || !f.konto || f.zKonta === f.konto) throw new Error('Wybierz dwa różne konta.');
+        Object.assign(pola, { konto_za_id: f.zKonta, ilosc_za: ile('ilosc_za', 'ilość wysłaną') });
+        if (pola.ilosc > pola.ilosc_za) throw new Error('Nie mogło dotrzeć więcej monet, niż wysłano.');
       }
       if (!f.konto) throw new Error('Wybierz konto. Dzięki niemu wpis widzi tylko osoba, która widzi to konto.');
       if (!data || data > dzien()) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');

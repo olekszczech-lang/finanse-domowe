@@ -61,7 +61,11 @@ Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu,
 
 **Konto OKX (niekonieczne)**
 
-5. Na stronie OKX utwórz klucz API z uprawnieniem **tylko Read**. Nie zaznaczaj Trade ani Withdraw. Adres IP zostaw pusty.
+5. Zaloguj się na laptopie na [my.okx.com](https://my.okx.com), otwórz menu profilu i wybierz **API and connections → Create API key**.
+   - Nazwa dowolna, w polu **Used for** wybierz **API trading**.
+   - Uprawnienia: **tylko Read**. Nie zaznaczaj Trade ani Withdraw. Adres IP zostaw pusty, bo Google nie ma stałego adresu.
+   - Wymyśl **Passphrase**: 8–32 znaki, w tym mała i wielka litera, cyfra i znak specjalny.
+   - Potwierdź kodami. **Secret key widać tylko raz**, więc od razu przejdź do następnego punktu.
 6. Dodaj trzy właściwości skryptu: `OKX_KLUCZ` (API key), `OKX_SEKRET` (secret key) i `OKX_HASLO` (passphrase).
 
 **Sprawdzenie i wdrożenie**
