@@ -56,6 +56,32 @@ test('najpierw wyciąg, potem paragon: dzieli wpis z banku', () => {
   assert.throws(() => rozpisz({ ...p, czesci: p.czesci.slice(1) }, { wpis }, []), /Suma/);
 });
 
+test('konto z paragonu: najpierw płatność z tego konta, choć inna ma podobniejszą nazwę', () => {
+  const m = JSON.parse(plik());
+  m.paragony[0].konto = 'r';
+  const [p] = doZatwierdzenia(wczytajMost(JSON.stringify(m)), dane()), t = (id, konto_id, nazwa) => ({ id, konto_id, nazwa, typ: 'wydatek', kwota: 1000, data: '2026-01-19', status: 'zapisana' });
+  assert.equal(p.konto_id, 'r');
+  assert.deepEqual(pasujacePlatnosci(p, [t('a', 'e', 'Lidl'), t('b', 'r', 'Zakupy')], '2026-02-01').map(x => x.id), ['b', 'a']);
+});
+
+test('produkt dziecka: para wpisów, a bank i ponowny import widzą tylko kwotę paragonu', () => {
+  const m = JSON.parse(plik()), d = { ...dane(), osoby: [...osoby, { id: 'dz', nazwa: 'Dziecko', rola: 'dziecko' }] };
+  Object.assign(m.paragony[0].czesci[2], { co: 'dziecko', kat: 'dz' });
+  const dzieci = new Map([['dz', { konto_dziecka_id: 'kd', kategoria_id: 'kk' }]]);
+  const [p] = doZatwierdzenia(wczytajMost(JSON.stringify(m)), d);
+  assert.equal(p.czesci[1].co, 'osoba:dz');
+  const bank = zapisane(doZapisu(importuj([]).pozycje, 'e', []));
+  for (const t of [zapisane(rozpisz(p, { konto_id: 'e', data: p.data }, [], dzieci)), zapisane(rozpisz(p, { wpis: bank[0] }, [], dzieci), bank)]) {
+    assert.equal(suma(t.filter(x => x.konto_id === 'e')), -1000);
+    assert.equal(suma(t.filter(x => x.konto_id === 'kd')), -400);
+    assert.equal(rozliczenie('dz', t).oddaje, 400);
+    const para = t.filter(x => x.id_pary);
+    assert.deepEqual([para.length, new Set(para.map(x => x.id_pary)).size, para.filter(x => x.platnosc_id).length], [2, 1, 1]);
+    const po = zapisane(doZapisu(importuj(t).pozycje, 'e', []), t);
+    assert.equal(suma(po.filter(x => x.konto_id === 'e')), -1000);
+  }
+});
+
 test('mama: raty z planu minus VAT i zakupy, jeden przelew zamyka obie raty', () => {
   const seria = (id, nazwa, typ, kwota, r) => ({ id, nazwa, typ, kwota, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e', ...r });
   const plan = [seria('a', 'Rata AUTO', 'wydatek', 80000, { kategoria_id: 'raty' }), seria('b', 'Rata remont', 'splata-oddana', 50000, { osoba_id: 'o-mama' })];

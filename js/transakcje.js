@@ -53,10 +53,11 @@ export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
 /** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */
 export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.dodano || '').localeCompare(a.dodano || '');
 
-/** Przelew i kieszonkowe to dwa wiersze. Na liście zostaje wypływ, a wpływ tylko wtedy, gdy wypływu na niej nie ma. */
+/** Przelew, kieszonkowe i zakup dziecka to dwa wiersze. Na liście zostaje strona rodzica, a druga tylko wtedy, gdy pierwszej na niej nie ma. */
 export function bezDrugiejStrony(lista) {
-  const wyplywy = new Set(lista.filter(t => t.id_pary && kierunek(t.typ) < 0).map(t => t.id_pary));
-  return lista.filter(t => kierunek(t.typ) < 0 || !t.id_pary || !wyplywy.has(t.id_pary));
+  const ranga = t => kierunek(t.typ) > 0 ? 2 : t.typ === 'wydatek' ? 1 : 0, pierwsza = new Map();
+  for (const t of lista) if (t.id_pary) pierwsza.set(t.id_pary, Math.min(ranga(t), pierwsza.get(t.id_pary) ?? 2));
+  return lista.filter(t => !t.id_pary || ranga(t) === pierwsza.get(t.id_pary));
 }
 
 const NA_POCZATEK = ['Biedronka', 'Paliwo', 'Kawa', 'Apteka', 'Allegro'];

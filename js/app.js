@@ -15,9 +15,12 @@ import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
+import { ekran as analiza } from './ekrany/analiza.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
+import { ekran as instrukcje, pytajnik } from './ekrany/instrukcje.js';
 import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
+import { ekran as zgloszenia } from './ekrany/zgloszenia.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -25,7 +28,7 @@ import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -33,6 +36,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['analiza', 'Analiza', 'slupki', 'Wykresy wydatków i planu z różnych okresów'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],
@@ -40,7 +44,9 @@ const MENU = [
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],
+  ['zgloszenia', 'Zgłoszenia', 'dymek', 'Problemy i pomysły dotyczące aplikacji'],
   ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
+  ['instrukcje', 'Instrukcje', 'pomoc', 'Jak korzystać z aplikacji'],
 ];
 const podWiecej = MENU.slice(3).map(m => m[0]);
 
@@ -55,12 +61,12 @@ function rysuj() {
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
   const przewiniete = [...widok.querySelectorAll('.pasek[id],.kafle')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
   const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1></div>`;
+  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1>${pytajnik(t)}</div>`;
   widok.innerHTML = naglowek + e.render();
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
   for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);
   if (f) {
-    const el = [...widok.querySelectorAll('input,select,button')].find(x => klucz(x) === f);
+    const el = [...widok.querySelectorAll('input,textarea,select,button')].find(x => klucz(x) === f);
     el?.focus({ preventScroll: true });
     if (zaznaczenie && el) el.setSelectionRange(...zaznaczenie);
   }

@@ -4,6 +4,7 @@ import { FILARY, filar, grosze, przelew, kierunek, czyLiczySie } from '../pienia
 import { podpowiedz, czeste } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
+import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
 
@@ -16,7 +17,7 @@ export function edytuj(id) {
   if (t.id_pary) {
     d = druga(t);
     if (!d) throw new Error('Ten wpis może zmienić tylko osoba, która widzi oba konta.');
-    if (kierunek(t.typ) > 0) [t, d] = [d, t];
+    if (kierunek(t.typ) > 0 || d.typ === 'pozyczka-udzielona') [t, d] = [d, t];
   }
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
@@ -98,11 +99,11 @@ export const ekran = {
     <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${edytowany ? '' : 'tylko-czytnik'}">${edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
       ${rodzaje.length ? wybor(rodzaje, s.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj') : ''}</div>
     <div class="d-srodek">
-      <div class="d-kwota"><input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && wydatek && !edytowany ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
+      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && wydatek && !edytowany ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
       ${wydatek && !edytowany ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
       ${przelewam ? '' : `<div id="d-kategorie">${kategorie()}</div>`}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
-      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
+      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : edytowany?.t.typ === 'pozyczka-udzielona' ? '<small>To zakup dziecka z pieniędzy rodzica: obniża saldo dziecka i czeka na oddanie, a do budżetu nie wchodzi.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
       ${!przelewam && osoby.length ? pasek('d-osoby', wybor(osoby.map(o => [o.id, wydatek ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), s.osoba_id, { akcja: 'osoba' }, wydatek ? 'Zakup za kogoś' : 'Zwrot pożyczki')) : ''}
       ${wydatek && edytowany && !s.osoba_id && kategoria() ? `<span class="etykieta">Grupa w budżecie, tylko dla tego wpisu</span>${wybor(Object.entries(FILARY), filar({ typ: 'wydatek', filar: s.filar, kategoria_id: kategoria() }, mapa('KATEGORIE')), { akcja: 'filar' }, 'Grupa w budżecie')}` : ''}

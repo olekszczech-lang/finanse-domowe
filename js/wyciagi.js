@@ -113,7 +113,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   const klucz = (nazwa, znak) => uprosc(nazwa) + znak, nauka = new Map(), zHistorii = new Map();
   for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
     const k = klucz(t.nazwa, kierunek(t.typ));
-    if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id) nauka.set(k, t);
+    if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id && !(t.id_pary && t.osoba_id)) nauka.set(k, t);
     if (!t.kategoria_id) continue;
     // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
     const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;

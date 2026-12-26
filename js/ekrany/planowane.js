@@ -8,8 +8,8 @@ import { kontoDomyslne, osobyRozliczen, kategorieDla, opcjeKategorii, dodajWpisy
 
 const WIDAC_DNI = 62;
 const wszystkie = (doDnia, lista = wiersze('PLANOWANE')) => wystapienia(lista, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia);
-/** Niezapłacone terminy, także zaległe. */
-export const otwarte = () => wszystkie(dzien(WIDAC_DNI)).filter(w => w.otwarte);
+/** Niezapłacone terminy do dnia `doDnia`, także zaległe. */
+export const otwarte = (doDnia = dzien(WIDAC_DNI)) => wszystkie(doDnia).filter(w => w.otwarte);
 /** Dla importu i paragonów. Kieszonkowe odpada: tygodniowa kwota myliłaby się z zakupami, a wypłata musi zasilić też konto dziecka. */
 export const otwarteBezKieszonkowego = () => otwarte().filter(w => !w.p.konto_dziecka_id);
 const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
