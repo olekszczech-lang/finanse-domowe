@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liczba, portfel, stanKonta, podatek, zOkx, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
+import { liczba, portfel, stanKonta, podatek, zKarty, zOkx, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const o = (rodzaj, data, pola) => ({ rodzaj, data, konto_id: 'k', status: 'zapisana', ...pola });
@@ -50,6 +50,25 @@ test('PIT-38: koszty w roku zakupu, nadwyżka przechodzi dalej, zamiana i nagrod
   ]);
   assert.deepEqual(lata.map(x => [x.rok, x.przychod, x.koszty, x.zPoprzednich, x.dochod, x.nadwyzka, x.podatek]),
     [[2025, 20000, 101000, 5000, 0, 86000, 0], [2027, 200000, 500, 86000, 113500, 0, 21600]]);
+});
+
+test('PIT-38: bilans z zeznania zastępuje wcześniejsze lata, także gdy wynosi zero', () => {
+  const op = [o('kupno', '2024-05-01', { moneta_id: 'x', ilosc: 1, kwota: 100000 }), o('koszty', '2025-01-01', { kwota: 70000 }), o('platnosc', '2025-06-01', { moneta_id: 'x', ilosc: 0.1, kwota: 20000 })];
+  assert.deepEqual(podatek(op).map(x => [x.rok, x.rozliczony, x.zPoprzednich, x.nadwyzka]), [[2024, true, 0, 100000], [2025, false, 70000, 50000]]);
+  op[1].kwota = 0;
+  assert.equal(podatek(op)[1].dochod, 20000);
+});
+
+test('zakupy kartą krypto: zwrot odejmuje, przelew i inne konta nie, ręczna płatność liczy się raz', () => {
+  const t = (typ, data, kwota, pola) => ({ typ, data, kwota, konto_id: 'karta', status: 'zapisana', ...pola });
+  const kategorie = new Map([['jedzenie', { grupa: 'potrzeby' }], ['chleb', { grupa: 'potrzeby', rodzic_id: 'jedzenie' }], ['pensja', { grupa: 'przychod' }]]);
+  const lista = [t('wydatek', '2026-01-02', 1000), t('pozyczka-udzielona', '2026-01-03', 500), t('przychod', '2026-01-04', 200, { kategoria_id: 'chleb' }), t('wydatek', '2026-02-01', 700),
+    t('przychod', '2026-01-05', 9, { kategoria_id: 'pensja' }), t('przychod', '2026-01-05', 9), t('przelew-wplyw', '2026-01-05', 9), t('wydatek', '2026-01-05', 9, { konto_id: 'bank' }), t('wydatek', '2026-01-05', 9, { status: 'anulowana' })];
+  const op = [o('platnosc', '2026-01-31', { konto_id: 'karta', kwota: 700 }), o('platnosc', '2026-03-01', { konto_id: 'karta', kwota: 40 })];
+  const { platnosci, bezPary } = zKarty(lista, new Set(['karta']), kategorie, op);
+  assert.deepEqual(platnosci.map(p => p.kwota), [1000, 500, -200]);
+  assert.deepEqual(bezPary.map(p => p.kwota), [40]);
+  assert.equal(podatek([...op, ...platnosci])[0].przychod, 1000 + 500 - 200 + 700 + 40);
 });
 
 test('transakcje OKX: prowizja w monecie i w walucie', () => {

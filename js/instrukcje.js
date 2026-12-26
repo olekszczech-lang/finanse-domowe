@@ -91,8 +91,9 @@ export const INSTRUKCJE = {
     ['OKX', '„Pobierz z OKX” wczytuje transakcje spot z ostatnich 3 miesięcy i porównuje saldo z wpisami. Wymaga klucza tylko do odczytu.'],
     ['Alerty', 'Ustaw cenę, przy której przyjdzie wiadomość na Telegram. Rynek jest sprawdzany co 15 minut. Wysłany alert możesz włączyć ponownie.'],
     ['Docelowy podział', 'W Portfelu ustal, ile procent ma zajmować każda moneta. Potem wpisz kwotę wpłaty, a zobaczysz, jak ją rozdzielić, żeby zbliżyć się do celu bez sprzedawania. Aplikacja niczego nie kupuje.'],
-    ['PIT-38', 'Podsumowuje lata, pokazuje, czego brakuje w zapisanych operacjach, i pozwala pobrać dziennik operacji. To pomoc w zebraniu danych, a nie porada podatkowa.'],
-    ['Operacja krypto a saldo konta', 'Operacje z tej zakładki nie zmieniają sald kont ani budżetu. Wpłatę na giełdę dodaj jako przelew, a zakup kartą krypto także jako zwykły wydatek.'],
+    ['PIT-38', 'Podsumowuje lata, pokazuje, czego brakuje w zapisanych operacjach, i pozwala pobrać dziennik. Zakupy kartą krypto wchodzą same z transakcji, także z wyciągu. Dodaj też kupno monet, którymi płaci karta, bo to jest koszt. To pomoc w zebraniu danych, a nie porada podatkowa.'],
+    ['Wcześniejsze lata', 'W PIT-38 wpisz z ostatniego zeznania koszty, które przechodzą na następny rok. Bilans zamyka tamten rok, więc dopisane potem stare zakupy poprawią średnią cenę, ale nie policzą kosztów drugi raz.'],
+    ['Operacja krypto a saldo konta', 'Operacje z tej zakładki nie zmieniają sald kont ani budżetu. Wpłatę na giełdę dodaj jako przelew, a zakup kartą krypto jako zwykły wydatek na koncie karty, bez osobnej operacji tutaj.'],
   ] },
   kieszonkowe: { tytul: 'Kieszonkowe', kroki: [
     ['Na początek', 'Dodaj dziecko, a potem „Ustaw kieszonkowe”: kwotę, dzień i konto, z którego wypłacasz.'],
