@@ -1,6 +1,6 @@
 // Zaległe i nadchodzące płatności. Wiersz płatności z akcjami pokazuje też Start.
 import { wiersze, znajdz, zapisz, mapa, kontaAktywne, doWydania } from '../dane.js';
-import { grosze, kwotaTxt } from '../pieniadze.js';
+import { grosze, kwotaTxt, kieszonkowe } from '../pieniadze.js';
 import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from '../planowane.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -10,6 +10,8 @@ const WIDAC_DNI = 62;
 const wszystkie = (doDnia, lista = wiersze('PLANOWANE')) => wystapienia(lista, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia);
 /** Niezapłacone terminy, także zaległe. */
 export const otwarte = () => wszystkie(dzien(WIDAC_DNI)).filter(w => w.otwarte);
+/** Dla importu i paragonów. Kieszonkowe odpada: tygodniowa kwota myliłaby się z zakupami, a wypłata musi zasilić też konto dziecka. */
+export const otwarteBezKieszonkowego = () => otwarte().filter(w => !w.p.konto_dziecka_id);
 const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
 const waluta = p => znajdz('KONTA', p.konto_id)?.waluta || 'PLN';
 
@@ -66,23 +68,28 @@ function znajdzOtwarta(el) {
 const wyjatek = (w, pola) => ({ tabela: 'PLANOWANE_WYJATKI', id: w.klucz, pola: { planowana_id: w.p.id, termin: w.termin, konto_id: w.p.konto_id, ...pola }, gdyCofniete: Object.fromEntries(Object.keys(pola).map(k => [k, null])) });
 
 // shortcut: druga osoba nie widzi wpłaty z konta, którego nie widzi, więc wspólna płatność zostaje u niej zaległa; rozwiązać, gdy zacznie to przeszkadzać.
-async function wplac(w, { kwota, data = dzien(), konto_id = kontoPlatnosci(w.p) }, calosc) {
+async function wplac(w, dane, calosc) {
+  const { wpisy, wyjatki } = wplata(w, dane, calosc);
+  await dodajWpisy(wpisy, wyjatki);
+  otwarta = tryb = null;
+}
+/** Wpisy i zapamiętana kwota terminu, gotowe dla dodajWpisy(). Kieszonkowe zasila też konto dziecka. */
+export function wplata(w, { kwota = w.zostalo, data = dzien(), konto_id = kontoPlatnosci(w.p) } = {}, calosc = false) {
   const { p } = w;
   if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
   if (!data || data > dzien()) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
   if (!konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
   if ((znajdz('KONTA', konto_id).waluta || 'PLN') !== waluta(p)) throw new Error('To konto ma inną walutę niż płatność.');
   // Zapamiętana kwota terminu: późniejsza zmiana ceny nie zrobi zaległości z tego, co już zapłacone.
-  await dodajWpisy([{ typ: p.typ, kwota, data, konto_id, kategoria_id: p.kategoria_id ?? null, osoba_id: p.osoba_id ?? null, nazwa: p.nazwa, planowana_id: p.id, planowany_termin: w.termin }],
-    [wyjatek(w, { kwota: calosc ? w.zaplacono + kwota : w.kwota })]);
-  otwarta = tryb = null;
+  const wpis = { typ: p.typ, kwota, data, konto_id, kategoria_id: p.kategoria_id ?? null, osoba_id: p.osoba_id ?? null, nazwa: p.nazwa, planowana_id: p.id, planowany_termin: w.termin };
+  return { wpisy: p.konto_dziecka_id ? kieszonkowe(wpis, p.konto_dziecka_id) : [wpis], wyjatki: [wyjatek(w, { kwota: calosc ? w.zaplacono + kwota : w.kwota })] };
 }
 const zFormularza = f => ({ kwota: grosze(f.p_ile.value), data: f.p_dnia.value, konto_id: f.p_konto.value });
 
 export const akcjePlatnosci = {
   otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; tryb = null; },
   tryb(el) { tryb = tryb === el.dataset.wartosc ? null : el.dataset.wartosc; },
-  async zaplacone(el) { const w = znajdzOtwarta(el); await wplac(w, { kwota: w.zostalo }, false); },
+  async zaplacone(el) { const w = znajdzOtwarta(el); await wplac(w); },
   async czesc(f) { await wplac(znajdzOtwarta(f), zFormularza(f), false); },
   async calosc(el) { await wplac(znajdzOtwarta(el), zFormularza(el.form), true); },
   async przeloz(f) {
@@ -111,7 +118,7 @@ export function kartaZaleglych(ile = Infinity) {
 
 const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tydzien:2': 'Co 2 tygodnie', 'miesiac:1': 'Co miesiąc', 'miesiac:2': 'Co 2 miesiące', 'miesiac:3': 'Co kwartał', 'miesiac:6': 'Co pół roku', 'rok:1': 'Co rok' };
 const powtarzanie = p => p.powtarzanie ? p.powtarzanie + ':' + (p.co_ile || 1) : '';
-let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id }
+let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id, konto_dziecka_id }
 
 /** Pierwszy termin od dziś, po którym nic jeszcze nie zapłacono ani nie przełożono. */
 function odKiedyZmieniac(p) {
@@ -123,21 +130,25 @@ function doFormularza(p) {
   const { ruszona, nastepny } = odKiedyZmieniac(p);
   return { id: p.id, ruszona, nastepny, rodzaj: czyWplyw(p.typ) ? 'przychod' : 'wydatek', nazwa: p.nazwa, kwota: (p.kwota / 100).toFixed(2).replace('.', ','),
     termin: ruszona && nastepny ? nastepny.termin : p.termin, powtarzanie: powtarzanie(p), razy: p.liczba_rat ? String(p.liczba_rat - (ruszona && nastepny ? nastepny.numer - 1 : 0)) : '',
-    konto_id: p.konto_id, kategoria_id: p.kategoria_id || '', osoba_id: p.osoba_id || '' };
+    konto_id: p.konto_id, kategoria_id: p.kategoria_id || '', osoba_id: p.osoba_id || '', konto_dziecka_id: p.konto_dziecka_id || null };
 }
+const nowaSeria = () => ({ id: null, rodzaj: 'wydatek', nazwa: '', kwota: '', termin: dzien(), powtarzanie: 'miesiac:1', razy: '', konto_id: kontoDomyslne(), kategoria_id: '', osoba_id: '', konto_dziecka_id: null });
+/** Otwiera formularz z wypełnionymi polami. Ekran musi mieć `formularzPlanowanej()` i akcje z `ekran.akcje`. */
+export function nowaPlanowana(pola) { s = { ...nowaSeria(), ...pola }; scrollTo(0, 0); }
+export const formularzPlanowanej = () => s ? formularz() : '';
 
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
 function formularz() {
-  const p = s.id && znajdz('PLANOWANE', s.id), zamrozone = s.ruszona && !s.nastepny, osoby = osobyRozliczen(), wydatek = s.rodzaj === 'wydatek';
+  const p = s.id && znajdz('PLANOWANE', s.id), zamrozone = s.ruszona && !s.nastepny, dziecko = s.konto_dziecka_id, osoby = dziecko ? [] : osobyRozliczen(), wydatek = s.rodzaj === 'wydatek';
   const uwaga = !s.ruszona ? 'Terminy z przeszłości pojawią się jako zaległe.' : zamrozone ? '' : `Kwota i terminy zmienią się od ${dataTxt(s.nastepny.termin)}. Wcześniejsze zostaną bez zmian.`;
-  return `<form id="planowana" class="karta waska" data-akcja="zapiszPlanowana" novalidate autocomplete="off"><h2>${p ? 'Zmień planowaną' : 'Nowa planowana'}</h2>
-    ${p ? '' : wybor([['wydatek', 'Do zapłaty'], ['przychod', 'Wpływ']], s.rodzaj, { akcja: 'rodzajPlanowanej' }, 'Rodzaj')}
+  return `<form id="planowana" class="karta waska" data-akcja="zapiszPlanowana" novalidate autocomplete="off"><h2>${dziecko ? 'Kieszonkowe' : p ? 'Zmień planowaną' : 'Nowa planowana'}</h2>
+    ${p || dziecko ? '' : wybor([['wydatek', 'Do zapłaty'], ['przychod', 'Wpływ']], s.rodzaj, { akcja: 'rodzajPlanowanej' }, 'Rodzaj')}
     <label for="f-nazwa">Nazwa</label><input id="f-nazwa" name="f_nazwa" maxlength="120" placeholder="${wydatek ? 'np. Czynsz' : 'np. Wypłata'}" value="${esc(s.nazwa)}">
     ${zamrozone ? '' : `<div class="dwa"><div><label for="f-kwota">Kwota</label><input id="f-kwota" name="f_kwota" inputmode="decimal" placeholder="0,00" value="${esc(s.kwota)}"></div>
     <div><label for="f-termin">${s.ruszona ? 'Następny termin' : 'Termin'}</label><input id="f-termin" name="f_termin" type="date" value="${esc(s.termin)}"></div>
     <div><label for="f-powtarzanie">Powtarzanie</label><select id="f-powtarzanie" name="f_powtarzanie" data-zmiana="odswiez">${opcje(Object.entries(POWTARZANIE), s.powtarzanie)}</select></div>
-    ${s.powtarzanie ? `<div><label for="f-razy">Ile rat${s.ruszona ? ' zostało' : ''}</label><input id="f-razy" name="f_razy" inputmode="numeric" placeholder="bez końca" value="${esc(s.razy)}"></div>` : ''}</div>`}
-    <div class="dwa"><div><label for="f-konto">Konto</label><select id="f-konto" name="f_konto_id">${opcje([...kontaAktywne(), ...wiersze('KONTA').filter(k => k.ukryte && k.id === s.konto_id)].map(k => [k.id, k.nazwa]), s.konto_id)}</select></div>
+    ${s.powtarzanie && !dziecko ? `<div><label for="f-razy">Ile rat${s.ruszona ? ' zostało' : ''}</label><input id="f-razy" name="f_razy" inputmode="numeric" placeholder="bez końca" value="${esc(s.razy)}"></div>` : ''}</div>`}
+    <div class="dwa"><div><label for="f-konto">Konto</label><select id="f-konto" name="f_konto_id">${opcje([...kontaAktywne(), ...wiersze('KONTA').filter(k => k.ukryte && k.id === s.konto_id)].filter(k => k.id !== dziecko).map(k => [k.id, k.nazwa]), s.konto_id)}</select></div>
     ${osoby.length ? `<div><label for="f-osoba">Pożyczka</label><select id="f-osoba" name="f_osoba_id" data-zmiana="odswiez">${opcje([['', 'To nie pożyczka'], ...osoby.map(o => [o.id, (wydatek ? 'Oddajesz: ' : 'Oddaje: ') + o.nazwa])], s.osoba_id)}</select></div>` : ''}
     ${s.osoba_id ? '' : `<div><label for="f-kategoria">Kategoria</label><select id="f-kategoria" name="f_kategoria_id"><option value="">Bez kategorii</option>${opcjeKategorii(kategorieDla(s.rodzaj), s.kategoria_id)}</select></div>`}</div>
     ${uwaga ? `<small>${esc(uwaga)}</small>` : ''}
@@ -152,7 +163,8 @@ function zFormularzaPlanowanej() {
   const nazwa = s.nazwa.trim(), { osoba_id } = s, wydatek = s.rodzaj === 'wydatek';
   if (!nazwa) throw new Error('Podaj nazwę, na przykład: Czynsz.');
   if (!s.konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-  const opis = { nazwa, typ: osoba_id ? (wydatek ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj, konto_id: s.konto_id, kategoria_id: osoba_id ? null : s.kategoria_id || null, osoba_id: osoba_id || null };
+  if (s.konto_dziecka_id && (znajdz('KONTA', s.konto_id).waluta || 'PLN') !== (znajdz('KONTA', s.konto_dziecka_id)?.waluta || 'PLN')) throw new Error('To konto ma inną walutę niż konto dziecka.');
+  const opis = { ...(s.konto_dziecka_id ? { konto_dziecka_id: s.konto_dziecka_id } : {}), nazwa, typ: osoba_id ? (wydatek ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj, konto_id: s.konto_id, kategoria_id: osoba_id ? null : s.kategoria_id || null, osoba_id: osoba_id || null };
   if (s.ruszona && !s.nastepny) return { opis };
   const kwota = grosze(s.kwota), [co, ile] = s.powtarzanie.split(':'), razy = s.powtarzanie && s.razy.trim();
   if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
@@ -179,7 +191,7 @@ export const ekran = {
   akcje: {
     ...akcjePlatnosci,
     odswiez() {},
-    nowa() { s = { id: null, rodzaj: 'wydatek', nazwa: '', kwota: '', termin: dzien(), powtarzanie: 'miesiac:1', razy: '', konto_id: kontoDomyslne(), kategoria_id: '', osoba_id: '' }; },
+    nowa() { s = nowaSeria(); },
     zmien(el) { s = doFormularza(znajdz('PLANOWANE', el.dataset.id)); scrollTo(0, 0); },
     zamknijPlanowana() { s = null; },
     rodzajPlanowanej(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = ''; },

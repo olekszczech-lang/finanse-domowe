@@ -5,7 +5,7 @@ import { uprosc } from '../transakcje.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../wyciagi.js';
 import { esc, komunikat, przycisk } from '../util.js';
 import { opcjeKategorii, kategorieDla, osobyRozliczen, dlaKogo } from './wpisy.js';
-import { otwarte, dataTxt } from './planowane.js';
+import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
 
 let s = null; // { wyciag, konto_id, pozycje, juz, historia, historiaDo }
 

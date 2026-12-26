@@ -15,8 +15,8 @@ export function edytuj(id) {
   let t = znajdz('TRANSAKCJE', id), d = null;
   if (t.id_pary) {
     d = druga(t);
-    if (!d) throw new Error('Ten przelew może zmienić tylko osoba, która widzi oba konta.');
-    if (t.typ === 'przelew-wplyw') [t, d] = [d, t];
+    if (!d) throw new Error('Ten wpis może zmienić tylko osoba, która widzi oba konta.');
+    if (kierunek(t.typ) > 0) [t, d] = [d, t];
   }
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
@@ -102,7 +102,7 @@ export const ekran = {
       ${wydatek && !edytowany ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
       ${przelewam ? '' : `<div id="d-kategorie">${kategorie()}</div>`}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
-      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}` : ''}
+      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
       ${!przelewam && osoby.length ? pasek('d-osoby', wybor(osoby.map(o => [o.id, wydatek ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), s.osoba_id, { akcja: 'osoba' }, wydatek ? 'Zakup za kogoś' : 'Zwrot pożyczki')) : ''}
       ${wydatek && edytowany && !s.osoba_id && kategoria() ? `<span class="etykieta">Grupa w budżecie, tylko dla tego wpisu</span>${wybor(Object.entries(FILARY), filar({ typ: 'wydatek', filar: s.filar, kategoria_id: kategoria() }, mapa('KATEGORIE')), { akcja: 'filar' }, 'Grupa w budżecie')}` : ''}
@@ -142,7 +142,7 @@ export const ekran = {
         const kwotaNa = dwieWaluty() ? grosze(s.kwota_na) : kwota;
         const strony = przelew({ z: konto_id, na: s.na_id, kwota, kwotaNa, data, nazwa: s.nazwa.trim() || undefined });
         if (s.filar || edytowany?.t.filar) strony[0].filar = s.filar;
-        if (edytowany) await popraw(strony.map(({ id, id_pary, status, ...pola }, i) => [i ? edytowany.d : edytowany.t, pola]));
+        if (edytowany) await popraw(strony.map(({ id, id_pary, status, typ, ...pola }, i) => [i ? edytowany.d : edytowany.t, pola]));
         else await dodajWpisy(strony);
       } else {
         const kategoria_id = kategoria(), { rodzaj, osoba_id } = s, t = edytowany?.t;

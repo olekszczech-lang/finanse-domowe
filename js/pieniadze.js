@@ -69,6 +69,13 @@ export function filar(t, kategorie) {
   return k && k.grupa in FILARY ? k.grupa : null;
 }
 
+/** Wypłata kieszonkowego: wydatek rodzica i wpływ na konto dziecka, połączone jak przelew. Budżet liczy tylko wydatek. */
+export function kieszonkowe(wydatek, konto_dziecka_id) {
+  if (wydatek.konto_id === konto_dziecka_id) throw new Error('Kieszonkowe wypłacasz ze swojego konta, a nie z konta dziecka.');
+  const { kwota, data, nazwa, kategoria_id } = wydatek, id_pary = crypto.randomUUID();
+  return [{ ...wydatek, id_pary }, { typ: 'przychod', kwota, data, nazwa, kategoria_id, konto_id: konto_dziecka_id, id_pary }];
+}
+
 /** Przelew własny (także zasilenie karty krypto): dwa wiersze ze wspólnym id_pary. */
 export function przelew({ z, na, kwota, kwotaNa = kwota, data, nazwa = 'Przelew własny' }) {
   if (z === na) throw new Error('Wybierz dwa różne konta.');
