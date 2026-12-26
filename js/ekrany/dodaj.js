@@ -1,12 +1,12 @@
 // Formularz wpisu: dodawanie z klawiaturą kwoty i edycja.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne } from '../dane.js';
-import { grosze, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
+import { FILARY, filar, grosze, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
 import { podpowiedz, czeste } from '../transakcje.js';
-import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
+import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
 
-const pusty = () => ({ rodzaj: 'wydatek', kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null });
+const pusty = () => ({ rodzaj: 'wydatek', kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
@@ -19,7 +19,7 @@ export function edytuj(id) {
   }
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
-    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null };
+    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null };
   location.hash = '#dodaj';
 }
 
@@ -101,10 +101,11 @@ export const ekran = {
       ${wydatek && !edytowany ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
       ${przelewam ? '' : `<div id="d-kategorie">${kategorie()}</div>`}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
-      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>` : ''}
+      ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
       ${!przelewam && osoby.length ? pasek('d-osoby', wybor(osoby.map(o => [o.id, wydatek ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), s.osoba_id, { akcja: 'osoba' }, wydatek ? 'Zakup za kogoś' : 'Zwrot pożyczki')) : ''}
-      ${s.osoba_id && !przelewam ? '<small>To rozliczenie, więc nie wejdzie do budżetu 50/30/20.</small>' : ''}
+      ${wydatek && edytowany && !s.osoba_id && kategoria() ? `<span class="etykieta">Grupa w budżecie, tylko dla tego wpisu</span>${wybor(Object.entries(FILARY), filar({ typ: 'wydatek', filar: s.filar, kategoria_id: kategoria() }, mapa('KATEGORIE')), { akcja: 'filar' }, 'Grupa w budżecie')}` : ''}
+      ${s.osoba_id && !przelewam && !edytowany?.t.planowana_id ? '<small>To rozliczenie, więc nie wejdzie do budżetu 50/30/20.</small>' : ''}
       <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="Data" max="${dzien()}" value="${esc(s.data || dzien())}"></div>
       ${edytowany ? przycisk(anulowany ? 'Przywróć wpis' : 'Anuluj wpis', { akcja: 'status' }) : ''}
     </div>
@@ -113,7 +114,7 @@ export const ekran = {
   },
   akcje: {
     zamknij,
-    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.osoba_id = null; },
+    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.osoba_id = s.filar = null; },
     sklep(el) {
       const c = czeste(wiersze('TRANSAKCJE'), dzien(-90)).find(x => x.nazwa === el.dataset.wartosc);
       el.form.d_nazwa.value = s.nazwa = c.nazwa;
@@ -125,6 +126,8 @@ export const ekran = {
     konto(el) { s.konto_id = el.dataset.wartosc; },
     na(el) { s.na_id = el.dataset.wartosc; },
     osoba(el) { s.osoba_id = s.osoba_id === el.dataset.wartosc ? null : el.dataset.wartosc; },
+    odkladam() { s.filar = s.filar ? null : 'majatek'; },
+    filar(el) { s.filar = el.dataset.wartosc; },
     async status() { await ustawStatus([edytowany.t.id], czyLiczySie(edytowany.t) ? 'anulowana' : 'zapisana'); zamknij(); },
     async zapisz() {
       const kwota = grosze(s.kwota), data = s.data || dzien(), konto_id = zKonta();
@@ -135,13 +138,16 @@ export const ekran = {
         if (!s.na_id) throw new Error('Wybierz konto, na które idą pieniądze.');
         const kwotaNa = dwieWaluty() ? grosze(s.kwota_na) : kwota;
         const strony = przelew({ z: konto_id, na: s.na_id, kwota, kwotaNa, data, nazwa: s.nazwa.trim() || undefined });
+        if (s.filar || edytowany?.t.filar) strony[0].filar = s.filar;
         if (edytowany) await popraw(strony.map(({ id, id_pary, status, ...pola }, i) => [i ? edytowany.d : edytowany.t, pola]));
         else await dodajWpisy(strony);
       } else {
         const kategoria_id = kategoria(), { rodzaj, osoba_id } = s, t = edytowany?.t;
         // Wpis z importu może mieć typ, którego ten formularz nie nadaje. Zostaje, dopóki nie zmienisz rodzaju ani osoby.
         const typ = t && (t.osoba_id || null) === osoba_id && (kierunek(t.typ) < 0) === (rodzaj === 'wydatek') ? t.typ : typWpisu(rodzaj, osoba_id);
-        const pola = { typ, kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || nazwaZastepcza(rodzaj, osoba_id, kategoria_id) };
+        // Wyjątek zapisujemy tylko wtedy, gdy różni się od grupy kategorii.
+        const wyjatek = typ === 'wydatek' && s.filar !== filar({ typ, kategoria_id }, mapa('KATEGORIE')) ? s.filar : null;
+        const pola = { typ, kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || nazwaZastepcza(rodzaj, osoba_id, kategoria_id), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}) };
         if (t) await popraw([[t, pola]]);
         else await dodajWpisy([pola]);
       }

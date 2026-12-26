@@ -8,7 +8,8 @@ import { kontoDomyslne, osobyRozliczen, kategorieDla, opcjeKategorii, dodajWpisy
 
 const WIDAC_DNI = 62;
 const wszystkie = (doDnia, lista = wiersze('PLANOWANE')) => wystapienia(lista, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia);
-const otwarte = () => wszystkie(dzien(WIDAC_DNI)).filter(w => w.otwarte);
+/** Niezapłacone terminy, także zaległe. */
+export const otwarte = () => wszystkie(dzien(WIDAC_DNI)).filter(w => w.otwarte);
 const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
 const waluta = p => znajdz('KONTA', p.konto_id)?.waluta || 'PLN';
 

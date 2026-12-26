@@ -17,6 +17,14 @@ const RODZAJE = {
 const bezFiltrow = () => ({ rodzaj: 'wszystko', szukaj: '', miesiac: '', konto: '', kategoria: '' });
 let f = bezFiltrow(), ile = 100, zaznaczone = null; // Set w trybie zaznaczania
 
+/** Otwiera listę z filtrami, np. { miesiac, kategoria }. */
+export function pokaz(filtry) {
+  f = { ...bezFiltrow(), ...filtry };
+  ile = 100;
+  zaznaczone = null;
+  location.hash = '#transakcje';
+}
+
 function znalezione() {
   const szukaj = uprosc(f.szukaj);
   const wKategorii = t => t.kategoria_id === f.kategoria || znajdz('KATEGORIE', t.kategoria_id)?.rodzic_id === f.kategoria;
@@ -37,7 +45,7 @@ function lista() {
 
 const listaFiltru = (nazwa, opis, opcje) => `<select data-zmiana="filtr" data-pole="${nazwa}" aria-label="${opis}"><option value="">${opis}</option>${opcje}</select>`;
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
-const nazwaMiesiaca = m => new Date(m + '-01T12:00').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+export const nazwaMiesiaca = m => new Date(m + '-01T12:00').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
 
 // Pisanie odświeża samą listę, żeby klawiatura telefonu nie znikała.
 document.addEventListener('input', z => {

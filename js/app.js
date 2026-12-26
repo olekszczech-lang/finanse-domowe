@@ -13,7 +13,7 @@ import { ekran as dodaj } from './ekrany/dodaj.js';
 import { ekran as planowane, ileZaleglych } from './ekrany/planowane.js';
 import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
-import { wkrotce } from './ekrany/wkrotce.js';
+import { ekran as budzet } from './ekrany/budzet.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -21,8 +21,7 @@ import { wkrotce } from './ekrany/wkrotce.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia,
-  budzet: wkrotce('Budżet'),
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [

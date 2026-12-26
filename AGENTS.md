@@ -6,7 +6,7 @@ Zacznij od `MAPA.md` i czytaj tylko pliki swojego modułu. Rozmowa, interfejs i 
 - Kwoty to grosze (liczby całkowite), zawsze dodatnie. Kierunek wynika z `typ`. Reguły są w `js/pieniadze.js`.
 - Transakcji się nie kasuje: `status: 'anulowana'`. Kont, kategorii i podkategorii też nie, tylko się je ukrywa.
 - Powiązania zawsze przez `id`, nigdy przez nazwę.
-- Przelew własny i zasilenie karty krypto nie są wydatkiem. Zakup za kogoś to `pozyczka-udzielona`. Jedno i drugie jest poza 50/30/20.
+- Przelew własny i zasilenie karty krypto nie są wydatkiem. Zakup za kogoś to `pozyczka-udzielona`. Jedno i drugie jest poza 50/30/20. Wyjątek: przelew oznaczony ręcznie jako odłożony (`filar: majatek`).
 - Zapis tylko przez `zapisz()` z `js/dane.js`. Każdy tekst w HTML przez `esc()`.
 - Rdzeń (`app`, `dane`, `db`, `sync`, `api`, `util`, `pieniadze`, `Kod.gs`) zmieniaj tylko, gdy moduł bez tego nie zadziała. Zmiana `Kod.gs` wymaga ręcznego wdrożenia przez właściciela.
 - Nowy plik dopisz do `PLIKI` w `sw.js`. Przy każdej publikacji podbij tam `WERSJA`.

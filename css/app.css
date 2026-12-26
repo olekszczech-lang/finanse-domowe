@@ -108,6 +108,15 @@ a.ciemny{display:flex;align-items:center;border-radius:14px;color:inherit;text-d
 .platnosc>.rzad>svg{display:none}
 .naglowek>.uwaga{font-size:17px;font-weight:800}
 .plakietka{background:var(--uwaga);color:#2B1600;min-width:18px;height:18px;padding:0 5px;border-radius:9px;font-size:12px;line-height:18px;font-weight:800;text-align:center}
+progress{appearance:none;display:block;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--guzik)}
+progress::-webkit-progress-bar{background:var(--guzik)}
+progress::-webkit-progress-value{background:currentColor;border-radius:6px}
+progress::-moz-progress-bar{background:currentColor;border-radius:6px}
+.opis progress{height:6px;margin-top:4px}
+.filar{display:flex;flex-direction:column;gap:6px}
+.miesiac{display:flex;align-items:center;gap:12px;max-width:360px}
+.miesiac h2{flex:1;text-align:center}
+:disabled{opacity:.4;cursor:default}
 .dwa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 8px}
 .dwa>div{display:flex;flex-direction:column;gap:4px;min-width:0}
 
