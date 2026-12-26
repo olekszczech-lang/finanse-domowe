@@ -115,3 +115,13 @@ test('OKX: tylko odczyt, tylko właściciel, kurs NBP z dnia przed transakcją',
   assert.ok(adresy.some(a => a.endsWith('/eur/2026-02-20/2026-03-01/?format=json')));
   assert.equal(s.wywolaj(s.tokeny.partner, 'krypto', { co: 'okx' }).ok, false);
 });
+
+test('sprawdzGieldy: brak zgody przerywa próbę, a niedziałające źródło tylko ją opisuje', () => {
+  const s = serwer();
+  s.siec.odpowiedz = url => url.includes('bybit') ? { kod: 403 } : { rates: [{ mid: 4 }] };
+  s.siec.brakZgody = true;
+  assert.throws(() => s.g.sprawdzGieldy(), /Brak zgody/);
+  s.siec.brakZgody = false;
+  s.g.sprawdzGieldy();
+  assert.deepEqual(s.log.slice(-4).map(l => / OK/.test(l)), [true, true, true, false]);
+});
