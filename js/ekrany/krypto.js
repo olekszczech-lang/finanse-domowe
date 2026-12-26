@@ -110,7 +110,7 @@ document.addEventListener('pointerout', z => {
 
 function szczegoly(m) {
   const pary = [['Cena w złotych', kwotaTxt(Math.round(m.cena * rynek.usdpln * 100))], ['Zakres 24 godzin', `${usd(m.min24)} do ${usd(m.max24)}`], ['1 godzina', procent(m.z1)], ['30 dni', procent(m.z30)],
-    ['Do rekordu ceny', procent(m.szczyt)], ['Kapitalizacja', `${duzo(m.kapital)}, miejsce ${m.miejsce ?? 'nieznane'}`], ['Obrót 24 godzin', duzo(m.obrot)]];
+    ['Od rekordu ceny', procent(m.szczyt)], ['Kapitalizacja', `${duzo(m.kapital)}, miejsce ${m.miejsce ?? 'nieznane'}`], ['Obrót 24 godzin', duzo(m.obrot)]];
   return `<div class="szczegoly">${wybor(OKRESY.map(([d, n]) => [String(d), n]), String(dni), { akcja: 'okres', id: m.id }, 'Okres wykresu')}${wykres(m)}
     <dl class="kr-dane">${pary.map(([n, w]) => `<div><dt>${n}</dt><dd>${esc(w)}</dd></div>`).join('')}</dl>
     <div class="obok">${przycisk('Ustaw alert', { akcja: 'doAlertu', id: m.id })}${przycisk(znajdz('KRYPTO_MONETY', m.id)?.obserwowana ? 'Przestań obserwować' : 'Obserwuj', { akcja: 'obserwuj', id: m.id })}</div></div>`;
