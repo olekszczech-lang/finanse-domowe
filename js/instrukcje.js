@@ -1,4 +1,4 @@
-// Instrukcje pokazywane pod „?” na ekranach i razem w zakładce Instrukcje. Bez DOM, żeby dało się je sprawdzić testem.
+// Instrukcje pokazywane pod „?” na ekranach i razem w zakładce Instrukcje. Tytuły są też listą ekranów w Zgłoszeniach. Bez DOM, żeby dało się je sprawdzić testem.
 // Klucz to nazwa ekranu z TRASY w app.js. Zmieniasz działanie ekranu? Popraw tu jego opis. Kolejność jest kolejnością na liście.
 export const INSTRUKCJE = {
   poczatek: { tytul: 'Pierwsze kroki i codzienna rutyna', kroki: [
@@ -21,7 +21,7 @@ export const INSTRUKCJE = {
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],
     ['Rodzaj wpisu', '„Nadchodzące” to jednorazowa płatność z terminem, a „Subskrypcja” i „Powtarzalne” wracają same. Wszystkie trzy trafiają do Planowanych i nie zmieniają konta, dopóki ich nie zapłacisz.'],
-    ['Pożyczka albo zakup za kogoś', 'Wybierz „Pożyczył”, gdy ktoś ma oddać Tobie, albo „Winien”, gdy Ty masz oddać. Wskaż osobę lub dotknij „+ Nowa osoba” i wpisz imię. Zwrot dodasz tak samo, przełączając u góry na „Oddaje mi” albo „Oddaję”. Pożyczki nie wchodzą do budżetu.'],
+    ['Pożyczka albo zakup za kogoś', 'Wybierz „Pożyczył”, gdy ktoś ma oddać Tobie, albo „Winien”, gdy Ty masz oddać. Wskaż osobę lub dotknij „+ Nowa osoba” i wpisz imię. Zwrot dodasz tak samo, przełączając u góry na „Oddaje mi” albo „Oddaję”. Gdy pożyczasz komuś, wybierz też kategorię. Pożyczki nie wchodzą do budżetu.'],
     ['Budżet, cel i tagi', 'Na telefonie są pod „Więcej”. Budżet zmienia grupę 50/30/20 tylko dla tego wpisu. Cele zakładasz na ekranie Cele. Tagi wpisz po przecinku, a potem znajdziesz po nich transakcje.'],
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
   ] },
@@ -73,6 +73,7 @@ export const INSTRUKCJE = {
   krypto: { tytul: 'Krypto', kroki: [
     ['Rynek', 'Wyszukaj monetę i dodaj ją do obserwowanych. Po dotknięciu monety zobaczysz wykres i szczegóły. Dotknij wykresu, żeby odczytać cenę z danej chwili.'],
     ['Portfel', 'Dodawaj operacje: kupno, sprzedaż, płatność kartą, zamianę i nagrodę. Z nich liczy się średnia cena i wynik. Najpierw dodaj monetę w zakładce Rynek.'],
+    ['Przeniesienie między giełdami', 'Gdy wysyłasz monety na inną giełdę, dodaj „Przeniesienie między giełdami”: ile wysłano i ile dotarło. Koszt zakupu zostaje, a do PIT-38 nic nie trafia. Nie zapisuj tego jako sprzedaży i kupna.'],
     ['OKX', '„Pobierz z OKX” wczytuje transakcje spot z ostatnich 3 miesięcy i porównuje saldo z wpisami. Wymaga klucza tylko do odczytu.'],
     ['Alerty', 'Ustaw cenę, przy której przyjdzie wiadomość na Telegram. Rynek jest sprawdzany co 15 minut. Wysłany alert możesz włączyć ponownie.'],
     ['PIT-38', 'Podsumowuje lata i pozwala pobrać dziennik operacji. To pomoc w zebraniu danych, a nie porada podatkowa.'],
@@ -108,7 +109,7 @@ export const INSTRUKCJE = {
     ['Nowe konto', 'Podaj nazwę, saldo na dziś i walutę.'],
     ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Najpierw sprawdź, czy nie brakuje wpisu, bo ta poprawka nie tworzy transakcji.'],
     ['Licz do „bezpiecznie do wydania”', 'Wyłącz dla oszczędności, giełd i innych pieniędzy, których nie chcesz ruszać.'],
-    ['Kolor', 'Dotknij konta i wybierz kolor. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
+    ['Kolor', 'Każde konto dostaje kolor samo. Dotknij konta, żeby wybrać inny. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
     ['Czyje konto', 'Od tego zależy, kto je widzi. Konta wspólne widzą obie osoby. Twoje własne druga osoba zobaczy dopiero, gdy właściciel pozwoli na to w Ustawieniach.'],
     ['Nieużywane konto', 'Konta się nie usuwa, tylko ukrywa. Jego wpisy zostają.'],
     ['Inne waluty', 'Konta w euro i dolarach mają osobne salda. Nie wchodzą do sumy ani do budżetu.'],
@@ -120,18 +121,19 @@ export const INSTRUKCJE = {
     ['Limity', 'Limit na miesiąc ustawisz w zakładce Budżet.'],
   ] },
   pozyczki: { tytul: 'Pożyczki', kroki: [
-    ['Dwie zakładki', '„Jednorazowo” to zakupy i pieniądze pożyczone konkretnym osobom, także dzieciom. „Długoterminowo” to kredyty, raty i Allegro Pay. Na górze widać bilans, a pod nim wybierzesz, czy pokazać tylko to, co oddają Tobie, albo to, co oddajesz.'],
+    ['Dwie zakładki', '„Bieżące” to zakupy i pieniądze pożyczone konkretnym osobom, także dzieciom. „Długoterminowo” to kredyty, pożyczki na raty i Allegro Pay. Jedno nie wpływa na drugie, nawet przy tej samej osobie. Na górze widać bilans, a pod nim wybierzesz, czy pokazać tylko to, co oddają Tobie, albo to, co oddajesz.'],
     ['Karta', 'Pokazuje, ile zostało z całości. Dotknij jej, żeby zobaczyć konkretne wpisy, wpłaty i przyciski.'],
     ['Rozliczone wcześniej', 'Dotknij osoby, a potem „Zaznacz rozliczone wcześniej”. Zaznaczone wpisy znikną z długu, a saldo konta się nie zmieni. Pomyłkę cofniesz w „Pokaż zwroty i rozliczone”, po dotknięciu wpisu.'],
-    ['Jak powstaje pożyczka', 'Przy dodawaniu wydatku wybierz „Pożyczył” i osobę albo dodaj ją tutaj. Saldo konta spada od razu, ale zakup nie wchodzi do budżetu ani do wydatków w Analizie. Zakup za dziecko dodaj w Kieszonkowem.'],
-    ['Zapisz zwrot', 'Zaznacz, za co jest zwrot, a kwota policzy się sama. Możesz ją zmienić, podać datę i wybrać konto, na które wpłynęły pieniądze. Bez zaznaczenia zwrot zamyka najstarsze wpisy.'],
+    ['Jak powstaje pożyczka', 'Przy dodawaniu wydatku wybierz „Pożyczył” i osobę albo dodaj ją tutaj. Kategoria jest potrzebna, bo gdy coś nie wróci, stanie się Twoim wydatkiem. Saldo konta spada od razu, ale zakup nie wchodzi do budżetu ani do wydatków w Analizie. Zakup za dziecko dodaj w Kieszonkowem.'],
+    ['Zapisz zwrot', 'Zaznacz, za co jest zwrot, a kwota policzy się sama. Możesz ją zmienić, podać datę i wybrać konto, na które wpłynęły pieniądze. Bez zaznaczenia zwrot zamyka wpis o tej samej kwocie, a gdy takiego nie ma, najstarsze.'],
     ['Zmiana kwoty do zwrotu', 'Dotknij zakupu i wpisz, ile ma wrócić. Reszta staje się Twoim wydatkiem i wchodzi do budżetu. Zero oznacza, że nic nie wraca.'],
     ['Zwroty i rozliczone', '„Pokaż zwroty i rozliczone” pokazuje, który zwrot pokrył który zakup. „Wybierz, za co” pozwala to poprawić.'],
-    ['Raty dla osoby', 'Spłatę w ratach dodaj w Planowanych i w polu „Pożyczka” wybierz osobę. Dostanie własną kartę w „Długoterminowo”. Żeby pasek objął raty sprzed aplikacji, wybierz „Dodaj kredyt”, wskaż tę ratę i podaj, ile zostało i ile było na początku.'],
+    ['Pożyczka na raty', 'W „Długoterminowo” wybierz „Dodaj kredyt albo pożyczkę” i wskaż, komu oddajesz. Podaj, ile zostało i ile było na początku. Jeśli rata jest już w Planowanych, wskaż ją, a przy kilku częściach jednej pożyczki dołącz drugą.'],
+    ['Aktualny stan', 'Dotknij karty i wybierz „Zmień” albo „Wpisz, ile zostało”. Każda rata oznaczona potem w Planowanych jako zapłacona zmniejsza tę kwotę.'],
     ['Allegro Pay', 'Wybierz „Dodaj Allegro Pay” i konto spłaty. Potem przy zakupie wskaż konto Allegro Pay. Zakup jest wydatkiem od razu, a spłata trafia do Planowanych na 30 dni później i zmniejsza kwotę do wydania. Jako wydatek już się nie liczy.'],
     ['Raty Allegro Pay i inne konto', 'Dotknij jednego albo kilku niespłaconych zakupów, wybierz raty, termin i konto, a potem „Zapisz spłatę”. Kwotę razem z kosztami przepisz z Allegro.'],
     ['Zwrot towaru z Allegro Pay', 'Przed spłatą anuluj wpis zakupu, a spłata zniknie z planu. Przy zwrocie części zmniejsz kwotę zakupu.'],
-    ['Kredyt', '„Dodaj kredyt” obsługuje hipotekę, kredyt gotówkowy, zakup na raty i leasing. Podaj kapitał, oprocentowanie i ratę albo wskaż ratę, którą masz już w Planowanych. Zapłacona rata sama zmniejsza kapitał.'],
+    ['Kredyt', '„Dodaj kredyt albo pożyczkę” obsługuje też hipotekę, kredyt gotówkowy, zakup na raty i leasing. Podaj, ile zostało, oprocentowanie i ratę albo wskaż ratę, którą masz już w Planowanych. Zapłacona rata sama zmniejsza kapitał.'],
     ['Nadpłata kredytu', '„Policz, co da” pokazuje, o ile rat wcześniej skończysz i ile odsetek zostanie w kieszeni. Przy ratach malejących wyliczenie jest przybliżone.'],
     ['Waluta', 'Liczą się tylko pożyczki w złotych.'],
   ] },

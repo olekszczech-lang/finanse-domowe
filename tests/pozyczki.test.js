@@ -20,6 +20,13 @@ test('zwrot zamyka wskazane zakupy, a bez wskazania najstarsze', () => {
   assert.equal(pokrycie('o', 'pozyczka-udzielona', [...zakupy, z('z', 700, '2026-01-04')]).zwroty[0].wolne, 100);
 });
 
+test('zwrot bez wskazania zamyka wpis o tej samej kwocie, a nie najstarsze', () => {
+  const zakupy = [p('a', 100, '2026-01-01'), p('b', 500, '2026-01-02'), p('c', 300, '2026-01-03'), p('d', 700, '2026-01-09')];
+  assert.deepEqual(zostalo([...zakupy, z('z', 300, '2026-01-03')]), [100, 500, 0, 700]);
+  assert.deepEqual(zostalo([...zakupy, z('z', 700, '2026-01-04')]), [0, 0, 200, 700], 'zakup po zwrocie się nie liczy');
+  assert.deepEqual(zostalo([...zakupy, z('y', 300, '2026-01-04', { rozlicza: 'c' }), z('z', 300, '2026-01-05')]), [0, 300, 0, 700]);
+});
+
 test('zmiana kwoty do zwrotu nie rusza salda, a kwotę da się przywrócić', () => {
   const m = new Map([['a', p('a', 1000, '2026-01-01', { odcisk: 'q', konto_id: 'k', kategoria_id: 'kat' })]]);
   const zmien = kwota => { for (const x of zmianaKwoty(m.get('a'), kwota, m)) m.set(x.id, { ...m.get(x.id), id: x.id, ...x.pola }); };

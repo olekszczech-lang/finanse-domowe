@@ -14,6 +14,7 @@ import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla
 const POZYCZKI = { pozyczyl: { wydatek: 'pozyczka-udzielona', przychod: 'splata-otrzymana' }, winien: { wydatek: 'splata-oddana', przychod: 'pozyczka-otrzymana' } };
 const KIERUNKI = { pozyczyl: [['wydatek', 'Pożyczam'], ['przychod', 'Oddaje mi']], winien: [['przychod', 'Pożyczam od kogoś'], ['wydatek', 'Oddaję']] };
 const TRYBY = { domyslny: 'Domyślny', nadchodzace: 'Nadchodzące', subskrypcja: 'Subskrypcja', powtarzalne: 'Powtarzalne', pozyczyl: 'Pożyczył', winien: 'Winien' };
+const BARWY = { domyslny: 'turkusowy', nadchodzace: 'pomaranczowy', subskrypcja: 'fioletowy', powtarzalne: 'niebieski', pozyczyl: 'zielony', winien: 'czerwony' };
 const PLANOWANE = ['nadchodzace', 'subskrypcja', 'powtarzalne'];
 const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
 
@@ -41,6 +42,7 @@ const planuje = () => PLANOWANE.includes(s.tryb) && s.rodzaj !== 'przelew';
 const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
 const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : s.rodzaj;
 const zKategoria = () => !pozycza() || typ() === 'pozyczka-udzielona';
+const kategoriaWymagana = () => typ() === 'pozyczka-udzielona';
 const zCelem = () => typ() === 'wydatek' || (s.rodzaj === 'przelew' && (!edytowany || edytowany.t.typ === 'przelew-wyplyw'));
 const waluta = id => znajdz('KONTA', id)?.waluta || 'PLN';
 const dwieWaluty = () => s.rodzaj === 'przelew' && s.na_id && waluta(s.na_id) !== waluta(zKonta());
@@ -56,15 +58,15 @@ function konta(akcja, wybrane, opis) {
 function kategorie() {
   const id = kategoria(), k = znajdz('KATEGORIE', id), glowna = k?.rodzic_id || id;
   const g = znajdz('KATEGORIE', glowna), pod = g ? podkategorie(glowna) : [];
-  return `<button type="button" class="d-wybrana${g ? ' k-' + esc(g.grupa) : ''}" data-akcja="wybierz"><i>${ikona(g?.ikona, 32)}</i><span><b>${esc(g?.nazwa || 'Wybierz kategorię')}</b><small>${g ? 'Dotknij, żeby zmienić kategorię' : 'Teraz wpis jest bez kategorii'}</small></span>${ikona('dol', 20)}</button>
-    ${pod.length ? pasek('d-pod', wybor(pod.map(p => [p.id, p.nazwa]), id, { akcja: 'podkategoria', id: glowna }, 'Podkategoria')) : ''}`;
+  return `<button type="button" class="d-wybrana${g ? ' k-' + esc(g.grupa) : ''}" data-akcja="wybierz"><i>${ikona(g?.ikona, 32)}</i><span><b>${esc(g?.nazwa || 'Wybierz kategorię')}</b><small>${g ? 'Dotknij, żeby zmienić kategorię' : kategoriaWymagana() ? 'Przy pożyczce trzeba ją wybrać' : 'Teraz wpis jest bez kategorii'}</small></span>${ikona('dol', 20)}</button>
+    ${pod.length ? pasek('d-pod', wybor(pod.map(p => [p.id, p.nazwa, 'kol k-' + esc(g.grupa)]), id, { akcja: 'podkategoria', id: glowna }, 'Podkategoria')) : ''}`;
 }
 // Okno jest poza #widok, więc przerysowanie ekranu go nie zamyka.
 const okno = document.getElementById('kategorie');
 function wybierzKategorie() {
   const id = kategoria();
   okno.innerHTML = `<div class="naglowek"><h2 id="kat-tytul">Wybierz kategorię</h2><button type="button" class="ciemny" data-zamknij>Zamknij</button></div>
-    <div class="i-tresc">${kafle(kategorieDla(s.rodzaj), znajdz('KATEGORIE', id)?.rodzic_id || id, 'kategoria')}${id ? przycisk('Bez kategorii', { wartosc: '' }) : ''}</div>`;
+    <div class="i-tresc">${kafle(kategorieDla(s.rodzaj), znajdz('KATEGORIE', id)?.rodzic_id || id, 'kategoria')}${id && !kategoriaWymagana() ? przycisk('Bez kategorii', { wartosc: '' }) : ''}</div>`;
   okno.showModal();
 }
 okno.addEventListener('click', z => {
@@ -178,7 +180,7 @@ export const ekran = {
       ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
       <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"></div>
     </div><div class="d-kol">
-      ${przelewam ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => !edytowany || !PLANOWANE.includes(t)), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
+      ${przelewam ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => !edytowany || !PLANOWANE.includes(t)).map(([t, n]) => [t, n, 'kol kol-' + BARWY[t]]), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
       ${pozycza() ? osoby() : ''}
       ${plan && s.tryb !== 'nadchodzace' ? powtarzanie() : ''}
       ${plan ? '<small>Trafi do Planowanych. Konto zmieni się dopiero, gdy oznaczysz płatność jako zapłaconą.</small>' : ''}
@@ -246,6 +248,7 @@ export const ekran = {
       } else {
         const t = edytowany?.t, { osoba_id, imie, inne } = pozycza() ? wybranaOsoba() : { osoba_id: t && ['wydatek', 'przychod'].includes(t.typ) ? t.osoba_id || null : null, inne: [] };
         const kategoria_id = zKategoria() ? kategoria() : t?.kategoria_id || null, wyjatek = wyjatekBudzetu(kategoria_id);
+        if (kategoriaWymagana() && !kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
         const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...dodatki(t) };
         if (t) {
           const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });

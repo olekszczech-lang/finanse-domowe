@@ -36,20 +36,25 @@ const MENU = [
   ['start', 'Start', 'dom'],
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
-  ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['budzet', 'Budżet i cele', 'budzet', 'Limity i ile zostało do celu'],
   ['analiza', 'Analiza', 'slupki', 'Cashflow, wydatki, wpływy i plan na wykresach'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],
-  ['cele', 'Cele', 'cel', 'Ile odłożone i ile zostało do celu'],
   ['import', 'Import', 'wczytaj', 'Wyciągi z Erste, Revoluta i karty OKX'],
-  ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
-  ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
+  ['konta', 'Konta i kategorie', 'portfel', 'Salda, nowe konto, grupy i podkategorie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],
   ['zgloszenia', 'Zgłoszenia', 'dymek', 'Problemy i pomysły dotyczące aplikacji'],
-  ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
-  ['instrukcje', 'Instrukcje', 'pomoc', 'Jak korzystać z aplikacji'],
+  ['ustawienia', 'Ustawienia i instrukcje', 'suwaki', 'Podział, Arkusz, kopia danych, pomoc'],
 ];
+// Ekrany pod wspólną pozycją menu; pierwszy w wierszu jest w MENU.
+const ZAKLADKI = [
+  [['budzet', 'Budżet'], ['cele', 'Cele']],
+  [['konta', 'Konta'], ['kategorie', 'Kategorie']],
+  [['ustawienia', 'Ustawienia'], ['instrukcje', 'Instrukcje']],
+];
+const zakladki = t => ZAKLADKI.find(z => z.some(([id]) => id === t));
+const wMenu = t => zakladki(t)?.[0][0] || t;
 const podWiecej = MENU.slice(3).map(m => m[0]);
 
 const widok = document.getElementById('widok');
@@ -63,7 +68,8 @@ function rysuj() {
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
   const przewiniete = [...widok.querySelectorAll('.pasek[id]')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
   const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1>${pytajnik(t)}${t === 'zgloszenia' ? '' : przyciskZgloszenia}</div>`;
+  const razem = zakladki(t), tytul = razem ? MENU.find(m => m[0] === wMenu(t))[1] : e.tytul;
+  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(wMenu(t)) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${tytul}</h1>${pytajnik(t)}${t === 'zgloszenia' ? '' : przyciskZgloszenia}</div>${razem ? `<nav class="wybor" aria-label="${tytul}">${razem.map(([id, n]) => `<a href="#${id}"${id === t ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>` : ''}`;
   widok.innerHTML = naglowek + e.render();
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
   for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);
@@ -77,10 +83,10 @@ function rysuj() {
 
 function nawigacja() {
   const t = trasa();
-  const link = ([id, n, i], tu = id === t) => `<a href="#${id}"${tu ? ' aria-current="page"' : ''}>${ikona(i)}<span>${n}</span></a>`;
+  const link = ([id, n, i], tu = id === wMenu(t)) => `<a href="#${id}"${tu ? ' aria-current="page"' : ''}>${ikona(i)}<span>${n}</span></a>`;
   document.getElementById('boczne').innerHTML = '<b class="marka">Finanse</b>' + MENU.map(m => link(m)).join('') + '<p id="stan" role="status"></p>';
   document.getElementById('dolne').innerHTML = MENU.slice(0, 2).map(m => link(m)).join('')
-    + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(t) || t === 'wiecej');
+    + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(wMenu(t)) || t === 'wiecej');
   stanSynchronizacji();
   plakietka();
 }

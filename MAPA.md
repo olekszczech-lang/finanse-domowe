@@ -10,7 +10,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 
 | Plik | Udostępnia | Korzysta z |
 |---|---|---|
-| `js/app.js` | nic; tu są `TRASY` i `MENU` | ekrany, `dane`, `sync` |
+| `js/app.js` | nic; tu są `TRASY`, `MENU` i `ZAKLADKI` (ekrany pod wspólną pozycją menu) | ekrany, `dane`, `sync` |
 | `js/dane.js` | `wiersze(tabela)`, `znajdz(tabela, id)`, `mapa(tabela)`, `zapisz(zmiany)`, `ustawienie(id, domyslnie)`, `zapiszUstawienie(id, wartosc)`, `saldoKonta(konto)`, `kontaAktywne()`, `razem(warunek)`, `doWydania()`, `wczytajPlik(tekst)`, `plikKopii()`, `gdyZmiana(f)`, `kto` | `db`, `pieniadze` |
 | `js/pieniadze.js` | `grosze(tekst)`, `kwotaTxt(grosze, waluta)`, `ruch(t)`, `kierunek(typ)`, `saldo(konto, transakcje)`, `filar(t, kategorie)`, `przelew({z, na, kwota, data, nazwa})`, `kieszonkowe(wydatek, konto_dziecka_id)` (wydatek rodzica i wpływ dziecka), `zakupDziecka(zakup, dziecko)` (rodzic płaci za dziecko), `czyLiczySie(t)`, `rozliczenie(osoba_id, transakcje)`, `doOddania(t)`, `TYPY`, `FILARY` | nic, bez DOM |
 | `js/transakcje.js` | `podpowiedz(nazwa, rodzaj, transakcje, kategorie)`, `rozbierz(tekst, konta, osoby)`, `czeste(transakcje, od)`, `poKolei`, `bezDrugiejStrony(lista)`, `uprosc(tekst)`, `czytajTagi(tekst)`, `uzywaneTagi(transakcje, ile)` | `pieniadze`, bez DOM |
@@ -48,7 +48,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/instrukcje.js` | `INSTRUKCJE`: treść instrukcji, klucz to nazwa ekranu | nic, bez DOM |
 | `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
 | `js/ekrany/krypto.js` | `ekran`, `kartaKrypto()` (Start), `wczytajCeny()` | `krypto`, `api`, `db`, `wpisy` |
-| `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia` |
+| `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx`; alerty co 15 minut | `Kod.gs` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
@@ -56,7 +56,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 ## Jak dodać ekran
 
 1. `js/ekrany/nazwa.js` eksportuje `ekran = { tytul, render(), akcje }`. `render()` zwraca HTML.
-2. W `js/app.js` dopisz go do `TRASY` i `MENU`. Dopisz plik do `PLIKI` w `sw.js`, a instrukcję ekranu do `js/instrukcje.js` (pilnuje tego test). Zmieniasz działanie ekranu? Popraw też jego instrukcję.
+2. W `js/app.js` dopisz go do `TRASY` i `MENU` (albo do `ZAKLADKI`, gdy dzieli pozycję menu z innym ekranem). Dopisz plik do `PLIKI` w `sw.js`, a instrukcję ekranu do `js/instrukcje.js` (pilnuje tego test). Zmieniasz działanie ekranu? Popraw też jego instrukcję.
 3. `<button data-akcja="x" data-id="…">`, `<form data-akcja="x">` i `<input data-zmiana="x">` wywołują `akcje.x(element)`. Potem ekran rysuje się od nowa. `throw new Error('…')` pokazuje dymek, a wpisany tekst zostaje.
 4. Pola formularza muszą mieć `name` jedyne na ekranie. Po udanym zapisie wywołaj `form.reset()`.
 
@@ -68,18 +68,18 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 
 | Tabela | Pola |
 |---|---|
-| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
+| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`; puste to kolor automatyczny); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota), `krypto_nietypowe`, `krypto_konto_okx` |
 | `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew, kieszonkowe albo zakup dziecka), `planowana_id`, `planowany_termin`, `platnosc_id` (wspólny dla wpisów z jednej płatności: `paragon:<id>`, `mama:<RRRR-MM>`, `podzial:<id wpisu>`, `splata:<uuid>`), `splata_id` (zakup odroczony: wspólny z serią spłaty), `kredyt_id` (tylko nadpłata), `kwota_rozliczona` (pożyczka: ile rozliczono poza aplikacją), `rozlicza` (tylko zwrot: id spłacanych wpisów po przecinku), `cel_id` (tylko `wydatek` i `przelew-wyplyw`), `tagi` (małe litery, po przecinku bez spacji), `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
 | `PLANOWANE` | seria: `nazwa`, `typ`, `kwota`, `konto_id`, `kategoria_id`, `osoba_id`, `termin` (pierwszy), `powtarzanie` (`tydzien`, `miesiac`, `rok` albo puste), `co_ile`, `koniec` (ostatni możliwy dzień), `liczba_rat`, `konto_dziecka_id` (tylko kieszonkowe), `konto_do_id`, `splata_id`, `data_zakupu` (spłata zakupu odroczonego), `kredyt_id`, `seria_id` (id pierwszej serii, gdy zmiana kwoty podzieliła ją na części), `subskrypcja` (`true`), `filar`, `cel_id`, `tagi`, `opis` (przechodzą na wpis przy zapłacie), `status` (`aktywna`, `anulowana`) |
 | `PLANOWANE_WYJATKI` | zmiana jednego terminu, `id` = `<planowana_id>:<termin>`: `planowana_id`, `termin`, `konto_id` (jak w serii), `przelozono_na`, `kwota` (zapamiętana przy wpłacie), `status` (`pominieta`) |
-| `KREDYTY` | `nazwa`, `rodzaj`, `kwota` (kapitał na `data_stanu`), `kwota_poczatkowa` (tylko do paska postępu), `data_stanu`, `oprocentowanie` (procent rocznie), `konto_id` (kto widzi), `status` |
+| `KREDYTY` | `nazwa`, `rodzaj`, `kwota` (kapitał na `data_stanu`), `kwota_poczatkowa` (tylko do paska postępu), `data_stanu`, `stan_czas` (czas ISO, gdy stan wpisano na dziś: wpłaty z tego dnia zapisane później też się liczą), `oprocentowanie` (procent rocznie), `konto_id` (kto widzi), `status` |
 | `KRYPTO_MONETY` | `id` z CoinGecko (np. `bitcoin`), `symbol`, `nazwa`, `obserwowana` |
-| `KRYPTO_OPERACJE` | `rodzaj` (`kupno`, `sprzedaz`, `platnosc`, `zamiana`, `nagroda`, `koszty`), `data`, `moneta_id`, `ilosc`, `kwota` i `kwota_prowizji` (grosze PLN), `waluta` i `kurs` (gdy przeliczone), `moneta_za_id` i `ilosc_za` (oddane w zamianie), `konto_id`, `status`, `dodano`; `id` = `okx:<billId>` dla transakcji z OKX |
+| `KRYPTO_OPERACJE` | `rodzaj` (`kupno`, `sprzedaz`, `platnosc`, `zamiana`, `nagroda`, `przeniesienie`, `koszty`), `data`, `moneta_id`, `ilosc`, `kwota` i `kwota_prowizji` (grosze PLN), `waluta` i `kurs` (gdy przeliczone), `moneta_za_id` i `ilosc_za` (oddane w zamianie; w przeniesieniu: ilość wysłana), `konto_za_id` (skąd przeniesiono), `konto_id`, `status`, `dodano`; `id` = `okx:<billId>` dla transakcji z OKX |
 | `KRYPTO_ALERTY` | `moneta_id`, `rodzaj` (`powyzej`, `ponizej`), `prog` (USD), `status` (`aktywny`, `wyslany`, `anulowana`), `wyslano` |
-| `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id z `MENU`, `dodaj` albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `odpowiedz` (zdanie od Claude, który odznacza zgłoszenia prosto w Arkuszu) |
+| `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id ekranu albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `odpowiedz` (zdanie od Claude, który odznacza zgłoszenia prosto w Arkuszu) |
 | `ZRZUTY` | `id` = zgłoszenie; `czesc_1`…`czesc_4`: JPEG w base64 pocięty na komórki po 48000 znaków, puste po zamknięciu zgłoszenia |
 | `SKRZYNKA` | `id` = `platnosc_id` pozycji z panelu, `status` (`pominieta`) |
 | `CELE` | `nazwa`, `ikona`, `kwota_celu`, `termin` (dzień albo `null`), `status` (`aktywny`, `anulowana` = zakończony). Wpis należy do celu przez `cel_id` w `TRANSAKCJE`, przy przelewie tylko na wypływie |
@@ -110,7 +110,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Reguły, które łatwo zepsuć
 
-- Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa najstarsze zakupy. Długi dzieci to te same wpisy z `osoba_id` dziecka, więc Pożyczki i Kieszonkowe pokazują jedną kwotę.
+- Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa zakup o tej samej kwocie, a gdy go nie ma, najstarsze. `splata-oddana` z `planowana_id` to dług długoterminowy i nie zamyka bieżących rozliczeń z tą osobą. Długi dzieci to te same wpisy z `osoba_id` dziecka, więc Pożyczki i Kieszonkowe pokazują jedną kwotę.
 - Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
 - Odłożone na cel to wpisy z `cel_id`, które `zalicz()` daje do Majątku, więc cel i budżet pokazują tę samą kwotę. Przelew na cel musi mieć `filar: majatek`. Zwykły wpływ nie jest odłożony, bo późniejszy przelew policzyłby go drugi raz.

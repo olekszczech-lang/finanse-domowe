@@ -8,7 +8,7 @@ export const wybraneW = zwrot => String(zwrot.rozlicza || '').split(',').filter(
 
 /**
  * { pozyczki: [{ t, zostalo, zwroty: [{ t, kwota }] }], zwroty: [{ t, wolne, za: [{ t, kwota }] }] }, od najstarszych.
- * Najpierw zwroty pokrywają to, co wskazano w `rozlicza` (id wpisów po przecinku), a reszta idzie na najstarsze otwarte.
+ * Najpierw zwroty pokrywają to, co wskazano w `rozlicza` (id wpisów po przecinku), potem bez wskazania wpis o tej samej kwocie, a reszta idzie na najstarsze otwarte.
  * Liczone zawsze z wpisów, więc anulowanie albo zmiana kwoty zwrotu od razu otwiera zakupy na nowo.
  */
 export function pokrycie(osoba_id, typ, transakcje) {
@@ -24,6 +24,7 @@ export function pokrycie(osoba_id, typ, transakcje) {
     }
   };
   for (const z of zwroty) { const wybrane = wybraneW(z.t); pokryj(z, pozyczki.filter(p => wybrane.includes(p.t.id))); }
+  for (const z of zwroty) if (!z.za.length) pokryj(z, pozyczki.filter(p => p.zostalo === z.wolne && p.t.data <= z.t.data).slice(-1));
   for (const z of zwroty) pokryj(z, pozyczki);
   return { pozyczki, zwroty };
 }

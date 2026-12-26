@@ -17,4 +17,10 @@ test('kapitał: odsetki raz na termin, nadpłata w całości, wpisy sprzed stanu
   assert.equal(kapital(k, plan, [rata(11000, '2026-01-01', '2026-01-01'), rata(11000, '2026-02-01', '2026-02-01', { status: 'anulowana' }), rata(9, '2026-02-01', '2026-02-01', { planowana_id: 'q' })]), 100000);
 });
 
+test('kapitał: w dniu stanu liczą się tylko wpłaty zapisane po nim', () => {
+  const k = { id: 'k', kwota: 1000, data_stanu: '2026-01-05', stan_czas: '2026-01-05T10:00:00.000Z', oprocentowanie: 0 }, w = (godz, r) => ({ kredyt_id: 'k', kwota: 100, data: '2026-01-05', dodano: `2026-01-05T${godz}:00:00.000Z`, ...r });
+  assert.equal(kapital(k, [], [w('09'), w('11'), w('12', { import_id: 'i' })]), 900);
+  assert.equal(kapital({ ...k, stan_czas: null }, [], [w('11')]), 1000);
+});
+
 test('procent z polskim zapisem', () => assert.deepEqual(['7,25%', '0', ' 12.5 ', 'x', ''].map(procent), [7.25, 0, 12.5, null, null]));

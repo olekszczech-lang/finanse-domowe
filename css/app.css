@@ -58,8 +58,9 @@ input[readonly]{background:none;padding:0}
 .link:focus-within{outline:2px solid var(--akcent);border-radius:8px}
 .tylko-czytnik{position:absolute;width:1px;height:1px;opacity:0;padding:0}
 .wybor,.etykietki{display:flex;flex-wrap:wrap;gap:8px}
-.wybor button{height:44px;padding:0 14px;background:var(--pole);font-size:14px;font-weight:600}
-.wybor button[aria-pressed=true]{background:var(--tekst);color:var(--tlo)}
+.wybor button,.wybor a{height:44px;padding:0 14px;background:var(--pole);font-size:14px;font-weight:600}
+.wybor a{display:flex;align-items:center;border-radius:14px;color:inherit;text-decoration:none}
+.wybor button[aria-pressed=true],.wybor a[aria-current]{background:var(--tekst);color:var(--tlo)}
 .etykietki span{display:flex;align-items:center;padding-left:14px;border-radius:14px;background:var(--guzik);font-size:14px;font-weight:600}
 .przelacznik{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;width:100%;text-align:left}
 .przelacznik i{width:48px;height:28px;border-radius:14px;background:#3A4649;position:relative;flex:none}
@@ -96,9 +97,12 @@ a.ciemny{display:flex;align-items:center;border-radius:14px;color:inherit;text-d
 .d-wybrana:not([class*=k-]){color:var(--cichy)}
 #kategorie .kafle{grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:12px 4px}
 #kategorie .ciemny{align-self:flex-start;flex:none}
+.k-potrzeby{--kol:var(--potrzeby)}.k-zachcianki{--kol:var(--zachcianki)}.k-majatek{--kol:var(--majatek)}.k-przychod{--kol:var(--przychod)}
 .kol-czerwony{--kol:#FF8A80}.kol-pomaranczowy{--kol:#FFB36B}.kol-zolty{--kol:#F4DA6A}.kol-zielony{--kol:#9BD67A}.kol-turkusowy{--kol:#7ADBC0}.kol-niebieski{--kol:#8FB8FF}.kol-fioletowy{--kol:#C3A6FF}.kol-rozowy{--kol:#F0A3CB}.kol-brazowy{--kol:#CFA98A}.kol-brak{--kol:var(--guzik)}
-.wybor .kol{box-shadow:inset 0 0 0 1.5px var(--kol)}
-.wybor .kol[aria-pressed=true]{background:var(--kol)}
+/* Konta mają obwódkę, a rodzaje wpisu i podkategorie samo tło, żeby rzędy się nie zlewały. */
+.wybor .kol{color:var(--tekst);background:color-mix(in srgb,var(--kol) 10%,var(--karta));box-shadow:inset 0 0 0 1.5px var(--kol)}
+#d-tryb .kol,#d-pod .kol{background:color-mix(in srgb,var(--kol) 24%,var(--karta));box-shadow:none}
+.wybor .kol[aria-pressed=true],#d-tryb .kol[aria-pressed=true],#d-pod .kol[aria-pressed=true]{color:var(--tlo);background:var(--kol)}
 .kropka{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:7px;background:var(--kol)}
 small .kropka{width:8px;height:8px;margin-right:4px}
 .kolory{display:flex;flex-wrap:wrap;gap:8px}
@@ -141,6 +145,7 @@ progress::-moz-progress-bar{background:currentColor;border-radius:6px}
 :disabled{opacity:.4;cursor:default}
 .dwa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 8px}
 .dwa>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dwa>div>input{flex:none}
 
 .operacja{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0}
 .operacja .opis{flex:1 1 200px}
@@ -256,6 +261,7 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
 
 body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
 @media(max-width:899px){
+  .tytul:has(+.wybor) h1{font-size:20px}
   body:has(#dodaj) #dolne{display:none}
   #dodaj{position:fixed;inset:0;padding:calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));gap:8px}
   .d-srodek{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
@@ -265,7 +271,7 @@ body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top)
 @media(min-width:900px){
   body{display:flex}
   .tylko-telefon,#dolne{display:none}
-  #boczne{display:flex;flex-direction:column;gap:4px;width:232px;flex:none;padding:28px 14px;background:var(--menu);position:sticky;top:0;height:100dvh;overflow-y:auto}
+  #boczne{display:flex;flex-direction:column;gap:4px;width:260px;flex:none;padding:28px 14px;background:var(--menu);position:sticky;top:0;height:100dvh;overflow-y:auto}
   .marka{font-size:19px;font-weight:800;padding:0 14px 18px}
   #boczne a{min-height:48px;padding:0 14px;border-radius:14px;display:flex;align-items:center;gap:12px;font-weight:600;color:var(--cichy);text-decoration:none}
   #boczne a[aria-current]{background:#1F2B2A;color:var(--akcent)}

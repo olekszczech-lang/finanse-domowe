@@ -22,8 +22,10 @@ export const kafle = (lista, wybrana, akcja) => `<div class="kafle" role="group"
 
 /** Kolory kont: nazwa z pola `kolor` → napis. Barwy są w app.css jako .kol-<nazwa>. */
 export const KOLORY = { czerwony: 'Czerwony', pomaranczowy: 'Pomarańczowy', zolty: 'Żółty', zielony: 'Zielony', turkusowy: 'Turkusowy', niebieski: 'Niebieski', fioletowy: 'Fioletowy', rozowy: 'Różowy', brazowy: 'Brązowy' };
-export const klasaKonta = k => k && Object.hasOwn(KOLORY, k.kolor ?? '') ? 'kol kol-' + k.kolor : '';
-/** Kropka w kolorze konta przed jego nazwą; nic, gdy konto nie ma koloru. */
+/** Konto bez wybranego koloru dostaje stały z listy, co drugi, żeby sąsiednie konta się różniły. */
+const automatyczny = k => Object.keys(KOLORY)[wiersze('KONTA').findIndex(x => x.id === k.id) * 2 % Object.keys(KOLORY).length] || 'czerwony';
+export const klasaKonta = k => k ? 'kol kol-' + (Object.hasOwn(KOLORY, k.kolor ?? '') ? k.kolor : automatyczny(k)) : '';
+/** Kropka w kolorze konta przed jego nazwą. */
 export const kropka = k => klasaKonta(k) && `<i class="kropka ${klasaKonta(k)}" aria-hidden="true"></i>`;
 
 export const tagiTxt = t => t.tagi ? t.tagi.split(',').map(n => '#' + n).join(' ') : '';

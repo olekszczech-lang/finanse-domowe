@@ -17,11 +17,14 @@ export function rataRowna(kapital, oprocentowanie, raty) {
   return Math.ceil(q ? kapital * q / (1 - (1 + q) ** -raty) : kapital / raty);
 }
 
+// Tego samego dnia liczą się tylko wpłaty zapisane po wpisaniu stanu. Import dokłada wpisy później, więc jego `dodano` tego nie rozstrzyga.
+const poStanie = (t, k) => t.data > k.data_stanu || (t.data === k.data_stanu && !!k.stan_czas && !t.import_id && t.dodano > k.stan_czas);
+
 /** Kapitał po ratach i nadpłatach zapisanych po dniu stanu. Odsetki liczą się raz na termin, także gdy rata przyszła w częściach. */
 export function kapital(kredyt, planowane, transakcje) {
   const serie = new Set(planowane.filter(p => p.kredyt_id === kredyt.id).map(p => p.id)), terminy = new Set();
   let zostalo = kredyt.kwota;
-  const wplaty = transakcje.filter(t => czyLiczySie(t) && t.data > kredyt.data_stanu && (serie.has(t.planowana_id) || t.kredyt_id === kredyt.id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+  const wplaty = transakcje.filter(t => czyLiczySie(t) && poStanie(t, kredyt) && (serie.has(t.planowana_id) || t.kredyt_id === kredyt.id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   for (const t of wplaty) {
     const termin = t.planowana_id && t.planowana_id + t.planowany_termin;
     if (termin && !terminy.has(termin)) { terminy.add(termin); zostalo += odsetki(zostalo, kredyt.oprocentowanie); }
