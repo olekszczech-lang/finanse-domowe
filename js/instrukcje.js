@@ -86,6 +86,15 @@ export const INSTRUKCJE = {
     ['Oddawanie', 'W dniu wypłaty wybierz „Potrąć”, żeby dać dziecku tylko resztę. Gdy oddaje wcześniej, wybierz „Oddaje” i konto, na które trafiają pieniądze, na przykład portfel. Te same kwoty widać w Pożyczkach.'],
     ['Cel', 'Wpisz, na co dziecko odkłada i ile to kosztuje. Zobaczysz, ile brakuje i ile tygodni to potrwa.'],
   ] },
+  cele: { tytul: 'Cele', kroki: [
+    ['Nowy cel', 'Podaj nazwę, kwotę i ikonę. Datę możesz pominąć.'],
+    ['Odkładanie', 'Dotknij celu i wybierz „Odłóż”. Zapisze się przelew między Twoimi kontami, a pasek się przesunie. Budżet liczy tę kwotę raz, w Majątku.'],
+    ['Co przesuwa pasek', 'Tylko pieniądze odłożone: przelew oznaczony jako oszczędności i wydatek z grupy Majątek. Sam wpływ na konto nie wystarczy.'],
+    ['Zakupy z odłożonych pieniędzy', 'Wydatek przypisany do celu widać jako „Wydane na ten cel”. Nie cofa paska, bo te pieniądze policzyły się przy odkładaniu.'],
+    ['Pomyłka', 'Dotknij wpisu na liście pod celem, żeby go poprawić albo anulować.'],
+    ['Zakończ cel', 'Cel przejdzie do zakończonych, a wpisy i salda się nie zmienią. Możesz go przywrócić.'],
+    ['Wspólne cele', 'Cele widzą obie osoby. Druga osoba nie widzi wpisów z Twoich prywatnych kont, więc jej pasek może pokazywać mniej.'],
+  ] },
   import: { tytul: 'Import wyciągu', kroki: [
     ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
     ['Najpierw podgląd', 'Nic się nie zapisze, dopóki nie wybierzesz „Zapisz wpisy”. Sprawdź, czy konto jest dobre, i przejrzyj część „Do sprawdzenia”.'],
