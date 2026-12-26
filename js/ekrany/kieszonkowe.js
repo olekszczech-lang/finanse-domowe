@@ -4,8 +4,8 @@ import { grosze, kwotaTxt, czyLiczySie, rozliczenie, zakupDziecka } from '../pie
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { poKolei } from '../transakcje.js';
 import { dodajWpisy, nazwaDnia, kontoDomyslne, wpis } from './wpisy.js';
-import { edytuj } from './dodaj.js';
-import { ekran as planowane, otwarte, platnosc, wplata, nowaPlanowana, formularzPlanowanej } from './planowane.js';
+import { edytuj, nowaWPlanie } from './dodaj.js';
+import { ekran as planowane, otwarte, platnosc, wplata } from './planowane.js';
 
 const WSKAZOWKI = [
   ['Zawsze ten sam dzień', 'Na przykład sobota rano. Nie dopłacaj przed terminem.'],
@@ -133,20 +133,19 @@ export const ekran = {
   tytul: 'Kieszonkowe',
   render() {
     const dzieci = wiersze('OSOBY').filter(o => o.rola === 'dziecko'), wszystkie = doWyplacenia();
-    return `${formularzPlanowanej()}
-    ${new Set(wszystkie.map(w => w.p.konto_dziecka_id)).size > 1 ? przycisk('Wypłać wszystkim ' + razem(wszystkie), { akcja: 'wyplac', id: '' }, 'glowny') : ''}
+    return `${new Set(wszystkie.map(w => w.p.konto_dziecka_id)).size > 1 ? przycisk('Wypłać wszystkim ' + razem(wszystkie), { akcja: 'wyplac', id: '' }, 'glowny') : ''}
     ${dzieci.length ? `<div class="siatka">${dzieci.map(dziecko).join('')}</div>` : `<section class="karta"><p class="pusto">${kto.admin ? 'Dodaj dziecko, a potem ustaw kwotę i dzień wypłaty.' : 'Dzieci dodaje właściciel aplikacji.'}</p></section>`}
     ${!kto.admin ? '' : panel?.co === 'dziecko' ? `<form class="karta waska" data-akcja="dodajDziecko" novalidate autocomplete="off"><h2>Nowe dziecko</h2><label for="k-imie">Imię</label><input id="k-imie" name="k_imie" maxlength="40"><div class="obok"><button class="glowny">Dodaj</button>${przycisk('Anuluj', { akcja: 'panel', co: 'dziecko' })}</div></form>`
       : `<div class="obok">${przycisk('Dodaj dziecko', { akcja: 'panel', co: 'dziecko' }, dzieci.length ? 'ciemny' : 'glowny')}</div>`}
     <section class="karta"><h2>Wskazówki</h2>${WSKAZOWKI.map(([t, o]) => `<p><b>${t}.</b> <span class="cichy">${o}</span></p>`).join('')}</section>`;
   },
   akcje: {
-    ...planowane.akcje, // formularz serii i przyciski przy terminie
+    ...planowane.akcje, // przyciski przy terminie i zmiana serii
     wyplac,
     panel(el) { const { co, id } = el.dataset; panel = panel?.co === co && panel.id === id ? null : { co, id }; },
     ustaw(el) {
       const o = znajdz('OSOBY', el.dataset.id), k = kontoDziecka(o);
-      nowaPlanowana({ nazwa: 'Kieszonkowe: ' + o.nazwa, termin: dzien((13 - new Date().getDay()) % 7), powtarzanie: 'tydzien:1', kategoria_id: kategoria() || '', konto_dziecka_id: k.id });
+      nowaWPlanie({ nazwa: 'Kieszonkowe: ' + o.nazwa, data: dzien((13 - new Date().getDay()) % 7), powtarzanie: 'tydzien', kategoria_id: kategoria() }, { konto_dziecka_id: k.id });
     },
     edytuj(el) { edytuj(el.dataset.id); },
     kontoRodzica(el) { panel.konto_id = el.value; },

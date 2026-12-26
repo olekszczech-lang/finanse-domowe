@@ -121,6 +121,8 @@ small .kropka{width:8px;height:8px;margin-right:4px}
 .d-kwota span{font-size:24px;font-weight:700;color:var(--cichy)}
 .d-pola{display:flex;gap:8px}
 .d-kol input:not([name=d_kwota]),.d-kol select{background:var(--karta)}
+.d-odstep{display:grid;grid-template-columns:48px 1fr;gap:6px}
+.d-odstep>*{padding:0 8px}
 .d-pola [type=date]{flex:0 0 150px}
 .klawisze{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;touch-action:manipulation}
 .klawisze button{height:clamp(44px,6.4dvh,56px);border-radius:16px;background:var(--karta);font-size:24px;font-weight:600}

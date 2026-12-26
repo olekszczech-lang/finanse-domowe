@@ -2,10 +2,11 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kontaAktywne, doWydania, kursy, kto } from '../dane.js';
 import { grosze, kwotaTxt, kieszonkowe, przelew, wZlotych } from '../pieniadze.js';
 import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from '../planowane.js';
+import { DALEKO, odstepTxt, skonczona, zakresPlanu } from '../serie.js';
 import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
-import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
+import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
+import { kontoDomyslne, dodajWpisy, nazwaMiesiaca, zakresTxt } from './wpisy.js';
 
 const WIDAC_DNI = 62;
 const wszystkie = (doDnia, lista = wiersze('PLANOWANE')) => wystapienia(lista, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia);
@@ -50,6 +51,7 @@ function sumaTxt(lista) {
 
 // ---------- jedna płatność ----------
 
+addEventListener('hashchange', () => { otwarta = tryb = null; });
 let otwarta = null, tryb = null; // klucz rozwiniętej płatności; tryb: null | 'czesc' | 'przeloz'
 
 export function platnosc(w) {
@@ -62,7 +64,7 @@ export function platnosc(w) {
     <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(kiedyTxt(w.kiedy))}${uwagi ? '<br>' + esc(uwagi) : ''}</small></span>
     <strong${wplyw ? ' class="k-majatek"' : ''}>${wplyw ? '+' : ''}${kwotaTxt(w.zostalo, waluta(p))}</strong></button>
   ${on ? `<div class="szczegoly"><small>${esc(szczegoly)}</small>
-    <div class="obok">${przycisk(wplyw ? 'Wpłynęło' : 'Zapłacone', { akcja: 'zaplacone', ...dane }, 'glowny')}${przycisk('Część lub inna kwota', { akcja: 'tryb', wartosc: 'czesc', ...dane })}${przycisk('Przełóż', { akcja: 'tryb', wartosc: 'przeloz', ...dane })}${przycisk('Pomiń', { akcja: 'pomin', ...dane })}</div>
+    <div class="obok">${przycisk(wplyw ? 'Wpłynęło' : 'Zapłacone', { akcja: 'zaplacone', ...dane }, 'glowny')}${przycisk('Część lub inna kwota', { akcja: 'tryb', wartosc: 'czesc', ...dane })}${przycisk('Przełóż', { akcja: 'tryb', wartosc: 'przeloz', ...dane })}${przycisk('Pomiń', { akcja: 'pomin', ...dane })}${przycisk('Edytuj albo usuń', { akcja: 'zmien', id: p.id })}</div>
     ${tryb === 'czesc' ? `<form data-akcja="czesc" data-id="${esc(w.klucz)}" novalidate autocomplete="off"><div class="dwa">
       <div><label for="p-ile">Kwota</label><input id="p-ile" name="p_ile" inputmode="decimal" placeholder="np. ${(w.zostalo / 100).toFixed(2).replace('.', ',')}"></div>
       <div><label for="p-dnia">Kiedy</label><input id="p-dnia" name="p_dnia" type="date" max="${dzien()}" value="${dzien()}"></div></div>
@@ -76,7 +78,8 @@ const kontoPlatnosci = p => kontaAktywne().some(k => k.id === p.konto_id) ? p.ko
 const opcjeKont = wybrane => kontaAktywne().map(k => `<option value="${esc(k.id)}"${k.id === wybrane ? ' selected' : ''}>${esc(k.nazwa)}</option>`).join('');
 
 function znajdzOtwarta(el) {
-  const w = otwarte().find(x => x.klucz === el.dataset.id);
+  // Zakres dat pokazuje też odległe terminy, więc szukamy w całej serii.
+  const w = otwarte('9999-12-31', wiersze('PLANOWANE').filter(p => el.dataset.id.startsWith(p.id + ':'))).find(x => x.klucz === el.dataset.id);
   if (!w) throw new Error('Ta płatność jest już załatwiona.');
   return w;
 }
@@ -108,7 +111,10 @@ export function wplata(w, { kwota = w.zostalo, data = dzien(), konto_id = kontoP
 }
 const zFormularza = f => ({ kwota: grosze(f.p_ile.value), data: f.p_dnia.value, konto_id: f.p_konto.value });
 
+// Dopiero przy użyciu: dodaj.js sam korzysta z tego pliku.
+const formularz = () => import('./dodaj.js');
 export const akcjePlatnosci = {
+  async zmien(el) { (await formularz()).edytujSerie(el.dataset.id); },
   otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; tryb = null; },
   tryb(el) { tryb = tryb === el.dataset.wartosc ? null : el.dataset.wartosc; },
   async zaplacone(el) { const w = znajdzOtwarta(el); await wplac(w); },
@@ -148,143 +154,64 @@ function kartaFunduszu() {
 
 /** serie: wiersze PLANOWANE, w których jest jeszcze coś do zapłaty. */
 function kartaSubskrypcji(serie) {
-  const lista = serie.filter(p => czySubskrypcja(p) && !p.koniec).map(p => [p, rocznie(p)]), zl = ([p, r]) => wZlotych(r, waluta(p), kursy());
+  const lista = serie.filter(p => czySubskrypcja(p) && !skonczona(p, dzien())).map(p => [p, rocznie(p)]), zl = ([p, r]) => wZlotych(r, waluta(p), kursy());
   if (!lista.length) return '';
   const rok = lista.reduce((s, x) => s + (zl(x) ?? 0), 0), bez = lista.filter(x => zl(x) === null).length;
   return `<section class="karta lista"><div class="naglowek"><h2>Subskrypcje</h2><strong>${kwotaTxt(Math.round(rok / 12))} <small>miesięcznie</small></strong></div><p class="cichy">Rocznie ${kwotaTxt(rok)}.${bez ? ` Bez kursu, poza sumą: ${bez}.` : ''}</p>
-    ${lista.sort((a, b) => (zl(b) ?? 0) - (zl(a) ?? 0)).map(([p, r]) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(POWTARZANIE[powtarzanie(p)] || 'Powtarzane')} ${kwotaTxt(p.kwota, waluta(p))}</small></span><strong>${kwotaTxt(r, waluta(p))} <small>rocznie</small></strong>${ikona('prawo', 20)}</button>`).join('')}</section>`;
+    ${lista.sort((a, b) => (zl(b) ?? 0) - (zl(a) ?? 0)).map(([p, r]) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(odstepTxt(p))} ${kwotaTxt(p.kwota, waluta(p))}</small></span><strong>${kwotaTxt(r, waluta(p))} <small>rocznie</small></strong>${ikona('prawo', 20)}</button>`).join('')}</section>`;
 }
 
-// ---------- dodawanie i edycja ----------
+// ---------- serie ----------
 
-export const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tydzien:2': 'Co 2 tygodnie', 'miesiac:1': 'Co miesiąc', 'miesiac:2': 'Co 2 miesiące', 'miesiac:3': 'Co kwartał', 'miesiac:6': 'Co pół roku', 'rok:1': 'Co rok' };
-const powtarzanie = p => p.powtarzanie ? p.powtarzanie + ':' + (p.co_ile || 1) : '';
-let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id, konto_dziecka_id, konto_do_id, kredyt_id… }
-/** Pola serii, których formularz nie pokazuje. Muszą przejść do nowej serii, gdy zmienia się kwota albo termin. */
-const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis', 'garaz_id', 'garaz_stan'];
-const powiazania = p => Object.fromEntries(POWIAZANIA.filter(k => p[k] != null).map(k => [k, p[k]]));
+/** Seria do zmiany albo usunięcia. Ekran musi mieć akcje z `akcjePlatnosci`. */
+export const wierszSerii = p => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(odstepTxt(p) + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', razy: ' + p.liczba_rat : '') + (czySubskrypcja(p) ? ', subskrypcja' : '') + (skonczona(p, dzien()) ? ', zakończone' : p.koniec ? ', do ' + dataTxt(p.koniec) : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`;
 
-/** Pierwszy termin od dziś, po którym nic jeszcze nie zapłacono ani nie przełożono. */
-function odKiedyZmieniac(p) {
-  const lista = wszystkie(dzien(800), [p]).sort((a, b) => a.numer - b.numer);
-  const ostatniRuszony = lista.findLastIndex(w => w.ruszone);
-  return { ruszona: ostatniRuszony >= 0, nastepny: lista.find((w, i) => i > ostatniRuszony && w.termin >= dzien()) };
-}
-function doFormularza(p) {
-  const { ruszona, nastepny } = odKiedyZmieniac(p);
-  return { id: p.id, ruszona, nastepny, rodzaj: czyWplyw(p.typ) ? 'przychod' : 'wydatek', nazwa: p.nazwa, kwota: (p.kwota / 100).toFixed(2).replace('.', ','),
-    termin: ruszona && nastepny ? nastepny.termin : p.termin, powtarzanie: powtarzanie(p), razy: p.liczba_rat ? String(p.liczba_rat - (ruszona && nastepny ? nastepny.numer - 1 : 0)) : '',
-    konto_id: p.konto_id, kategoria_id: p.kategoria_id || '', osoba_id: p.osoba_id || '', ...powiazania(p) };
-}
-/** Seria do zmiany albo usunięcia. Ekran musi mieć `formularzPlanowanej()` i akcje z `ekran.akcje`. */
-export const wierszSerii = p => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (czySubskrypcja(p) ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`;
-const nowaSeria = () => ({ id: null, rodzaj: 'wydatek', nazwa: '', kwota: '', termin: dzien(), powtarzanie: 'miesiac:1', razy: '', konto_id: kontoDomyslne(), kategoria_id: '', osoba_id: '' });
-/** Otwiera formularz z wypełnionymi polami. Ekran musi mieć `formularzPlanowanej()` i akcje z `ekran.akcje`. */
-export function nowaPlanowana(pola) { s = { ...nowaSeria(), ...pola }; scrollTo(0, 0); }
-export const formularzPlanowanej = () => s ? formularz() : '';
+// ---------- zakres dat ----------
 
-const subskrypcjaF = () => czySubskrypcja({ ...s, typ: s.rodzaj });
-const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
-function formularz() {
-  const p = s.id && znajdz('PLANOWANE', s.id), zamrozone = s.ruszona && !s.nastepny, dziecko = s.konto_dziecka_id, splaca = s.konto_do_id, osoby = dziecko || splaca || s.kredyt_id ? [] : osobyRozliczen(), wydatek = s.rodzaj === 'wydatek';
-  const uwaga = !s.ruszona ? 'Terminy z przeszłości pojawią się jako zaległe.' : zamrozone ? '' : `Kwota i terminy zmienią się od ${dataTxt(s.nastepny.termin)}. Wcześniejsze zostaną bez zmian.`;
-  return `<form id="planowana" class="karta waska" data-akcja="zapiszPlanowana" novalidate autocomplete="off"><h2>${dziecko ? 'Kieszonkowe' : p ? 'Zmień planowaną' : 'Nowa planowana'}</h2>
-    ${p || dziecko ? '' : wybor([['wydatek', 'Do zapłaty'], ['przychod', 'Wpływ']], s.rodzaj, { akcja: 'rodzajPlanowanej' }, 'Rodzaj')}
-    <label for="f-nazwa">Nazwa</label><input id="f-nazwa" name="f_nazwa" maxlength="120" placeholder="${wydatek ? 'np. Czynsz' : 'np. Wypłata'}" value="${esc(s.nazwa)}">
-    ${zamrozone ? '' : `<div class="dwa"><div><label for="f-kwota">Kwota</label><input id="f-kwota" name="f_kwota" inputmode="decimal" placeholder="0,00" value="${esc(s.kwota)}"></div>
-    <div><label for="f-termin">${s.ruszona ? 'Następny termin' : 'Termin'}</label><input id="f-termin" name="f_termin" type="date" value="${esc(s.termin)}"></div>
-    <div><label for="f-powtarzanie">Powtarzanie</label><select id="f-powtarzanie" name="f_powtarzanie" data-zmiana="odswiez">${opcje(Object.entries(POWTARZANIE), s.powtarzanie)}</select></div>
-    ${s.powtarzanie && !dziecko ? `<div><label for="f-razy">Ile rat${s.ruszona ? ' zostało' : ''}</label><input id="f-razy" name="f_razy" inputmode="numeric" placeholder="bez końca" value="${esc(s.razy)}"></div>` : ''}</div>`}
-    <div class="dwa"><div><label for="f-konto">Konto</label><select id="f-konto" name="f_konto_id">${opcje([...kontaAktywne(), ...wiersze('KONTA').filter(k => k.ukryte && k.id === s.konto_id)].filter(k => k.id !== dziecko && !(splaca && k.splata_z)).map(k => [k.id, k.nazwa]), s.konto_id)}</select></div>
-    ${osoby.length ? `<div><label for="f-osoba">Pożyczka</label><select id="f-osoba" name="f_osoba_id" data-zmiana="odswiez">${opcje([['', 'To nie pożyczka'], ...osoby.map(o => [o.id, (wydatek ? 'Oddajesz: ' : 'Oddaje: ') + o.nazwa])], s.osoba_id)}</select></div>` : ''}
-    ${s.osoba_id || splaca ? '' : `<div><label for="f-kategoria">Kategoria</label><select id="f-kategoria" name="f_kategoria_id"><option value="">Bez kategorii</option>${opcjeKategorii(kategorieDla(s.rodzaj), s.kategoria_id)}</select></div>`}</div>
-    ${wydatek && s.powtarzanie && !dziecko && !splaca && !s.osoba_id && !s.kredyt_id ? przelacznik('To subskrypcja', subskrypcjaF(), { akcja: 'subskrypcja' }) : ''}
-    ${uwaga ? `<small>${esc(uwaga)}</small>` : ''}
-    <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'zamknijPlanowana' })}</div>
-    ${p ? `<div class="obok">${p.powtarzanie && s.nastepny ? przycisk('Zakończ powtarzanie', { akcja: 'zakoncz' }) : ''}${przycisk('Usuń z planu', { akcja: 'usun' })}</div>` : ''}</form>`;
+const OKRESY = [['', 'Najbliższe'], ['miesiac', 'Ten miesiąc'], ['dwa', 'Ten i następny'], ['kwartal', 'Następny kwartał'], ['wlasny', 'Od–do']];
+let okres = '', wlasny = null; // wlasny: { od, doDnia }
+const zakres = () => okres === 'wlasny' ? wlasny : zakresPlanu(okres, dzien());
+const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(platnosc).join('')}</section>` : '';
+function najblizsze() {
+  const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
+  return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Wpływy', lista.filter(w => czyWplyw(w.p.typ)))}`;
 }
-// Pisanie nie przerysowuje ekranu, a wybory przeżywają przerysowanie po synchronizacji.
-document.addEventListener('input', z => { if (s && z.target.closest('#planowana') && z.target.name) s[z.target.name.slice(2)] = z.target.value; });
-addEventListener('hashchange', () => { s = otwarta = tryb = null; });
-
-function zFormularzaPlanowanej() {
-  const nazwa = s.nazwa.trim(), { osoba_id } = s, wydatek = s.rodzaj === 'wydatek';
-  if (!nazwa) throw new Error('Podaj nazwę, na przykład: Czynsz.');
-  if (!s.konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-  if (s.konto_dziecka_id && (znajdz('KONTA', s.konto_id).waluta || 'PLN') !== (znajdz('KONTA', s.konto_dziecka_id)?.waluta || 'PLN')) throw new Error('To konto ma inną walutę niż konto dziecka.');
-  const opis = { ...powiazania(s), nazwa, typ: s.konto_do_id ? 'przelew-wyplyw' : osoba_id ? (wydatek ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj, konto_id: s.konto_id, kategoria_id: osoba_id ? null : s.kategoria_id || null, osoba_id: osoba_id || null };
-  if (s.ruszona && !s.nastepny) return { opis };
-  return { opis, plan: harmonogram(s) };
-}
-export const nowaSeriaDoZapisu = pola => ({ tabela: 'PLANOWANE', pola: { ...pola, status: 'aktywna' }, gdyCofniete: { status: 'anulowana' } });
-/** Teksty z formularza → pola serii. Błąd, gdy coś jest wpisane źle. */
-export function harmonogram(f) {
-  const kwota = grosze(f.kwota), [co, ile] = f.powtarzanie.split(':'), razy = f.powtarzanie && f.razy.trim();
-  if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
-  if (!/^\d{4}-\d\d-\d\d$/.test(f.termin) || f.termin < '2000') throw new Error('Wybierz termin.');
-  if (razy && !(/^\d{1,3}$/.test(razy) && Number(razy) > 0)) throw new Error('Liczba rat to liczba od 1 do 999. Puste pole oznacza bez końca.');
-  return { kwota, termin: f.termin, powtarzanie: co || null, co_ile: ile ? Number(ile) : null, liczba_rat: razy ? Number(razy) : null };
+/** Płatności z wybranego zakresu, osobno na każdy miesiąc. Zaległe mają swoją kartę. */
+function zZakresu() {
+  const o = zakres(), lista = otwarte(o.doDnia).filter(w => w.kiedy >= o.od && !zalega(w)), wydatki = lista.filter(w => !czyWplyw(w.p.typ)), wplywy = lista.filter(w => czyWplyw(w.p.typ));
+  return `<section class="karta"><div class="naglowek"><h2>${esc(zakresTxt(o))}</h2></div><div class="kafelki"><div><small>Do zapłaty</small><strong>${sumaTxt(wydatki)}</strong></div><div><small>Wpływy</small><strong>${sumaTxt(wplywy)}</strong></div></div>${lista.length ? '' : '<p class="pusto">W tym okresie nic nie czeka.</p>'}</section>${kartaZaleglych()}
+    ${[...new Set(wydatki.map(w => w.kiedy.slice(0, 7)))].map(m => sekcja('Do zapłaty: ' + nazwaMiesiaca(m), wydatki.filter(w => w.kiedy.startsWith(m)))).join('')}${sekcja('Wpływy', wplywy)}`;
 }
 
 export const ekran = {
   tytul: 'Planowane',
   render() {
-    const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien());
-    const wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w)), teraz = wydatki.filter(w => w.kiedy <= koniec), pozniej = wydatki.filter(w => w.kiedy > koniec), wplywy = lista.filter(w => czyWplyw(w.p.typ));
-    const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(platnosc).join('')}</section>` : '';
     // Serie, w których jest jeszcze coś otwartego.
-    const daleko = new Map();
-    for (const w of wszystkie(dzien(800))) if (w.otwarte && !daleko.has(w.p.id)) daleko.set(w.p.id, w);
-    const serie = [...daleko.values()].sort((a, b) => a.p.nazwa.localeCompare(b.p.nazwa, 'pl'));
-    if (!serie.length && !s) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
-    return `${s ? formularz() : przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
-    <div class="siatka">${kartaZaleglych()}${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', teraz)}${sekcja('Później', pozniej)}${sekcja('Wpływy', wplywy)}${kartaFunduszu()}${kartaSubskrypcji(serie.map(w => w.p))}
-    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(w => wierszSerii(w.p)).join('')}</section></div>`;
+    const serie = [...new Set(wszystkie(dzien(DALEKO)).filter(w => w.otwarte).map(w => w.p))].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+    if (!serie.length) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
+    return `${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
+    ${wybor(OKRESY, okres, { akcja: 'okres' }, 'Zakres dat')}
+    ${okres === 'wlasny' ? `<form class="karta waska" data-akcja="wlasny" novalidate><div class="dwa"><div><label for="p-od">Od</label><input id="p-od" name="p_od" type="date" value="${wlasny.od}"></div><div><label for="p-do">Do</label><input id="p-do" name="p_do" type="date" value="${wlasny.doDnia}"></div></div><div class="obok"><button class="glowny">Pokaż</button></div></form>` : ''}
+    <div class="siatka">${okres ? zZakresu() : kartaZaleglych() + najblizsze()}${kartaFunduszu()}${kartaSubskrypcji(serie)}
+    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(wierszSerii).join('')}</section></div>`;
   },
   akcje: {
     ...akcjePlatnosci,
-    odswiez() {},
-    subskrypcja() { s.subskrypcja = !subskrypcjaF(); },
     async fundusz() {
       const od = ustawienie('fundusz_od', null), { cofnij } = await zapiszUstawienie('fundusz_od', od ? null : dzien());
       komunikat(od ? 'Fundusz wyłączony' : 'Fundusz włączony, kwota na Starcie jest teraz mniejsza', cofnij);
     },
-    nowa() { s = nowaSeria(); },
-    zmien(el) { s = doFormularza(znajdz('PLANOWANE', el.dataset.id)); scrollTo(0, 0); },
-    zamknijPlanowana() { s = null; },
-    rodzajPlanowanej(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = ''; },
-    async zapiszPlanowana() {
-      const { opis, plan } = zFormularzaPlanowanej(), p = s.id && znajdz('PLANOWANE', s.id), zmiany = [];
-      if (!p) zmiany.push(nowaSeriaDoZapisu({ ...opis, ...plan }));
-      else {
-        const bylo = zFormularzaBylo(p), inny = plan && Object.keys(plan).some(k => (plan[k] ?? null) !== (bylo[k] ?? null));
-        if (inny && s.ruszona) {
-          if (s.termin < dzien()) throw new Error('Następny termin nie może być w przeszłości.');
-          // Zapłacone i zaległe zostają w starej serii, a zmiana zaczyna nową.
-          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }, nowaSeriaDoZapisu({ ...opis, ...plan, seria_id: p.seria_id || p.id }));
-        } else {
-          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { ...opis, ...(s.ruszona ? {} : plan) } });
-          if (opis.konto_id !== p.konto_id) for (const w of wiersze('PLANOWANE_WYJATKI')) if (w.planowana_id === p.id) zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id: w.id, pola: { konto_id: opis.konto_id } });
-        }
-      }
-      const { cofnij } = await zapisz(zmiany);
-      s = null;
-      komunikat('Zapisano: ' + opis.nazwa, cofnij);
+    async nowa() { (await formularz()).nowaWPlanie(); },
+    okres(el) {
+      if (el.dataset.wartosc === 'wlasny') wlasny ||= zakresPlanu(okres && okres !== 'wlasny' ? okres : 'miesiac', dzien());
+      okres = el.dataset.wartosc;
     },
-    async zakoncz() {
-      const p = znajdz('PLANOWANE', s.id), { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }]);
-      s = null;
-      komunikat(`${p.nazwa}: bez kolejnych terminów. Zaległe zostają.`, cofnij);
-    },
-    async usun() {
-      const p = znajdz('PLANOWANE', s.id), { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.id, pola: { status: 'anulowana' } }]);
-      s = null;
-      komunikat(`Usunięto z planu: ${p.nazwa}. Zapłacone wpisy zostają.`, cofnij);
+    wlasny(f) {
+      const od = f.p_od.value, doDnia = f.p_do.value;
+      if (!od || !doDnia || od > doDnia) throw new Error('Wybierz dwa dni, od wcześniejszego do późniejszego.');
+      if (doDnia > dzien(DALEKO)) throw new Error('Wybierz zakres w ciągu najbliższych 10 lat.');
+      wlasny = { od, doDnia };
+      f.reset();
     },
   },
 };
-/** Plan sprzed edycji w tej samej postaci, w jakiej pokazał go formularz. */
-function zFormularzaBylo(p) {
-  const f = doFormularza(p);
-  return { kwota: p.kwota, termin: f.termin, powtarzanie: p.powtarzanie, co_ile: p.powtarzanie ? p.co_ile || 1 : null, liczba_rat: f.razy ? Number(f.razy) : null };
-}
