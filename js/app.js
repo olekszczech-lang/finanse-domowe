@@ -18,6 +18,7 @@ import { ekran as budzet } from './ekrany/budzet.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
 import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
+import { ekran as zgloszenia } from './ekrany/zgloszenia.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -25,7 +26,7 @@ import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, zgloszenia, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -40,6 +41,7 @@ const MENU = [
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],
+  ['zgloszenia', 'Zgłoszenia', 'dymek', 'Problemy i pomysły dotyczące aplikacji'],
   ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
 ];
 const podWiecej = MENU.slice(3).map(m => m[0]);
@@ -60,7 +62,7 @@ function rysuj() {
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
   for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);
   if (f) {
-    const el = [...widok.querySelectorAll('input,select,button')].find(x => klucz(x) === f);
+    const el = [...widok.querySelectorAll('input,textarea,select,button')].find(x => klucz(x) === f);
     el?.focus({ preventScroll: true });
     if (zaznaczenie && el) el.setSelectionRange(...zaznaczenie);
   }

@@ -4,7 +4,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--tlo);color:var(--tekst);font:500 15px/1.4 Figtree,system-ui,sans-serif;min-height:100dvh}
-button,input,select{font:inherit;color:inherit;border:0;border-radius:14px}
+button,input,select,textarea{font:inherit;color:inherit;border:0;border-radius:14px}
 button{background:none;padding:0;cursor:pointer}
 a{color:var(--akcent)}
 :focus-visible{outline:2px solid var(--akcent);outline-offset:2px}
@@ -44,6 +44,7 @@ a .znak{color:var(--akcent)}
 .szczegoly{display:flex;flex-direction:column;gap:12px;padding:4px 0 14px;max-width:560px}
 form{display:flex;flex-direction:column;gap:8px}
 input,select{height:44px;width:100%;min-width:0;padding:0 14px;background:var(--tlo);font-size:16px}
+textarea{width:100%;padding:12px 14px;background:var(--tlo);font-size:16px;resize:vertical}
 input::placeholder{color:#9AA6AA;opacity:1}
 input[readonly]{background:none;padding:0}
 .obok{display:flex;gap:8px;flex-wrap:wrap}
@@ -144,6 +145,9 @@ a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-
 .kr-wykres svg{display:block;width:100%;height:150px;margin:6px 0;touch-action:pan-y}
 .kr-wykres polyline{stroke-width:2}
 .kr-wykres line{stroke:var(--cichy);stroke-width:1}
+
+.zg-tresc{white-space:pre-wrap}
+.zg-akcje{padding-bottom:12px}
 
 #boczne,#szybkie{display:none}
 #dolne{position:fixed;inset:auto 0 0;display:flex;align-items:center;padding:6px 8px calc(10px + env(safe-area-inset-bottom));background:var(--menu)}
