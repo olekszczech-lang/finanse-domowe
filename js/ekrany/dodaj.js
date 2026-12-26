@@ -111,6 +111,7 @@ export const ekran = {
       <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="Data" max="${dzien()}" value="${esc(s.data || dzien())}"></div>
       ${edytowany ? przycisk(anulowany ? 'Przywróć wpis' : 'Anuluj wpis', { akcja: 'status' }) : ''}
       ${edytowany && !anulowany && !edytowany.d && !edytowany.t.planowana_id && waluta(edytowany.t.konto_id) === 'PLN' ? przycisk('Podziel na części', { akcja: 'podziel' }) : ''}
+      <a class="link" href="#zgloszenia">Zgłoś problem albo pomysł</a>
     </div>
     <div class="d-dol"><div class="klawisze">${KLAWISZE.map(k => `<button type="button" data-klawisz="${k}"${k === '⌫' ? ' aria-label="Usuń cyfrę"' : k === ',' ? ' aria-label="Przecinek"' : ''}>${k}</button>`).join('')}</div>
       <button class="glowny d-zapisz"><span>${edytowany ? 'Zapisz zmiany' : 'Zapisz'}</span><small id="d-razem">${esc(podsumowanie())}</small></button></div></form>`;

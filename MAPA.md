@@ -41,8 +41,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/instrukcje.js` | `INSTRUKCJE`: treść instrukcji, klucz to nazwa ekranu | nic, bez DOM |
 | `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
 | `js/ekrany/krypto.js` | `ekran`, `kartaKrypto()` (Start), `wczytajCeny()` | `krypto`, `api`, `db`, `wpisy` |
-| `js/zgloszenia.js` | `doSkopiowania(lista, nazwaEkranu)` (tekst dla Claude), `RODZAJE` | nic, bez DOM |
-| `js/ekrany/zgloszenia.js` | `ekran`; ekran, z którego ktoś przyszedł, podpowiada się sam | `zgloszenia`, `planowane`, `ustawienia` |
+| `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx`; alerty co 15 minut | `Kod.gs` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
@@ -72,7 +71,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KRYPTO_MONETY` | `id` z CoinGecko (np. `bitcoin`), `symbol`, `nazwa`, `obserwowana` |
 | `KRYPTO_OPERACJE` | `rodzaj` (`kupno`, `sprzedaz`, `platnosc`, `zamiana`, `nagroda`, `koszty`), `data`, `moneta_id`, `ilosc`, `kwota` i `kwota_prowizji` (grosze PLN), `waluta` i `kurs` (gdy przeliczone), `moneta_za_id` i `ilosc_za` (oddane w zamianie), `konto_id`, `status`, `dodano`; `id` = `okx:<billId>` dla transakcji z OKX |
 | `KRYPTO_ALERTY` | `moneta_id`, `rodzaj` (`powyzej`, `ponizej`), `prog` (USD), `status` (`aktywny`, `wyslany`, `anulowana`), `wyslano` |
-| `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id z `MENU`, `dodaj` albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `przekazano` (dzień skopiowania dla Claude) |
+| `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id z `MENU`, `dodaj` albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `odpowiedz` (zdanie od Claude, który odznacza zgłoszenia prosto w Arkuszu) |
 | `SKRZYNKA` | `id` = `platnosc_id` pozycji z panelu, `status` (`pominieta`) |
 
 Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_termin` sięga kwoty. Import albo inny moduł zamyka zaległość, wpisując te dwa pola do transakcji.
@@ -109,4 +108,4 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Druga osoba nie dostaje z serwera kont `osoba-1` ani wierszy z ich `konto_id`, dopóki właściciel nie włączy zgody. Moduł z danymi konta musi więc używać pola `konto_id`. Wiersz bez `konto_id` widzą obie osoby.
 - Ustawienie zapisuje właściciel. Druga osoba tylko klucze kończące się na `:osoba-2`.
 - Kwotę i terminy serii, w której coś już zapłacono, zmienia się nową serią: stara dostaje `koniec`. Zmiana `termin` w miejscu zgubiłaby wpłaty.
-- Arkusza nie edytuje się ręcznie: aplikacja nie zauważy takiej zmiany.
+- Arkusza nie edytuje się ręcznie: aplikacja zauważy zmianę tylko wtedy, gdy wiersz dostanie `rew` większe niż każde inne w Arkuszu. Tak odznacza się zgłoszenia.
