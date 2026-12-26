@@ -122,7 +122,8 @@ export const INSTRUKCJE = {
   zgloszenia: { tytul: 'Zgłoszenia', kroki: [
     ['Co zgłaszać', 'Problem, gdy coś działa źle, i pomysł, gdy czegoś brakuje. Opisz, co się stało i co miało się stać. Listę widzą obie osoby.'],
     ['Skąd zgłosić', 'Dymek obok znaku zapytania jest na każdym ekranie, a przy dodawaniu transakcji link na dole. Aplikacja podpowiada ekran, z którego przychodzisz.'],
-    ['Rozpatrywanie', 'Zgłoszenia trafiają do Arkusza. Napisz w rozmowie projektu „rozpatrz zgłoszenia”, a Claude je tam przeczyta. Zrzut ekranu dołącz w rozmowie.'],
+    ['Rozpatrywanie', 'Zgłoszenia trafiają do Arkusza. Napisz w rozmowie projektu „rozpatrz zgłoszenia”, a Claude je tam przeczyta.'],
+    ['Zrzut ekranu', 'Wybierz zdjęcie albo na laptopie wklej je klawiszami Ctrl+V. Zostaje w Twoim prywatnym Arkuszu, widzą je obie osoby, a po zamknięciu zgłoszenia znika z listy.'],
     ['Zrobione', 'Claude oznacza rozwiązane zgłoszenia i dopisuje krótką odpowiedź. Możesz też zrobić to samodzielnie, a zrobione otworzyć ponownie.'],
   ] },
   ustawienia: { tytul: 'Ustawienia', kroki: [
