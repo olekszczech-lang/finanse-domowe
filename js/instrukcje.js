@@ -18,7 +18,7 @@ export const INSTRUKCJE = {
   dodaj: { tytul: 'Dodawanie transakcji', kroki: [
     ['Najszybciej na telefonie', 'Wpisz kwotę, dotknij jednego z częstych zakupów i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
-    ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy.'],
+    ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],
     ['Zakup za kogoś', 'Wybierz „Dla: …” albo „Dla mamy”. Powstanie pożyczka: pieniądze znikają z konta, ale nie wchodzą do budżetu, a osoba pojawia się w Pożyczkach. Gdy oddaje, dodaj Przychód i wybierz „Oddaje: …”.'],
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
@@ -94,6 +94,7 @@ export const INSTRUKCJE = {
     ['Nowe konto', 'Podaj nazwę, saldo na dziś i walutę.'],
     ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Najpierw sprawdź, czy nie brakuje wpisu, bo ta poprawka nie tworzy transakcji.'],
     ['Licz do „bezpiecznie do wydania”', 'Wyłącz dla oszczędności, giełd i innych pieniędzy, których nie chcesz ruszać.'],
+    ['Kolor', 'Dotknij konta i wybierz kolor. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
     ['Czyje konto', 'Od tego zależy, kto je widzi. Konta wspólne widzą obie osoby. Twoje własne druga osoba zobaczy dopiero, gdy właściciel pozwoli na to w Ustawieniach.'],
     ['Nieużywane konto', 'Konta się nie usuwa, tylko ukrywa. Jego wpisy zostają.'],
     ['Inne waluty', 'Konta w euro i dolarach mają osobne salda. Nie wchodzą do sumy ani do budżetu.'],
