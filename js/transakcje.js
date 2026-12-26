@@ -7,7 +7,7 @@ const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
 // id kategorii z pliku startowego → początki słów. Krótkie słowa (do 4 liter) muszą pasować w całości.
 const SLOWNIK = {
   'kat-spozywcze': 'biedron lidl zabka auchan kaufland carrefour netto dino aldi lewiatan stokrotk intermarche piekarni warzywniak spozywcz transgourmet zakupy',
-  'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad amic mobilet',
+  'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad amic mobilet bp carpark',
   'kat-auto-i-transport-komunikacja-miejska': 'bilet mpk ztm uber bolt taxi jakdojade tramwaj autobus',
   'kat-zdrowie-apteka-i-suplementy': 'aptek leki suplement gemini',
   'kat-zdrowie-lekarze-i-zabiegi': 'lekarz dentyst stomatolog badani wizyta szpital',
@@ -20,7 +20,7 @@ const SLOWNIK = {
   'kat-mieszkanie-i-rachunki-internet-i-telefon': 'internet telefon orange play plus',
   'kat-jedzenie-na-miescie-i-przekaski': 'kawa kawiarni restaurac pizza pizzeri kebab obiad lody kfc sushi burger mcdonald cukierni glovo',
   'kat-rozrywka-sport-subskrypcje': 'kino teatr koncert basen silowni',
-  'kat-rozrywka-sport-subskrypcje-oprogramowanie-i-subskrypcje': 'netflix spotify youtube disney google icloud storytel',
+  'kat-rozrywka-sport-subskrypcje-oprogramowanie-i-subskrypcje': 'netflix spotify youtube disney google icloud storytel anthropic claude openai',
   'kat-zakupy-osobiste-i-hobby': 'allegro amazon temu aliexpress vinted empik',
   'kat-dom-i-wyposazenie': 'ikea castorama leroy jysk obi action tedi',
   'kat-podroze': 'hotel booking airbnb nocleg',
@@ -48,6 +48,15 @@ export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
   for (const k of kategorie.values())
     if (widoczna(k.id) && slowa(k.nazwa).some(w => w.length > 3 && sl.includes(w))) return widoczna(k.id);
   return null;
+}
+
+/** "Wakacje, #praca, wakacje" → "wakacje,praca"; null, gdy nie ma żadnego. */
+export const czytajTagi = tekst => [...new Set(String(tekst ?? '').toLowerCase().split(',').map(t => t.trim().replace(/^#+\s*/, '').replace(/\s+/g, ' ')).filter(Boolean))].join(',') || null;
+/** Używane tagi, od najczęstszego. */
+export function uzywaneTagi(transakcje, ile = 10) {
+  const m = new Map();
+  for (const t of transakcje) if (t.tagi && czyLiczySie(t)) for (const n of t.tagi.split(',')) m.set(n, (m.get(n) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, ile).map(([n]) => n);
 }
 
 /** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */

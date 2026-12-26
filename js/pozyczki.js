@@ -1,5 +1,5 @@
 // Które zakupy pokrył który zwrot i ile z każdego zostało. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
-import { czyLiczySie } from './pieniadze.js';
+import { czyLiczySie, doOddania } from './pieniadze.js';
 
 /** Zwrot danego rodzaju pożyczki. */
 export const ZWROT = { 'pozyczka-udzielona': 'splata-otrzymana', 'pozyczka-otrzymana': 'splata-oddana' };
@@ -13,7 +13,7 @@ export const wybraneW = zwrot => String(zwrot.rozlicza || '').split(',').filter(
  */
 export function pokrycie(osoba_id, typ, transakcje) {
   const moje = transakcje.filter(t => t.osoba_id === osoba_id && czyLiczySie(t)).sort(odNajstarszych);
-  const pozyczki = moje.filter(t => t.typ === typ).map(t => ({ t, zostalo: t.kwota, zwroty: [] }));
+  const pozyczki = moje.filter(t => t.typ === typ).map(t => ({ t, zostalo: doOddania(t), zwroty: [] }));
   const zwroty = moje.filter(t => t.typ === ZWROT[typ]).map(t => ({ t, wolne: t.kwota, za: [] }));
   const pokryj = (z, lista) => {
     for (const p of lista) {
@@ -26,6 +26,24 @@ export function pokrycie(osoba_id, typ, transakcje) {
   for (const z of zwroty) { const wybrane = wybraneW(z.t); pokryj(z, pozyczki.filter(p => wybrane.includes(p.t.id))); }
   for (const z of zwroty) pokryj(z, pozyczki);
   return { pozyczki, zwroty };
+}
+
+/** Oznacza wpisy jako rozliczone wcześniej: to, co z nich zostało, znika z długu, a salda kont się nie zmieniają. */
+export const rozliczoneWczesniej = pozyczki => pozyczki.filter(p => p.zostalo).map(({ t, zostalo }) => ({ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota_rozliczona: t.kwota - doOddania(t) + zostalo } }));
+
+/**
+ * Postęp serii rat: { zostalo, razem, zalega }. `lista` to terminy z planowane.wystapienia, pominięte się nie liczą.
+ * Zapłacony termin liczy się kwotą wpłaty, bo mogła być inna niż w planie.
+ */
+export function postep(lista, dzis) {
+  const w = { zostalo: 0, razem: 0, zalega: 0 };
+  for (const x of lista) {
+    w.razem += x.otwarte ? x.kwota : x.zaplacono;
+    if (!x.otwarte) continue;
+    w.zostalo += x.zostalo;
+    if (x.kiedy < dzis) w.zalega += x.zostalo;
+  }
+  return w;
 }
 
 const idWlasnej = t => 'wlasne:' + t.id;

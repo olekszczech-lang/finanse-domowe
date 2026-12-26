@@ -5,9 +5,12 @@ import { rozloz, pierwszaRata } from '../odroczone.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne } from './wpisy.js';
-import { splatyOdroczone, dataTxt } from './planowane.js';
+import { splatyOdroczone, wszystkieTerminy, dataTxt } from './planowane.js';
+import { postep } from '../pozyczki.js';
+import { kartaDlugu } from './dlug.js';
 
 const RATY = [1, 2, 3, 5, 10, 20, 30];
+let otwarte = null; // rozwinięte konto
 let s = null; // { konto_id, wybrane: Set(splata_id), raty, razem, termin, z } albo { nowe: true, nazwa, z }
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${String(w) === String(wybrana) ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -32,8 +35,8 @@ function przelicz() {
 
 function karta(k) {
   const m = splaty(k.id), wPlanie = suma([...m.values()].flat()), dlug = -saldoKonta(k), wybieram = s?.konto_id === k.id;
-  return `<section class="karta lista"><div class="naglowek"><h2>${esc(k.nazwa)}</h2><strong>${kwotaTxt(Math.max(0, dlug))}</strong></div>
-    ${Math.abs(dlug - wPlanie) > 20 ? `<p class="uwaga">Niespłacone zakupy to ${kwotaTxt(dlug)}, a w planie spłat jest ${kwotaTxt(wPlanie)}. Sprawdź, czy nie brakuje zakupu, zwrotu albo spłaty.</p>` : ''}
+  const terminy = [...m.values()].flat(), serie = new Set(terminy.map(w => w.p)), [t] = terminy;
+  const tresc = () => `${Math.abs(dlug - wPlanie) > 20 ? `<p class="uwaga">Niespłacone zakupy to ${kwotaTxt(dlug)}, a w planie spłat jest ${kwotaTxt(wPlanie)}. Sprawdź, czy nie brakuje zakupu, zwrotu albo spłaty.</p>` : ''}
     ${[...m].map(([id, l]) => {
       const on = wybieram && s.wybrane.has(id), [w] = l;
       return `<button type="button" class="rzad wpis"${wybieram ? ` aria-pressed="${on}"` : ''} data-akcja="odroczonyWybor" data-konto="${esc(k.id)}" data-id="${esc(id)}"><span class="znak">${ikona(on ? 'ptaszek' : 'przelew')}</span>
@@ -41,7 +44,10 @@ function karta(k) {
     }).join('') || '<p class="pusto">Wszystko spłacone. Przy następnym zakupie wybierz to konto, a spłata sama trafi do Planowanych.</p>'}
     ${m.size && !wybieram ? '<p class="cichy">Dotknij zakupów, żeby rozłożyć je na raty albo zmienić termin lub konto spłaty.</p>' : ''}
     ${wybieram ? formularz() : ''}
-    <label for="o-konto-${esc(k.id)}">Kolejne zakupy spłacam z konta</label><select id="o-konto-${esc(k.id)}" name="o_domyslne_${esc(k.id)}" data-zmiana="odroczoneKonto" data-id="${esc(k.id)}">${opcje(kontaSplaty(), k.splata_z)}</select></section>`;
+    <label for="o-konto-${esc(k.id)}">Kolejne zakupy spłacam z konta</label><select id="o-konto-${esc(k.id)}" name="o_domyslne_${esc(k.id)}" data-zmiana="odroczoneKonto" data-id="${esc(k.id)}">${opcje(kontaSplaty(), k.splata_z)}</select>`;
+  const zostalo = Math.max(0, dlug);
+  return { strona: 'oddajesz', zostalo, html: kartaDlugu({ akcja: 'odroczoneOtworz', id: k.id, on: otwarte === k.id, znak: 'torba', nazwa: k.nazwa, strona: 'oddajesz', zostalo,
+    opis: t ? `Najbliższa spłata ${kwotaTxt(t.zostalo)}, ${dataTxt(t.kiedy)}` : 'Wszystko spłacone', razem: Math.max(zostalo, postep(wszystkieTerminy([...serie]), dzien()).razem), tresc }) };
 }
 const formularz = () => `<form id="odroczone" class="szczegoly" data-akcja="odroczoneZapisz" novalidate autocomplete="off"><b>Nowa spłata wybranych: ${kwotaTxt(suma(wybraneTerminy()))}</b>
     <div class="dwa"><div><label for="o-raty">Spłata</label><select id="o-raty" name="o_raty" data-zmiana="odroczoneRaty">${opcje(RATY.map(n => [n, n === 1 ? 'Jednorazowo' : 'Raty: ' + n]), s.raty)}</select></div>
@@ -51,7 +57,7 @@ const formularz = () => `<form id="odroczone" class="szczegoly" data-akcja="odro
     ${s.raty > 1 ? '<small>Przepisz z Allegro kwotę razem z prowizją i odsetkami. To, co ponad cenę zakupów, zapisze się dziś jako wydatek „Koszt rat”.</small>' : ''}
     <div class="obok"><button class="glowny">Zapisz spłatę</button>${przycisk('Zamknij', { akcja: 'odroczoneZamknij' })}</div></form>`;
 
-export const kartyOdroczonych = () => kontaAktywne().filter(k => k.splata_z).map(karta).join('');
+export const kartyOdroczonych = () => kontaAktywne().filter(k => k.splata_z).map(karta);
 export const dodajOdroczone = () => s?.nowe ? `<form id="odroczone" class="karta waska" data-akcja="odroczoneNowe" novalidate autocomplete="off"><h2>Allegro Pay</h2>
     <p>Zakup z tego konta będzie wydatkiem od razu, a jego spłata trafi do Planowanych na 30 dni później.</p>
     <label for="o-nazwa">Nazwa</label><input id="o-nazwa" name="o_nazwa" maxlength="60" value="${esc(s.nazwa)}">
@@ -64,6 +70,7 @@ document.addEventListener('input', z => { if (s && z.target.closest('#odroczone'
 addEventListener('hashchange', () => { s = null; });
 
 export const akcjeOdroczonych = {
+  odroczoneOtworz(el) { otwarte = otwarte === el.dataset.id ? null : el.dataset.id; s = null; },
   odroczoneDodaj() { s = { nowe: true, nazwa: 'Allegro Pay', z: domyslne() }; },
   odroczoneZamknij() { s = null; },
   async odroczoneNowe() {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analiza, analizaPlanu, potrzebyKont, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
+import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
 import { budzet } from '../js/budzet.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x]));
@@ -61,6 +61,7 @@ test('plan: zaległe schodzą dziś, spóźniony wpływ nie poprawia stanu konta
   const w = (typ, zostalo, kiedy, konto_id = 'k') => ({ kiedy, zostalo, p: { id: typ + kiedy, nazwa: 'Czynsz', typ, konto_id } });
   const a = analizaPlanu([w('wydatek', 100, '2026-01-02'), w('przychod', 900, '2026-01-03'), w('wydatek', 300, '2026-01-12'), w('przychod', 500, '2026-01-20'), w('splata-oddana', 50, '2026-01-20', 'o'), w('wydatek', 5, '2026-01-20', 'eur'), w('przychod', 5, '2026-01-20', 'd'), w('wydatek', 5, '2026-03-01')],
     { dzis: '2026-01-10', doDnia: '2026-01-31', naKontach: 350, ...dane });
+  assert.equal(idKategoriiPlanu({ typ: 'przelew-wyplyw', konto_do_id: 'ap' }, dane.kategorie), 'odroczone');
   assert.deepEqual([a.wydatki, a.wplywy, a.zalegle, a.spoznione, a.inneWaluty], [450, 500, 100, 900, 1]);
   assert.deepEqual([a.stan[0].kwota, a.stan[2].kwota, a.stan.at(-1).kwota, a.stan.length], [250, -50, 450, 22]);
   assert.deepEqual([a.kategorie.get('bez').kwota, a.kategorie.get('raty').kwota, a.kategorie.get('bez').terminy.length, a.slupki[0].wydatki], [400, 50, 2, 100]);

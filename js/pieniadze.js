@@ -47,10 +47,13 @@ export function saldo(konto, transakcje) {
   return s;
 }
 
+/** Ile z pożyczki jest do oddania. `kwota_rozliczona` to część rozliczona poza aplikacją: zamyka dług bez wpływu na konto. */
+export const doOddania = t => t.kwota - Math.min(t.kwota, t.kwota_rozliczona || 0);
+
 /** Pożyczki z jedną osobą: ile ona oddaje Tobie i ile Ty jej. Raty bez zapisanej pożyczki nie robią z niej dłużnika. */
 export function rozliczenie(osoba_id, transakcje) {
   const s = Object.fromEntries(TYPY.map(t => [t, 0]));
-  for (const t of transakcje) if (t.osoba_id === osoba_id && czyLiczySie(t)) s[t.typ] += t.kwota;
+  for (const t of transakcje) if (t.osoba_id === osoba_id && czyLiczySie(t)) s[t.typ] += t.typ.startsWith('pozyczka') ? doOddania(t) : t.kwota;
   return { oddaje: Math.max(0, s['pozyczka-udzielona'] - s['splata-otrzymana']), oddajesz: Math.max(0, s['pozyczka-otrzymana'] - s['splata-oddana']) };
 }
 

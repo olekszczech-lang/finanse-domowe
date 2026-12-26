@@ -18,6 +18,7 @@ import { ekran as budzet } from './ekrany/budzet.js';
 import { ekran as analiza } from './ekrany/analiza.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
+import { ekran as cele } from './ekrany/cele.js';
 import { ekran as instrukcje, pytajnik } from './ekrany/instrukcje.js';
 import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
 import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js';
@@ -28,7 +29,7 @@ import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js'
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, cele, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -40,7 +41,8 @@ const MENU = [
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],
-  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
+  ['cele', 'Cele', 'cel', 'Ile odłożone i ile zostało do celu'],
+  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste, Revoluta i karty OKX'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],

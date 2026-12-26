@@ -1,13 +1,13 @@
 // Cashflow, wydatki, wpływy i plan na wykresach. Liczby bierze z analiza.js, więc zgadzają się z Budżetem.
 import { wiersze, znajdz, mapa, doWydania, saldoKonta, kto } from '../dane.js';
 import { FILARY, kwotaTxt } from '../pieniadze.js';
-import { analiza, analizaPlanu, potrzebyKont, poprzedni, podzialka } from '../analiza.js';
+import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, poprzedni, podzialka } from '../analiza.js';
 import { sasiedni } from '../budzet.js';
 import { dodajDni, ileDni, czyWplyw } from '../planowane.js';
 import { poKolei } from '../transakcje.js';
 import { esc, dzien, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { wpis, nazwaDnia } from './wpisy.js';
+import { wpis, nazwaDnia, kropka } from './wpisy.js';
 import { edytuj } from './dodaj.js';
 import { otwarte, dataTxt } from './planowane.js';
 import { pokaz, nazwaMiesiaca, zakresTxt } from './transakcje.js';
@@ -140,7 +140,7 @@ function zmiana(teraz, bylo) {
 }
 const pasek = (kwota, max, klasa) => `<progress class="${klasa}" aria-hidden="true" max="${max}" value="${Math.max(0, kwota)}"></progress>`;
 
-const opisKategorii = (id, wplywy) => { const k = znajdz('KATEGORIE', id); return id === 'raty' ? ['Raty pożyczek', 'dlon'] : [k?.nazwa || 'Bez kategorii', k?.ikona || (wplywy ? 'portfel' : undefined)]; };
+const opisKategorii = (id, wplywy) => { const k = znajdz('KATEGORIE', id); return id === 'raty' ? ['Raty pożyczek', 'dlon'] : id === 'odroczone' ? ['Spłaty zakupów odroczonych', 'przelew'] : [k?.nazwa || 'Bez kategorii', k?.ikona || (wplywy ? 'portfel' : undefined)]; };
 const wiecejMniej = ile => ile > ILE ? `<button type="button" class="link" data-akcja="wszystkie" aria-expanded="${wszystkie}">${wszystkie ? 'Pokaż mniej' : `Pokaż wszystkie (${ile})`}</button>` : '';
 
 /** Wpisy kategorii od najnowszych, a po dotknięciu słupka tylko z jego okresu. */
@@ -216,8 +216,8 @@ function planKont(lista) {
   return (lista.map(k => {
     const on = otwarta === 'konto:' + k.id, w = walutaKonta(k.id), stan = k.jest == null ? '' : `Jest ${kwotaTxt(k.jest, w)}${k.wplywy ? `, wpłynie ${kwotaTxt(k.wplywy, w)}` : ''}`;
     const wynik = k.jest == null ? '' : k.brakuje ? `<small class="uwaga">Dołóż ${kwotaTxt(k.brakuje, w)}. ${k.kiedyBrak === dzien() ? 'Brakuje już dziś' : 'Zabraknie ' + esc(dataTxt(k.kiedyBrak))}</small>` : '<small class="k-majatek">Wystarczy na wszystkie płatności</small>';
-    return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc('konto:' + k.id)}"><span class="znak">${ikona('portfel')}</span><span class="opis"><b>${esc(znajdz('KONTA', k.id)?.nazwa || 'Bez konta')}</b>${stan ? `<small>${stan}</small>` : ''}${wynik}</span><strong>${kwotaTxt(k.zaplata, w)}</strong>${ikona('dol', 20)}</button>
-    ${on ? `<div class="szczegoly">${k.terminy.map(t => termin(t, opisKategorii(t.p.typ.startsWith('splata') ? 'raty' : t.p.kategoria_id)[0])).join('')}</div>` : ''}</div>`;
+    return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc('konto:' + k.id)}"><span class="znak">${ikona('portfel')}</span><span class="opis"><b>${kropka(znajdz('KONTA', k.id))}${esc(znajdz('KONTA', k.id)?.nazwa || 'Bez konta')}</b>${stan ? `<small>${stan}</small>` : ''}${wynik}</span><strong>${kwotaTxt(k.zaplata, w)}</strong>${ikona('dol', 20)}</button>
+    ${on ? `<div class="szczegoly">${k.terminy.map(t => termin(t, opisKategorii(idKategoriiPlanu(t.p, mapa('KATEGORIE')))[0])).join('')}</div>` : ''}</div>`;
   }).join('') || '<p class="pusto">Nic do zapłaty w tym okresie.</p>') + '<p class="cichy stopka">Po prawej suma płatności z konta. „Dołóż” mówi, ile przelać, żeby starczyło każdego dnia. Liczą się tylko wpływy zaplanowane na to samo konto, a codziennych zakupów tu nie ma.</p>';
 }
 

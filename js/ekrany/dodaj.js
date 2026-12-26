@@ -1,16 +1,23 @@
 // Formularz wpisu: dodawanie z klawiaturą kwoty i edycja.
-import { wiersze, znajdz, mapa, zapisz, kontaAktywne } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
-import { podpowiedz, czeste } from '../transakcje.js';
+import { podpowiedz, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { splata, poEdycji } from '../odroczone.js';
-import { splatyOdroczone, dataTxt } from './planowane.js';
+import { splatyOdroczone, dataTxt, POWTARZANIE, harmonogram, nowaSeriaDoZapisu } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
 
-const pusty = () => ({ rodzaj: 'wydatek', kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
+// Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
+const POZYCZKI = { pozyczyl: { wydatek: 'pozyczka-udzielona', przychod: 'splata-otrzymana' }, winien: { wydatek: 'splata-oddana', przychod: 'pozyczka-otrzymana' } };
+const KIERUNKI = { pozyczyl: [['wydatek', 'Pożyczam'], ['przychod', 'Oddaje mi']], winien: [['przychod', 'Pożyczam od kogoś'], ['wydatek', 'Oddaję']] };
+const TRYBY = { domyslny: 'Domyślny', nadchodzace: 'Nadchodzące', subskrypcja: 'Subskrypcja', powtarzalne: 'Powtarzalne', pozyczyl: 'Pożyczył', winien: 'Winien' };
+const PLANOWANE = ['nadchodzace', 'subskrypcja', 'powtarzalne'];
+const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
+
+const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac:1', razy: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
@@ -23,12 +30,18 @@ export function edytuj(id) {
   }
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
-    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null };
+    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null,
+    tryb: d ? 'domyslny' : Object.keys(POZYCZKI).find(k => Object.values(POZYCZKI[k]).includes(t.typ)) || 'domyslny', cel_id: t.cel_id || null, tagi: (t.tagi || '').replaceAll(',', ', '), opis: t.opis || '' };
   location.hash = '#dodaj';
 }
 
 const zKonta = () => s.konto_id || kontoDomyslne();
 const kategoria = () => s.reczna ? s.kategoria_id : podpowiedz(s.nazwa, s.rodzaj, wiersze('TRANSAKCJE'), mapa('KATEGORIE'));
+const planuje = () => PLANOWANE.includes(s.tryb) && s.rodzaj !== 'przelew';
+const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
+const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : s.rodzaj;
+const zKategoria = () => !pozycza() || typ() === 'pozyczka-udzielona';
+const zCelem = () => typ() === 'wydatek' || (s.rodzaj === 'przelew' && (!edytowany || edytowany.t.typ === 'przelew-wyplyw'));
 const waluta = id => znajdz('KONTA', id)?.waluta || 'PLN';
 const dwieWaluty = () => s.rodzaj === 'przelew' && s.na_id && waluta(s.na_id) !== waluta(zKonta());
 
@@ -69,9 +82,50 @@ addEventListener('hashchange', () => okno.close());
 function podsumowanie() {
   const z = znajdz('KONTA', zKonta())?.nazwa || 'brak konta';
   if (s.rodzaj === 'przelew') return `${z} → ${znajdz('KONTA', s.na_id)?.nazwa || 'wybierz konto'}`;
-  const o = znajdz('OSOBY', s.osoba_id);
-  return [o ? (s.rodzaj === 'wydatek' ? 'Pożyczka: ' : 'Oddaje: ') + o.nazwa : znajdz('KATEGORIE', kategoria())?.nazwa || 'Bez kategorii', z].join(', ');
+  if (pozycza()) return `${tytulPozyczki(s.osoba_id === NOWA ? s.nowa.trim() || 'nowa osoba' : znajdz('OSOBY', s.osoba_id)?.nazwa || 'wybierz osobę')}, ${z}`;
+  return [planuje() && 'Termin ' + dataTxt(s.data || dzien()), znajdz('KATEGORIE', kategoria())?.nazwa || 'Bez kategorii', z].filter(Boolean).join(', ');
 }
+const tytulPozyczki = imie => (typ().startsWith('pozyczka') ? 'Pożyczka: ' : 'Zwrot: ') + imie;
+
+const OPISY = { 'pozyczka-udzielona': 'Pieniądze wychodzą z konta, a ta osoba ma je oddać. Także zakup za kogoś.', 'splata-otrzymana': 'Ta osoba oddaje Ci pieniądze.', 'pozyczka-otrzymana': 'Pieniądze wpływają na konto, a Ty masz je oddać.', 'splata-oddana': 'Oddajesz to, co pożyczyła Ci ta osoba.' };
+/** Ostatnio używane osoby są pierwsze, bo przy przypadkowych pożyczkach lista szybko rośnie. */
+function osoby() {
+  const ostatnie = [...new Set(wiersze('TRANSAKCJE').filter(t => t.osoba_id).sort(poKolei).map(t => t.osoba_id))], miejsce = o => (ostatnie.indexOf(o.id) + 1) || Infinity;
+  const lista = osobyRozliczen().sort((a, b) => miejsce(a) - miejsce(b) || 0), obecna = znajdz('OSOBY', edytowany?.t.osoba_id);
+  if (obecna && !lista.includes(obecna)) lista.push(obecna);
+  return `${pasek('d-osoby', wybor([...(kto.admin ? [[NOWA, '+ Nowa osoba']] : []), ...lista.map(o => [o.id, o.nazwa])], s.osoba_id, { akcja: 'osoba' }, 'Kto'))}
+    ${s.osoba_id === NOWA ? `<input name="d_nowa" aria-label="Imię lub nazwa" placeholder="Imię lub nazwa" maxlength="40" value="${esc(s.nowa)}">` : ''}
+    <small>${OPISY[typ()]} ${edytowany?.t.planowana_id ? '' : 'Nie wchodzi do budżetu 50/30/20.'}</small>`;
+}
+/** Id osoby i ewentualny nowy wiersz OSOBY. Imię, które już jest na liście, nie tworzy drugiej osoby. */
+function wybranaOsoba() {
+  if (s.osoba_id !== NOWA) {
+    if (!s.osoba_id && edytowany?.t.typ !== typ()) throw new Error('Wybierz osobę albo dodaj nową.');
+    return { osoba_id: s.osoba_id, imie: znajdz('OSOBY', s.osoba_id)?.nazwa || '', inne: [] };
+  }
+  const imie = s.nowa.trim(), jest = wiersze('OSOBY').find(o => uprosc(o.nazwa) === uprosc(imie));
+  if (!imie) throw new Error('Podaj imię lub nazwę osoby.');
+  if (jest && jest.rola !== 'rozliczenia') throw new Error(jest.rola === 'dziecko' ? 'Pożyczki dzieci dodasz w Kieszonkowem.' : `${jest.nazwa} to domownik. Podaj inną nazwę.`);
+  const osoba_id = jest?.id || crypto.randomUUID();
+  return { osoba_id, imie: jest?.nazwa || imie, inne: jest ? [] : [{ tabela: 'OSOBY', id: osoba_id, pola: { nazwa: imie, rola: 'rozliczenia' } }] };
+}
+
+const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
+const powtarzanie = () => `<div class="dwa"><div><label for="d-powtarzanie">Powtarzanie</label><select id="d-powtarzanie" name="d_powtarzanie">${opcje(Object.entries(POWTARZANIE).filter(([w]) => w), s.powtarzanie)}</select></div>
+  <div><label for="d-razy">Ile razy</label><input id="d-razy" name="d_razy" inputmode="numeric" placeholder="bez końca" value="${esc(s.razy)}"></div></div>`;
+
+function wiecej() {
+  const cele = wiersze('CELE').filter(c => c.status !== 'anulowana' || c.id === s.cel_id), obecne = (czytajTagi(s.tagi) || '').split(','), tagi = uzywaneTagi(wiersze('TRANSAKCJE'));
+  return `<button type="button" class="link tylko-telefon" aria-expanded="${s.wiecej}" data-akcja="wiecej">${s.wiecej ? 'Mniej' : `Więcej: ${typ() === 'wydatek' ? 'budżet, cel, ' : zCelem() ? 'cel, ' : ''}tagi, notatka`}</button>
+    <div class="d-kol d-wiecej${s.wiecej ? ' otwarte' : ''}">
+    ${typ() === 'wydatek' ? `<span class="etykieta">Budżet, tylko dla tego wpisu</span>${wybor(Object.entries(FILARY), filar({ typ: 'wydatek', filar: s.filar, kategoria_id: kategoria() }, mapa('KATEGORIE')), { akcja: 'filar' }, 'Budżet')}` : ''}
+    ${zCelem() && cele.length ? `<span class="etykieta">Cel</span>${pasek('d-cele', wybor([['', 'Bez celu'], ...cele.map(c => [c.id, c.nazwa])], s.cel_id || '', { akcja: 'cel' }, 'Cel'))}` : ''}
+    <label for="d-tagi">Tagi, po przecinku</label><input id="d-tagi" name="d_tagi" maxlength="120" placeholder="np. wakacje, praca" value="${esc(s.tagi)}">
+    ${tagi.length ? pasek('d-lista-tagow', `<div class="wybor" role="group" aria-label="Używane tagi">${tagi.map(n => `<button type="button" aria-pressed="${obecne.includes(n)}" data-akcja="tag" data-wartosc="${esc(n)}">#${esc(n)}</button>`).join('')}</div>`) : ''}
+    <label for="d-opis">Notatka</label><input id="d-opis" name="d_opis" maxlength="500" value="${esc(s.opis)}"></div>`;
+}
+/** Pola niekonieczne. Pusty tylko wtedy, gdy przy edycji trzeba coś wyczyścić. */
+const dodatki = t => Object.fromEntries(Object.entries({ cel_id: zCelem() ? s.cel_id : null, tagi: czytajTagi(s.tagi), opis: s.opis.trim() || null }).filter(([k, v]) => v || t?.[k]));
 
 const KLAWISZE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
 function klawisz(k) {
@@ -88,8 +142,8 @@ document.addEventListener('click', z => { const k = z.target.closest('#dodaj [da
 document.addEventListener('input', z => {
   if (!z.target.closest('#dodaj')) return;
   s[z.target.name.slice(2)] = z.target.value;
-  if (z.target.name !== 'd_nazwa' || s.rodzaj === 'przelew') return;
-  document.getElementById('d-kategorie').innerHTML = kategorie();
+  if (!['d_nazwa', 'd_nowa', 'd_data'].includes(z.target.name) || s.rodzaj === 'przelew') return;
+  if (z.target.name === 'd_nazwa' && zKategoria()) document.getElementById('d-kategorie').innerHTML = kategorie();
   document.getElementById('d-razem').textContent = podsumowanie();
 });
 addEventListener('hashchange', z => {
@@ -112,34 +166,51 @@ export const ekran = {
   tytul: 'Dodaj transakcję',
   bezNaglowka: true,
   render() {
-    const wydatek = s.rodzaj === 'wydatek', przelewam = s.rodzaj === 'przelew', osoby = osobyRozliczen();
-    const rodzaje = edytowany?.d ? [] : [['wydatek', 'Wydatek'], ['przychod', 'Przychód'], ...(edytowany ? [] : [['przelew', 'Przelew']])];
+    const wydatek = s.rodzaj === 'wydatek', przelewam = s.rodzaj === 'przelew', plan = planuje(), nowyWydatek = wydatek && s.tryb === 'domyslny' && !edytowany;
+    const rodzaje = edytowany?.d ? [] : pozycza() ? KIERUNKI[s.tryb] : [['wydatek', 'Wydatek'], ['przychod', 'Przychód'], ...(edytowany ? [] : [['przelew', 'Przelew']])];
     const anulowany = edytowany && !czyLiczySie(edytowany.t);
     return `<form id="dodaj" data-akcja="zapisz" novalidate autocomplete="off">
-    <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${edytowany ? '' : 'tylko-czytnik'}">${edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
+    <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${edytowany && !pozycza() ? '' : 'tylko-czytnik'}">${edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
       ${rodzaje.length ? wybor(rodzaje, s.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj') : ''}</div>
-    <div class="d-srodek">
-      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && wydatek && !edytowany ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
-      ${wydatek && !edytowany ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
-      ${przelewam ? '' : `<div id="d-kategorie">${kategorie()}</div>`}
+    <div class="d-srodek"><div class="d-kol">
+      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
+      ${nowyWydatek ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
+      ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
+      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"></div>
+    </div><div class="d-kol">
+      ${przelewam ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => !edytowany || !PLANOWANE.includes(t)), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
+      ${pozycza() ? osoby() : ''}
+      ${plan && s.tryb !== 'nadchodzace' ? powtarzanie() : ''}
+      ${plan ? '<small>Trafi do Planowanych. Konto zmieni się dopiero, gdy oznaczysz płatność jako zapłaconą.</small>' : ''}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
-      ${wydatek && !edytowany && znajdz('KONTA', zKonta())?.splata_z ? `<small>Spłata trafi do Planowanych na ${dataTxt(new Date(Date.parse(s.data || dzien()) + 30 * 864e5).toISOString().slice(0, 10))}. Raty, inny termin i konto spłaty ustawisz w Pożyczkach.</small>` : ''}
+      ${wydatek && !plan && !edytowany && typ() !== 'splata-oddana' && znajdz('KONTA', zKonta())?.splata_z ? `<small>Spłata trafi do Planowanych na ${dataTxt(new Date(Date.parse(s.data || dzien()) + 30 * 864e5).toISOString().slice(0, 10))}. Raty, inny termin i konto spłaty ustawisz w Pożyczkach.</small>` : ''}
       ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : edytowany?.t.typ === 'pozyczka-udzielona' ? '<small>To zakup dziecka z pieniędzy rodzica: obniża saldo dziecka i czeka na oddanie, a do budżetu nie wchodzi.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
-      ${!przelewam && osoby.length ? pasek('d-osoby', wybor(osoby.map(o => [o.id, wydatek ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), s.osoba_id, { akcja: 'osoba' }, wydatek ? 'Zakup za kogoś' : 'Zwrot pożyczki')) : ''}
-      ${wydatek && edytowany && !s.osoba_id && kategoria() ? `<span class="etykieta">Grupa w budżecie, tylko dla tego wpisu</span>${wybor(Object.entries(FILARY), filar({ typ: 'wydatek', filar: s.filar, kategoria_id: kategoria() }, mapa('KATEGORIE')), { akcja: 'filar' }, 'Grupa w budżecie')}` : ''}
-      ${s.osoba_id && !przelewam && !edytowany?.t.planowana_id ? '<small>To rozliczenie, więc nie wejdzie do budżetu 50/30/20.</small>' : ''}
-      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="Data" max="${dzien()}" value="${esc(s.data || dzien())}"></div>
+      ${wiecej()}
       ${edytowany ? przycisk(anulowany ? 'Przywróć wpis' : 'Anuluj wpis', { akcja: 'status' }) : ''}
       ${edytowany && !anulowany && !edytowany.d && !edytowany.t.planowana_id && waluta(edytowany.t.konto_id) === 'PLN' ? przycisk('Podziel na części', { akcja: 'podziel' }) : ''}
       <a class="link" href="#zgloszenia">Zgłoś problem albo pomysł</a>
-    </div>
+    </div></div>
     <div class="d-dol"><div class="klawisze">${KLAWISZE.map(k => `<button type="button" data-klawisz="${k}"${k === '⌫' ? ' aria-label="Usuń cyfrę"' : k === ',' ? ' aria-label="Przecinek"' : ''}>${k}</button>`).join('')}</div>
-      <button class="glowny d-zapisz"><span>${edytowany ? 'Zapisz zmiany' : 'Zapisz'}</span><small id="d-razem">${esc(podsumowanie())}</small></button></div></form>`;
+      <button class="glowny d-zapisz"><span>${edytowany ? 'Zapisz zmiany' : plan ? 'Dodaj do planu' : 'Zapisz'}</span><small id="d-razem">${esc(podsumowanie())}</small></button></div></form>`;
   },
   akcje: {
     zamknij,
-    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.osoba_id = s.filar = null; },
+    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.filar = s.cel_id = null; },
+    tryb(el) {
+      const kierunek = s.rodzaj, byla = pozycza();
+      s.tryb = el.dataset.wartosc;
+      if (pozycza()) s.rodzaj = KIERUNKI[s.tryb][0][0];
+      else if (byla) s.rodzaj = 'wydatek';
+      if (s.rodzaj !== kierunek) { s.kategoria_id = null; s.reczna = false; }
+      if (typ() !== 'wydatek') s.filar = s.cel_id = null;
+    },
+    wiecej() { s.wiecej = !s.wiecej; },
+    cel(el) { s.cel_id = el.dataset.wartosc || null; if (s.cel_id && s.rodzaj === 'przelew') s.filar = 'majatek'; },
+    tag(el) {
+      const n = el.dataset.wartosc, l = (czytajTagi(s.tagi) || '').split(',').filter(Boolean);
+      el.form.d_tagi.value = s.tagi = (l.includes(n) ? l.filter(x => x !== n) : [...l, n]).join(', ');
+    },
     sklep(el) {
       const c = czeste(wiersze('TRANSAKCJE'), dzien(-90)).find(x => x.nazwa === el.dataset.wartosc);
       el.form.d_nazwa.value = s.nazwa = c.nazwa;
@@ -151,42 +222,53 @@ export const ekran = {
     konto(el) { s.konto_id = el.dataset.wartosc; },
     na(el) { s.na_id = el.dataset.wartosc; },
     osoba(el) { s.osoba_id = s.osoba_id === el.dataset.wartosc ? null : el.dataset.wartosc; },
-    odkladam() { s.filar = s.filar ? null : 'majatek'; },
+    odkladam() { s.filar = s.filar ? null : 'majatek'; if (!s.filar) s.cel_id = null; },
     filar(el) { s.filar = el.dataset.wartosc; },
     podziel() { podziel(edytowany.t.id); },
     async status() { await ustawStatus([edytowany.t.id], czyLiczySie(edytowany.t) ? 'anulowana' : 'zapisana'); zamknij(); },
     async zapisz() {
+      if (planuje()) { await zapiszWPlanie(); return zamknij(); }
       const kwota = grosze(s.kwota), data = s.data || dzien(), konto_id = zKonta();
       if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
-      if (data > dzien()) throw new Error('Ta data jest w przyszłości. Wybierz dzisiejszą albo wcześniejszą.');
+      if (data > dzien()) throw new Error('Ta data jest w przyszłości. Wybierz dzisiejszą albo wcześniejszą, a dla przyszłej płatności rodzaj „Nadchodzące”.');
       if (!konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       if (s.rodzaj === 'przelew') {
         if (!s.na_id) throw new Error('Wybierz konto, na które idą pieniądze.');
         const kwotaNa = dwieWaluty() ? grosze(s.kwota_na) : kwota;
         const strony = przelew({ z: konto_id, na: s.na_id, kwota, kwotaNa, data, nazwa: s.nazwa.trim() || undefined });
-        if (s.filar || edytowany?.t.filar) strony[0].filar = s.filar;
+        const dodatkowe = { ...(s.filar || edytowany?.t.filar ? { filar: s.filar } : {}), ...dodatki(edytowany?.t) };
+        Object.assign(strony[0], dodatkowe);
         if (edytowany) await popraw(strony.map(({ id, id_pary, status, typ, ...pola }, i) => [i ? edytowany.d : edytowany.t, pola]));
         else if (znajdz('KONTA', s.na_id)?.splata_z && !dwieWaluty()) {
           const { wpisy, inne } = splata({ z: konto_id, na: s.na_id, kwota, data, nazwa: strony[0].nazwa }, splatyOdroczone(s.na_id));
-          await dodajWpisy(wpisy, inne, `Zapisano spłatę: ${kwotaTxt(kwota)}`);
+          await dodajWpisy(wpisy.map(w => w.typ === 'przelew-wyplyw' ? { ...w, ...dodatkowe } : w), inne, `Zapisano spłatę: ${kwotaTxt(kwota)}`);
         } else await dodajWpisy(strony);
       } else {
-        const kategoria_id = kategoria(), { rodzaj, osoba_id } = s, t = edytowany?.t;
-        // Wpis z importu może mieć typ, którego ten formularz nie nadaje. Zostaje, dopóki nie zmienisz rodzaju ani osoby.
-        const typ = t && (t.osoba_id || null) === osoba_id && (kierunek(t.typ) < 0) === (rodzaj === 'wydatek') ? t.typ : typWpisu(rodzaj, osoba_id);
-        // Wyjątek zapisujemy tylko wtedy, gdy różni się od grupy kategorii.
-        const wyjatek = typ === 'wydatek' && s.filar !== filar({ typ, kategoria_id }, mapa('KATEGORIE')) ? s.filar : null;
-        const pola = { typ, kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || nazwaZastepcza(rodzaj, osoba_id, kategoria_id), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}) };
+        const t = edytowany?.t, { osoba_id, imie, inne } = pozycza() ? wybranaOsoba() : { osoba_id: t && ['wydatek', 'przychod'].includes(t.typ) ? t.osoba_id || null : null, inne: [] };
+        const kategoria_id = zKategoria() ? kategoria() : t?.kategoria_id || null, wyjatek = wyjatekBudzetu(kategoria_id);
+        const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...dodatki(t) };
         if (t) {
           const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });
-          await popraw([[t, e.pola]], e.inne, e.uwaga);
+          await popraw([[t, e.pola]], [...e.inne, ...inne], e.uwaga);
         }
-        else await dodajWpisy([pola]);
+        else await dodajWpisy([pola], inne);
       }
       zamknij();
     },
   },
 };
+
+/** Wyjątek zapisujemy tylko wtedy, gdy różni się od grupy kategorii. */
+const wyjatekBudzetu = kategoria_id => typ() === 'wydatek' && s.filar !== filar({ typ: 'wydatek', kategoria_id }, mapa('KATEGORIE')) ? s.filar : null;
+
+async function zapiszWPlanie() {
+  const konto_id = zKonta(), kategoria_id = kategoria(), nazwa = s.nazwa.trim() || znajdz('KATEGORIE', kategoria_id)?.nazwa, filarWpisu = wyjatekBudzetu(kategoria_id);
+  const razowa = s.tryb === 'nadchodzace', plan = harmonogram({ kwota: s.kwota, termin: s.data || dzien(), powtarzanie: razowa ? '' : s.powtarzanie, razy: s.razy });
+  if (!nazwa) throw new Error('Podaj nazwę albo wybierz kategorię.');
+  if (!konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
+  const { cofnij } = await zapisz([nowaSeriaDoZapisu({ nazwa, typ: s.rodzaj, konto_id, kategoria_id, osoba_id: null, ...plan, ...(s.tryb === 'subskrypcja' ? { subskrypcja: true } : {}), ...(filarWpisu ? { filar: filarWpisu } : {}), ...dodatki() })]);
+  komunikat(`Dodano do Planowanych: ${nazwa}, ${dataTxt(plan.termin)}`, cofnij);
+}
 
 export function nazwaZastepcza(rodzaj, osoba_id, kategoria_id) {
   const o = znajdz('OSOBY', osoba_id);

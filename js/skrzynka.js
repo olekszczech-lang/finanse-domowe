@@ -1,5 +1,5 @@
 // Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
-import { kierunek, czyLiczySie, zakupDziecka } from './pieniadze.js';
+import { kierunek, czyLiczySie, zakupDziecka, TYPY, FILARY } from './pieniadze.js';
 import { ileDni } from './planowane.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
@@ -23,6 +23,8 @@ export function wczytajMost(tekst) {
   if (m?.format !== 'finanse-domowe-most' || m.wersja !== 1 || !Array.isArray(m.paragony) || !Array.isArray(m.mama)) throw new Error('Plik z panelu ma nieznany format.');
   for (const p of m.paragony) if (typeof p.id !== 'string' || zlaData(p.data) || zlaKwota(p.kwota) || !Array.isArray(p.czesci) || p.czesci.some(c => zlaKwota(c.kwota))) throw new Error('Plik z panelu ma nieprawidłowy paragon.');
   for (const r of m.mama) if (!/^\d{4}-\d\d$/.test(r.miesiac) || zlaKwota(r.vat) || zlaKwota(r.zakupy) || !Array.isArray(r.raty) || r.raty.some(x => zlaKwota(x.kwota) || typeof x.nazwa !== 'string')) throw new Error('Plik z panelu ma nieprawidłowe rozliczenie.');
+  m.wpisy ??= []; // starszy panel ich nie wysyła
+  if (!Array.isArray(m.wpisy) || m.wpisy.some(w => typeof w.id !== 'string' || typeof w.nazwa !== 'string' || zlaData(w.data) || zlaKwota(w.kwota) || !w.kwota || !TYPY.includes(w.typ) || w.typ.startsWith('przelew'))) throw new Error('Plik z panelu ma nieprawidłowy wpis.');
   if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;
   return m;
 }
@@ -46,7 +48,7 @@ function polacz(czesci, kwota) {
 
 /**
  * Pozycje do zatwierdzenia: { klucz, rodzaj, nazwa, data, kwota (ze znakiem), czesci, brak }.
- * Część: { co, znak, kwota, opis }, gdzie `co` znaczy to samo co w imporcie. Klucz trafia do `platnosc_id`, więc zatwierdzona pozycja znika sama.
+ * Część: { co, znak, kwota, opis }, gdzie `co` znaczy to samo co w imporcie. Wpis ręczny ma też `pola` (typ, tagi, filar, cel_id) i ewentualnie `nowaOsoba`. Klucz trafia do `platnosc_id`, więc zatwierdzona pozycja znika sama.
  */
 export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete, otwarte }) {
   if (!most) return [];
@@ -57,6 +59,19 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
     const co = c => c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
     return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
       czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
+  });
+  const wpisy = most.wpisy.filter(w => nowe('wpis:' + w.id)).map(w => {
+    const znak = kierunek(w.typ), zwykly = w.typ === 'wydatek' || w.typ === 'przychod', tekst = k => typeof w[k] === 'string' ? w[k].trim().slice(0, 200) : '';
+    // Tylko to, czego nie mówi samo `co`.
+    const pola = { typ: w.typ, ...(tekst('tagi') && { tagi: tekst('tagi') }), ...(w.typ === 'wydatek' && Object.hasOwn(FILARY, w.filar) && { filar: w.filar }), ...(w.typ === 'wydatek' && tekst('cel_id') && { cel_id: tekst('cel_id') }) };
+    let co = '', nowaOsoba;
+    if (zwykly) co = kategorie.has(w.kategoria_id) ? w.kategoria_id : podpowiedz(w.nazwa, w.typ, transakcje, kategorie) || '';
+    else {
+      const imie = tekst('osoba'), osoba = osoby.find(o => o.id === w.osoba_id) || (imie && osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa) === uprosc(imie)));
+      // Stałe id: dwa wpisy z tą samą nową osobą nie założą jej dwa razy.
+      if (osoba) co = 'osoba:' + osoba.id; else if (imie) { nowaOsoba = imie; co = 'osoba:osoba-z-panelu-' + uprosc(imie).replace(/\s+/g, '-'); }
+    }
+    return { klucz: 'wpis:' + w.id, rodzaj: 'wpis', nazwa: w.nazwa.slice(0, 120) || 'Wpis z panelu', data: w.data, konto_id: tekst('konto') || null, kwota: znak * w.kwota, czesci: [{ co, znak, kwota: w.kwota, opis: tekst('notatka'), pola, nowaOsoba }] };
   });
   const rozliczenia = most.mama.filter(r => nowe('mama:' + r.miesiac)).map(r => {
     const zajete = new Set(), brak = [], czesci = [];
@@ -75,7 +90,7 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
     if (r.zakupy) czesci.push({ co: mama ? 'osoba:' + mama.id : '', znak: 1, kwota: r.zakupy, opis: 'Zakupy dla mamy' });
     return { klucz: 'mama:' + r.miesiac, rodzaj: 'mama', nazwa: 'Rozliczenie z mamą', miesiac: r.miesiac, wToku: r.stan === 'otwarte', data: null, konto_id, kwota: sumaCzesci(czesci), czesci, brak };
   });
-  return [...rozliczenia, ...paragony.sort((a, b) => b.data.localeCompare(a.data))];
+  return [...rozliczenia, ...[...wpisy, ...paragony].sort((a, b) => b.data.localeCompare(a.data))];
 }
 
 /** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw konto rozpoznane na paragonie, potem podobna nazwa. */
@@ -98,8 +113,8 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
   const kolejno = wpis ? [...czesci].sort((a, b) => (b.znak === kierunek(wpis.typ)) - (a.znak === kierunek(wpis.typ))) : czesci;
   kolejno.forEach((c, i) => {
     const { pola, inne } = rodzajWpisu(c.co, c.znak, otwarte);
-    const wspolne = { nazwa, kategoria_id: null, osoba_id: null, ...pola, kwota: c.kwota, platnosc_id: wpis?.platnosc_id || klucz, opis: [c.opis, wpis?.opis].filter(Boolean).join(' · ').slice(0, 200) };
-    const dziecko = pola.typ === 'pozyczka-udzielona' && dzieci.get(pola.osoba_id), dodano = new Date(teraz - i).toISOString();
+    const wspolne = { nazwa, kategoria_id: null, osoba_id: null, ...pola, ...c.pola, kwota: c.kwota, platnosc_id: wpis?.platnosc_id || klucz, opis: [c.opis, wpis?.opis].filter(Boolean).join(' · ').slice(0, 200) };
+    const dziecko = wspolne.typ === 'pozyczka-udzielona' && dzieci.get(pola.osoba_id), dodano = new Date(teraz - i).toISOString();
     if (dziecko) {
       const [rodzic, zakup] = zakupDziecka({ kwota: c.kwota, data: wpis?.data || data, nazwa: c.opis?.slice(0, 120) || nazwa, konto_id: wpis?.konto_id || konto_id, kategoria_id: dziecko.kategoria_id }, { osoba_id: pola.osoba_id, konto_dziecka_id: dziecko.konto_dziecka_id });
       wspolne.id_pary = rodzic.id_pary;
@@ -108,6 +123,7 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
     if (wpis && !i) zmiany.push({ tabela: 'TRANSAKCJE', id: wpis.id, pola: wspolne });
     else zmiany.push({ tabela: 'TRANSAKCJE', pola: { status: 'zapisana', dodano, konto_id: wpis?.konto_id || konto_id, data: wpis?.data || data, ...wspolne,
       ...(wpis?.odcisk ? { odcisk: wpis.odcisk } : {}), ...(wpis?.import_id ? { import_id: wpis.import_id } : {}), ...(wpis?.splata_id ? { splata_id: wpis.splata_id } : {}) }, gdyCofniete: { status: 'anulowana', odcisk: null } });
+    if (c.nowaOsoba) zmiany.push({ tabela: 'OSOBY', id: pola.osoba_id, pola: { nazwa: c.nowaOsoba, rola: 'rozliczenia' } });
     zmiany.push(...inne);
   });
   return zmiany;

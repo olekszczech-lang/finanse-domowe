@@ -75,10 +75,16 @@ export function analiza(okres, { transakcje, ...reszta }, krok = dobierzKrok(okr
   return w;
 }
 
+/** Kategoria główna płatności z planu. Spłata Allegro Pay to przelew, więc zamiast kategorii ma 'odroczone'. */
+export function idKategoriiPlanu(p, kategorie) {
+  const k = kategorie.get(p.kategoria_id);
+  return p.typ.startsWith('splata') ? 'raty' : p.konto_do_id ? 'odroczone' : k?.rodzic_id || k?.id || 'bez';
+}
+
 /**
  * Niezapłacone terminy od dziś do `doDnia`. Zaległe płatności liczą się na dziś, a spóźnione wpływy tylko w `spoznione`.
  * naKontach: pieniądze do wydania dziś; stan: [{ data, kwota, co }] dzień po dniu, tylko z kont do wydania.
- * kategorie: Map(id kategorii głównej | 'raty' | 'bez' → { kwota, terminy }). konta: zobacz potrzebyKont.
+ * kategorie: Map(id kategorii głównej | 'raty' | 'odroczone' | 'bez' → { kwota, terminy }). konta: zobacz potrzebyKont.
  */
 export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, konta, osoby }) {
   const krok = ileDni(dzis, doDnia) > 92 ? 'miesiac' : 'tydzien', zmiany = new Map();
@@ -94,7 +100,7 @@ export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, kont
     w[co] += zostalo;
     w.slupki.find(s => data <= s.doDnia)[co] += zostalo;
     if (!wplyw) {
-      const k = kategorie.get(p.kategoria_id), id = p.typ === 'splata-oddana' ? 'raty' : k?.rodzic_id || k?.id || 'bez', x = w.kategorie.get(id) || { kwota: 0, terminy: [] };
+      const id = idKategoriiPlanu(p, kategorie), x = w.kategorie.get(id) || { kwota: 0, terminy: [] };
       x.kwota += zostalo; x.terminy.push(o);
       w.kategorie.set(id, x);
     }
