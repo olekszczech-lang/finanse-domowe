@@ -48,11 +48,13 @@ export const INSTRUKCJE = {
     ['„W planie do zapłaty jeszcze”', 'To niezapłacone rachunki tego miesiąca i zaległości. Pomarańczowy kolor ostrzega, że na nie zabraknie.'],
   ] },
   analiza: { tytul: 'Analiza', kroki: [
-    ['Wydatki i Plan', '„Wydatki” pokazują to, co już zapisane. „Plan” pokazuje rachunki, raty i wpływy z Planowanych, które dopiero przyjdą.'],
+    ['Cztery zakładki', '„Cashflow” porównuje to, co przyszło, z tym, co wyszło. „Wydatki” i „Wpływy” dzielą kwoty na kategorie. „Plan” pokazuje rachunki, raty i wpływy z Planowanych, które dopiero przyjdą.'],
     ['Okres', 'Wybierz go z paska na górze. „Własny okres” pozwala podać dwie daty. Porównanie z wcześniejszym okresem pojawia się tylko wtedy, gdy są z niego wpisy.'],
-    ['Wykresy', 'Dotknij słupka, żeby zobaczyć kwoty, a potem „Pokaż wpisy”. „Pokaż tabelę” wypisuje te same liczby.'],
-    ['Kategorie', 'Dotknij kategorii, żeby zobaczyć jej wykres, podkategorie i wpisy.'],
+    ['Koło kategorii', 'Dotknij kawałka koła albo kategorii na liście. Zobaczysz jej wykres, podkategorie i wpisy. Wpis otworzysz do edycji dotknięciem.'],
+    ['Słupki', 'Dotknij słupka, żeby zobaczyć kwoty. W otwartej kategorii zostaną wtedy tylko wpisy z tego okresu. „Pokaż tabelę” wypisuje te same liczby.'],
+    ['Cashflow', 'Przybyło albo ubyło to wpływy minus wydatki i odłożone, plus pożyczki i zwroty. Przelewy między własnymi kontami nic nie zmieniają.'],
     ['Co się liczy', 'To samo co w Budżecie. Zakupów za kogoś nie ma w wydatkach. Ich suma jest podana osobno pod kwotami.'],
+    ['Ile musi być na koncie', 'W „Planie” wybierz „Konta”. Przy każdym koncie jest suma płatności, obecny stan i to, ile dołożyć oraz kiedy zabraknie. Dotknij konta, żeby zobaczyć płatności.'],
     ['Stan kont według planu', 'Pokazuje, ile zostanie po zaplanowanych wpływach i płatnościach oraz kiedy będzie najmniej. Codziennych zakupów tu nie ma, więc naprawdę zostanie mniej.'],
   ] },
   skrzynka: { tytul: 'Paragony', kroki: [

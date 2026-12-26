@@ -22,8 +22,9 @@ export function zalicz(t, { kategorie, konta, osoby }) {
   const zwrot = t.typ === 'przychod' && filar({ ...t, typ: 'wydatek' }, kategorie), f = zwrot || filar(t, kategorie);
   if (!f && t.typ !== 'przychod' && t.typ !== 'wydatek') return null;
   if (!wZlotowkach(t, konta)) return { co: 'waluta' };
-  if (t.typ === 'przychod' && !zwrot) return { co: 'wplyw', kwota: t.kwota };
-  const k = kategorie.get(t.kategoria_id), id = t.typ === 'splata-oddana' ? 'raty' : t.typ === 'przelew-wyplyw' ? 'przelewy' : k?.rodzic_id || k?.id || 'bez';
+  const k = kategorie.get(t.kategoria_id);
+  if (t.typ === 'przychod' && !zwrot) return { co: 'wplyw', kwota: t.kwota, id: k?.rodzic_id || k?.id || 'bez' };
+  const id = t.typ === 'splata-oddana' ? 'raty' : t.typ === 'przelew-wyplyw' ? 'przelewy' : k?.rodzic_id || k?.id || 'bez';
   return { co: f || 'bez', kwota: zwrot ? -t.kwota : t.kwota, id };
 }
 

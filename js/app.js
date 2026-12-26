@@ -36,7 +36,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
-  ['analiza', 'Analiza', 'slupki', 'Wykresy wydatków i planu z różnych okresów'],
+  ['analiza', 'Analiza', 'slupki', 'Cashflow, wydatki, wpływy i plan na wykresach'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],

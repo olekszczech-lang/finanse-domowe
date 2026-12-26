@@ -17,7 +17,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/planowane.js` | `terminy(p, doDnia)`, `wystapienia(planowane, wyjatki, transakcje, doDnia)`, `doWyplaty(otwarte, dzis)`, `bezpiecznie(naKontach, otwarte, konta, dzis)`, `czyWplyw(typ)`, `dodajDni`, `ileDni` | nic; `Kod.gs` ma jego kopię, po zmianie uruchom `node apps-script/wklej-planowane.js` |
 | `js/pozyczki.js` | `pokrycie(osoba_id, typ, transakcje)` (który zwrot za co i ile zostało), `calyZakup(t, mapa)`, `zmianaKwoty(t, kwota, mapa)`, `wybraneW(zwrot)`, `ZWROT` | `pieniadze`, bez DOM |
 | `js/budzet.js` | `budzet(miesiac, dane)`: wpływy, podstawa, wydane i limit każdego filaru; `sasiedni(miesiac, o)`; `zalicz(t, dane)` (gdzie wpis trafia w budżecie i analizie) | `pieniadze`, bez DOM |
-| `js/analiza.js` | `analiza(okres, dane)` i `analizaPlanu(otwarte, dane)` (sumy i słupki wykresów), `poprzedni(okres)`, `odcinki(okres, krok)`, `podzialka(min, max)` | `budzet`, `planowane`, `transakcje`, bez DOM |
+| `js/analiza.js` | `analiza(okres, dane)` i `analizaPlanu(otwarte, dane)` (sumy i słupki wykresów), `potrzebyKont(otwarte, dane)` (ile musi być na każdym koncie), `poprzedni(okres)`, `odcinki(okres, krok)`, `podzialka(min, max)` | `budzet`, `planowane`, `transakcje`, bez DOM |
 | `js/util.js` | `esc`, `dzien(przesuniecie)`, `komunikat(tekst, cofnij)`, `przycisk`, `wybor`, `przelacznik` | nic |
 | `js/ikony.js` | `ikona(nazwa, rozmiar)` | nic |
 | `js/sync.js` | `synchronizuj()`, `polacz(url, token)`, `stan`, `gdyStan(f)` | `db`, `api`, `dane` |
@@ -32,7 +32,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/transakcje.js` | `ekran`, `pokaz(filtry)` (otwiera listę z filtrami), `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })` | `wpisy`, `transakcje` |
 | `js/ekrany/pozyczki.js` | `ekran`: kto komu ile oddaje, wpisy i zwroty | `pozyczki`, `wpisy`, `planowane`, `dodaj` |
 | `js/ekrany/budzet.js` | `ekran`, `kartaBudzetu()` (paski na Start) | `budzet`, `planowane`, `transakcje` |
-| `js/ekrany/analiza.js` | `ekran`: wykresy wydatków i planu | `analiza`, `planowane`, `transakcje` |
+| `js/ekrany/analiza.js` | `ekran`: cashflow, wydatki, wpływy i plan na wykresach | `analiza`, `planowane`, `transakcje` |
 | `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `wpisy`, `planowane` |
 | `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
