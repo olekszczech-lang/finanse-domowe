@@ -155,9 +155,12 @@ a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-
 .kr-wykres line{stroke:var(--cichy);stroke-width:1}
 
 .pytajnik{color:var(--cichy)}
-.tytul .pytajnik{margin-left:auto}
+.zglos{color:var(--cichy)}
+.tytul .pytajnik,.tytul .zglos{margin-left:auto;color:var(--cichy)}
+.tytul .pytajnik+.zglos{margin-left:0}
 .start{position:relative}
-.start .pytajnik{position:absolute;top:-8px;right:-8px}
+.start .pytajnik,.start .zglos{position:absolute;top:-8px;right:-8px}
+.start .pytajnik{right:36px}
 #instrukcja{width:min(620px,100% - 24px);max-height:min(720px,100dvh - 48px);padding:0;border:0;border-radius:22px;background:var(--karta);color:var(--tekst)}
 #instrukcja[open]{display:flex;flex-direction:column}
 #instrukcja::backdrop{background:#000a}

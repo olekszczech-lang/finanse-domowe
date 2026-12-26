@@ -20,7 +20,7 @@ import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
 import { ekran as instrukcje, pytajnik } from './ekrany/instrukcje.js';
 import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
-import { ekran as zgloszenia } from './ekrany/zgloszenia.js';
+import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -61,7 +61,7 @@ function rysuj() {
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
   const przewiniete = [...widok.querySelectorAll('.pasek[id],.kafle')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
   const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1>${pytajnik(t)}</div>`;
+  const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1>${pytajnik(t)}${t === 'zgloszenia' ? '' : przyciskZgloszenia}</div>`;
   widok.innerHTML = naglowek + e.render();
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
   for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);

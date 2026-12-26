@@ -115,9 +115,9 @@ export const INSTRUKCJE = {
   ] },
   zgloszenia: { tytul: 'Zgłoszenia', kroki: [
     ['Co zgłaszać', 'Problem, gdy coś działa źle, i pomysł, gdy czegoś brakuje. Opisz, co się stało i co miało się stać. Listę widzą obie osoby.'],
-    ['Czego dotyczy', 'Aplikacja podpowiada ekran, z którego przychodzisz.'],
-    ['Przekazanie do Claude', '„Skopiuj nowe dla Claude” kopiuje zgłoszenia, których jeszcze nie przekazano. Wklej je w rozmowie projektu, a zrzut ekranu dołącz tam osobno.'],
-    ['Zrobione', 'Oznacz zgłoszenie, gdy sprawa jest załatwiona. Zrobione możesz otworzyć ponownie.'],
+    ['Skąd zgłosić', 'Dymek obok znaku zapytania jest na każdym ekranie, a przy dodawaniu transakcji link na dole. Aplikacja podpowiada ekran, z którego przychodzisz.'],
+    ['Rozpatrywanie', 'Zgłoszenia trafiają do Arkusza. Napisz w rozmowie projektu „rozpatrz zgłoszenia”, a Claude je tam przeczyta. Zrzut ekranu dołącz w rozmowie.'],
+    ['Zrobione', 'Claude oznacza rozwiązane zgłoszenia i dopisuje krótką odpowiedź. Możesz też zrobić to samodzielnie, a zrobione otworzyć ponownie.'],
   ] },
   ustawienia: { tytul: 'Ustawienia', kroki: [
     ['Arkusz Google', 'Połącz każde urządzenie adresem i tokenem. Druga osoba ma swój token. Tokeny traktuj jak hasła.'],

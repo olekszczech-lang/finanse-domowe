@@ -1,10 +1,10 @@
 // Przy każdej zmianie plików podbij WERSJA, inaczej telefon zostanie przy starych.
-const WERSJA = '0.11.0';
+const WERSJA = '0.12.0';
 const PLIKI = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
   'icons/ikona-192.png', 'icons/ikona-512.png',
-  'js/app.js', 'js/api.js', 'js/budzet.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/instrukcje.js', 'js/krypto.js', 'js/pieniadze.js', 'js/planowane.js', 'js/skrzynka.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js', 'js/wyciagi.js', 'js/zgloszenia.js', 'js/pozyczki.js', 'js/analiza.js',
+  'js/app.js', 'js/api.js', 'js/budzet.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/instrukcje.js', 'js/krypto.js', 'js/pieniadze.js', 'js/planowane.js', 'js/skrzynka.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js', 'js/wyciagi.js', 'js/pozyczki.js', 'js/analiza.js',
   'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js',
   'js/ekrany/wpisy.js', 'js/ekrany/dodaj.js', 'js/ekrany/szybkie.js', 'js/ekrany/transakcje.js',
   'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js', 'js/ekrany/budzet.js', 'js/ekrany/import.js', 'js/ekrany/skrzynka.js', 'js/ekrany/krypto.js', 'js/ekrany/kieszonkowe.js', 'js/ekrany/instrukcje.js', 'js/ekrany/zgloszenia.js', 'js/ekrany/analiza.js',

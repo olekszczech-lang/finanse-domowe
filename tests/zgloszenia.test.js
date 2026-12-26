@@ -1,15 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doSkopiowania } from '../js/zgloszenia.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const zgloszenie = { rodzaj: 'problem', ekran: 'budzet', tresc: '=Limit znika\npo odświeżeniu', status: 'nowe', osoba_id: 'osoba-2', wersja: '1.2.3', urzadzenie: 'iPhone', dodano: '2026-01-02T10:00:00.000Z' };
-
-test('tekst do skopiowania ma treść, ekran i wersję, a nie ma osoby', () => {
-  const t = doSkopiowania([zgloszenie, { ...zgloszenie, rodzaj: 'pomysl', wersja: undefined, tresc: 'Drugie' }], id => ({ budzet: 'Budżet' })[id]);
-  assert.match(t, /1\. Problem, Budżet, 2026-01-02, wersja 1\.2\.3, iPhone\n=Limit znika\npo odświeżeniu\n\n2\. Pomysł, Budżet, 2026-01-02, iPhone\nDrugie$/);
-  assert.doesNotMatch(t, /osoba-2/);
-});
 
 test('zgłoszenie drugiej osoby widzi właściciel, a odpowiedź wraca do niej', () => {
   const s = serwer(), { wlasciciel, partner } = s.tokeny;
@@ -17,6 +10,19 @@ test('zgłoszenie drugiej osoby widzi właściciel, a odpowiedź wraca do niej',
   const wiersz = token => s.wywolaj(token, 'pobierz', { od: 0 }).wiersze.find(w => w.tabela === 'ZGLOSZENIA').dane;
   zapisz(partner, zgloszenie);
   assert.equal(wiersz(wlasciciel).tresc, zgloszenie.tresc);
-  zapisz(wlasciciel, { status: 'zrobione' });
-  assert.equal(wiersz(partner).status, 'zrobione');
+  zapisz(wlasciciel, { status: 'zrobione', odpowiedz: 'Poprawione.' });
+  assert.equal(wiersz(partner).odpowiedz, 'Poprawione.');
+});
+
+test('odznaczenie wpisane prosto w Arkuszu dociera do aplikacji dzięki wyższemu rew', () => {
+  const s = serwer(), { wlasciciel, partner } = s.tokeny;
+  s.wywolaj(partner, 'zapisz', { zmiany: [{ tabela: 'ZGLOSZENIA', id: 'z1', pola: zgloszenie }] });
+  const od = s.wywolaj(partner, 'pobierz', { od: 0 }).kursor, karta = s.ss.getSheetByName('ZGLOSZENIA').k;
+  const ustaw = (pole, v) => { karta[1][karta[0].indexOf(pole)] = v; };
+  ustaw('status', 'zrobione');
+  assert.equal(s.wywolaj(partner, 'pobierz', { od }).wiersze.length, 0);
+  ustaw('rew', od + 10);
+  assert.equal(s.wywolaj(partner, 'pobierz', { od }).wiersze[0].dane.status, 'zrobione');
+  s.wywolaj(wlasciciel, 'zapisz', { zmiany: [{ tabela: 'ZGLOSZENIA', id: 'z1', pola: { status: 'nowe' } }] });
+  assert.equal(s.wywolaj(partner, 'pobierz', { od }).wiersze[0].dane.status, 'nowe');
 });
