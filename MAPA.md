@@ -93,7 +93,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Reguły, które łatwo zepsuć
 
-- Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa najstarsze zakupy.
+- Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa najstarsze zakupy. Długi dzieci to te same wpisy z `osoba_id` dziecka, więc Pożyczki i Kieszonkowe pokazują jedną kwotę.
 - Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
 - Kieszonkowe to seria w `PLANOWANE` z `konto_dziecka_id`. Wypłata to dwa wpisy z tym samym `id_pary`: `wydatek` rodzica (z `planowana_id`) i `przychod` na koncie dziecka (bez niego, bo termin byłby opłacony dwa razy). Anulowanie i edycja obejmują oba.

@@ -41,11 +41,16 @@ export function calyZakup(t, transakcje) {
 export function zmianaKwoty(t, kwota, transakcje) {
   const calosc = calyZakup(t, transakcje), wlasna = calosc - kwota, id = idWlasnej(t);
   if (kwota < 0 || wlasna < 0) throw new Error('Do zwrotu może być najwyżej tyle, ile kosztował zakup.');
-  if (!kwota) return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { typ: 'wydatek', osoba_id: null, kwota: calosc } }, ...anuluj(id, transakcje)];
-  if (!wlasna) return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota } }, ...anuluj(id, transakcje)];
+  // Zakup dziecka ma drugą stronę na jego koncie: dziecko wydaje tylko to, co odda.
+  const druga = t.id_pary && [...transakcje.values()].find(x => x.id_pary === t.id_pary && x.id !== t.id);
+  if (t.id_pary && !druga) throw new Error('Ten wpis może zmienić tylko osoba, która widzi oba konta.');
+  const kategoria_id = t.kategoria_id ?? druga?.kategoria_id ?? null;
+  const dziecka = druga ? [{ tabela: 'TRANSAKCJE', id: druga.id, pola: kwota ? { kwota } : { status: 'anulowana', id_pary: null } }] : [];
+  if (!kwota) return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { typ: 'wydatek', osoba_id: null, kwota: calosc, kategoria_id, ...(druga ? { id_pary: null } : {}) } }, ...dziecka, ...anuluj(id, transakcje)];
+  if (!wlasna) return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota } }, ...dziecka, ...anuluj(id, transakcje)];
   const platnosc_id = t.platnosc_id || 'podzial:' + t.id;
-  return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota, platnosc_id } },
-    { tabela: 'TRANSAKCJE', id, gdyCofniete: { status: 'anulowana', odcisk: null }, pola: { typ: 'wydatek', status: 'zapisana', kwota: wlasna, data: t.data, konto_id: t.konto_id, kategoria_id: t.kategoria_id ?? null,
+  return [{ tabela: 'TRANSAKCJE', id: t.id, pola: { kwota, platnosc_id } }, ...dziecka,
+    { tabela: 'TRANSAKCJE', id, gdyCofniete: { status: 'anulowana', odcisk: null }, pola: { typ: 'wydatek', status: 'zapisana', kwota: wlasna, data: t.data, konto_id: t.konto_id, kategoria_id,
       nazwa: t.nazwa, opis: 'Część bez zwrotu', platnosc_id, odcisk: t.odcisk ?? null, import_id: t.import_id ?? null, dodano: t.dodano ?? null } }];
 }
 const anuluj = (id, transakcje) => transakcje.has(id) ? [{ tabela: 'TRANSAKCJE', id, pola: { status: 'anulowana', odcisk: null } }] : [];

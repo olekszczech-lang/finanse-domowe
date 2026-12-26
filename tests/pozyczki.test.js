@@ -37,3 +37,13 @@ test('zmiana kwoty do zwrotu nie rusza salda, a kwotę da się przywrócić', ()
   zmien(0);
   assert.deepEqual([m.get('a').typ, m.get('a').osoba_id, m.get('a').kwota, m.get('wlasne:a').status, saldo()], ['wydatek', null, 1000, 'anulowana', -1000]);
 });
+
+test('zakup dziecka: mniejsza kwota do oddania obniża też wydatek na jego koncie', () => {
+  const m = new Map([['r', p('r', 1000, '2026-01-01', { id_pary: 'x', konto_id: 'dom' })], ['d', { id: 'd', typ: 'wydatek', kwota: 1000, data: '2026-01-01', id_pary: 'x', konto_id: 'dz', kategoria_id: 'kk' }]]);
+  const zmien = kwota => { for (const x of zmianaKwoty(m.get('r'), kwota, m)) m.set(x.id, { ...m.get(x.id), id: x.id, ...x.pola }); };
+  const saldo = k => [...m.values()].filter(t => t.konto_id === k).reduce((s, t) => s + ruch(t), 0);
+  zmien(700);
+  assert.deepEqual([saldo('dom'), saldo('dz'), m.get('wlasne:r').kategoria_id], [-1000, -700, 'kk']);
+  zmien(0);
+  assert.deepEqual([saldo('dom'), saldo('dz'), m.get('r').typ, m.get('r').id_pary], [-1000, 0, 'wydatek', null]);
+});

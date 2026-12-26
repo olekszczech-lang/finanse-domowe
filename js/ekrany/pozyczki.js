@@ -23,6 +23,9 @@ function zPlanu(osoba_id) {
   return { zostalo: suma(razem), zalega: suma(policz(plan, dzien(-1))), ostatnia: stale.length ? null : razem.at(-1)?.kiedy, stale };
 }
 
+// Dzieci oddają za zakupy, które zapisało Kieszonkowe. Nowy taki zakup dodaje się tam, bo obniża też saldo dziecka.
+const dzieci = () => wiersze('OSOBY').filter(o => o.rola === 'dziecko');
+const kontoDziecka = k => dzieci().some(o => o.id === k.wlasciciel_id);
 const wpisyOsob = () => wiersze('TRANSAKCJE').filter(wZlotowkach);
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 let otwarta = null, zakup = null, historia = false; // rozwinięte: `${osoba}|${typ pożyczki}`, id zakupu, czy widać rozliczone
@@ -85,24 +88,24 @@ function wyborZakupow() {
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const formularz = () => s.id ? `<form id="pozyczka" class="karta waska" data-akcja="zapiszPrzypisanie"><h2>Za co jest ten zwrot</h2><p>${esc(znajdz('TRANSAKCJE', s.id).nazwa)}, ${kwotaTxt(znajdz('TRANSAKCJE', s.id).kwota)}</p>${wyborZakupow()}<div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'zamknij' })}</div></form>` : `<form id="pozyczka" class="karta waska" data-akcja="zapisz" novalidate autocomplete="off"><h2>Pożyczka albo zwrot</h2>
     <label for="z-typ">Co się dzieje</label><select id="z-typ" name="z_typ" data-zmiana="odKogo">${opcje(Object.entries(RODZAJE), s.typ)}</select>
-    <label for="z-osoba">Kto</label><select id="z-osoba" name="z_osoba_id" data-zmiana="odKogo">${opcje([...osobyRozliczen().map(o => [o.id, o.nazwa]), ...(kto.admin ? [['', 'Nowa osoba…']] : [])], s.osoba_id)}</select>
+    <label for="z-osoba">Kto</label><select id="z-osoba" name="z_osoba_id" data-zmiana="odKogo">${opcje([...[...osobyRozliczen(), ...(s.typ === 'splata-otrzymana' ? dzieci() : [])].map(o => [o.id, o.nazwa]), ...(kto.admin ? [['', 'Nowa osoba…']] : [])], s.osoba_id)}</select>
     ${s.osoba_id ? '' : `<label for="z-nowa">Imię lub nazwa</label><input id="z-nowa" name="z_nowa" maxlength="40" value="${esc(s.nowa)}">`}
     ${wyborZakupow()}
     <div class="dwa"><div><label for="z-kwota">Kwota</label><input id="z-kwota" name="z_kwota" inputmode="decimal" placeholder="0,00" value="${esc(s.kwota)}"></div>
     <div><label for="z-data">Kiedy</label><input id="z-data" name="z_data" type="date" max="${dzien()}" value="${esc(s.data)}"></div></div>
-    <label for="z-konto">${s.typ === 'splata-otrzymana' ? 'Na jakie konto wpłynęło' : 'Konto'}</label><select id="z-konto" name="z_konto_id">${opcje(kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN').map(k => [k.id, k.nazwa]), s.konto_id)}</select>
+    <label for="z-konto">${s.typ === 'splata-otrzymana' ? 'Na jakie konto wpłynęło' : 'Konto'}</label><select id="z-konto" name="z_konto_id">${opcje(kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN' && !kontoDziecka(k)).map(k => [k.id, k.nazwa]), s.konto_id)}</select>
     <small>Pożyczki i zwroty są poza budżetem 50/30/20. Raty z terminami dodasz w <a href="#planowane">Planowanych</a>.</small>
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'zamknij' })}</div></form>`;
 document.addEventListener('input', z => { if (s && z.target.closest('#pozyczka') && z.target.name) { s[z.target.name.slice(2)] = z.target.value; if (z.target.name === 'z_kwota') s.reczna = z.target.value !== ''; } });
 addEventListener('hashchange', () => { s = null; if (location.hash !== '#dodaj' && location.hash !== '#pozyczki') { otwarta = zakup = null; historia = false; } });
-const nowy = () => ({ id: null, wybrane: new Set(), reczna: false, typ: 'pozyczka-udzielona', osoba_id: osobyRozliczen()[0]?.id || '', nowa: '', kwota: '', data: dzien(), konto_id: kontaAktywne().find(k => k.id === kontoDomyslne() && (k.waluta || 'PLN') === 'PLN')?.id || kontaAktywne().find(k => (k.waluta || 'PLN') === 'PLN')?.id });
+const nowy = () => ({ id: null, wybrane: new Set(), reczna: false, typ: 'pozyczka-udzielona', osoba_id: osobyRozliczen()[0]?.id || '', nowa: '', kwota: '', data: dzien(), konto_id: kontaAktywne().find(k => k.id === kontoDomyslne() && (k.waluta || 'PLN') === 'PLN' && !kontoDziecka(k))?.id || kontaAktywne().find(k => (k.waluta || 'PLN') === 'PLN' && !kontoDziecka(k))?.id });
 
 const rozlicza = () => doWyboru().map(p => p.t.id).filter(id => s.wybrane.has(id)).join(',') || null;
 
 export const ekran = {
   tytul: 'Pożyczki',
   render() {
-    const osoby = osobyRozliczen().map(osoba), rozliczone = osoby.flatMap(o => o.rozliczone).filter(Boolean), lista = (tytul, w, pusto) => `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div>${w.filter(Boolean).join('') || `<p class="pusto">${pusto}</p>`}</section>`;
+    const osoby = [...osobyRozliczen(), ...dzieci()].map(osoba), rozliczone = osoby.flatMap(o => o.rozliczone).filter(Boolean), lista = (tytul, w, pusto) => `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div>${w.filter(Boolean).join('') || `<p class="pusto">${pusto}</p>`}</section>`;
     return `${s ? formularz() : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}
     <div class="siatka">${lista('Inni oddają Tobie', osoby.map(o => o.oddaje), 'Nikt nie jest Ci nic winien.')}${lista('Ty oddajesz', osoby.map(o => o.oddajesz), 'Nie masz pożyczek do oddania.')}${rozliczone.length ? lista('Rozliczone', rozliczone) : ''}</div>`;
   },
@@ -111,7 +114,10 @@ export const ekran = {
     zakup(el) { zakup = zakup === el.dataset.id ? null : el.dataset.id; },
     historia() { historia = !historia; },
     edytuj(el) { edytuj(el.dataset.id); },
-    odKogo() { s.wybrane = new Set(doWyboru().map(p => p.t.id)); policzKwote(); },
+    odKogo() {
+      if (s.typ !== 'splata-otrzymana' && dzieci().some(o => o.id === s.osoba_id)) s.osoba_id = osobyRozliczen()[0]?.id || '';
+      s.wybrane = new Set(doWyboru().map(p => p.t.id)); policzKwote();
+    },
     zaznacz(el) { if (!s.wybrane.delete(el.dataset.id)) s.wybrane.add(el.dataset.id); policzKwote(); },
     async kwota(f) {
       const t = znajdz('TRANSAKCJE', f.dataset.id), kwota = grosze(f.z_ile.value);
