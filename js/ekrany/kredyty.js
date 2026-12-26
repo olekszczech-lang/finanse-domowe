@@ -6,7 +6,7 @@ import { postep } from '../pozyczki.js';
 import { czyWplyw } from '../planowane.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { kategorieDla, opcjeKategorii, osobyRozliczen, dodajWpisy } from './wpisy.js';
-import { otwarte, wszystkieTerminy, dataTxt } from './planowane.js';
+import { otwarte, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
 import { kontaSplaty } from './odroczone.js';
 import { kartaDlugu } from './dlug.js';
 
@@ -35,11 +35,13 @@ function karta(k) {
   const opis = !w.zostalo ? 'Spłacone' + (t ? ', zakończ raty w Planowanych' : '') : t ? `${zalega ? `Zaległe ${kwotaTxt(zalega)}, rata` : 'Rata'} ${kwotaTxt(t.zostalo)}, ${dataTxt(t.kiedy)}` : 'Brak rat w Planowanych';
   const dane = [['Oprocentowanie', String(k.oprocentowanie).replace('.', ',') + '%'], ...(t && w.zostalo && o ? [['Najbliższa rata', `kapitał ${kwotaTxt(Math.max(0, w.rata - o))}, odsetki ${kwotaTxt(Math.min(o, w.rata))}`]] : []),
     ...(w.reszta && w.reszta.raty ? [['Zostało', `${ileRat(w.reszta.raty)}, do: ${koniec(t.kiedy, w.reszta.raty)}`], ...(w.reszta.odsetki ? [['Odsetki do końca', kwotaTxt(w.reszta.odsetki)]] : [])] : [])];
+  const raty = serie(k.id).filter(p => otwarte(dni400(), [p]).length);
   const tresc = () => `<dl class="kr-dane">${dane.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
     ${w.reszta === null && w.zostalo ? '<p class="uwaga">Rata nie pokrywa odsetek. Sprawdź oprocentowanie, kapitał i kwotę raty.</p>' : ''}
     ${o ? '<small>To wyliczenie. Bank liczy odsetki co do dnia, więc co jakiś czas przepisz z niego kapitał i oprocentowanie przyciskiem „Zmień”.</small>' : ''}
     ${n ? nadplata(k, w) : ''}
-    <div class="obok">${n || !w.zostalo ? '' : przycisk('Nadpłata', { akcja: 'kredytNadplata', id: k.id }, 'glowny')}${przycisk('Zmień', { akcja: 'kredytZmien', id: k.id })}<a class="link" href="#planowane">Raty w Planowanych</a></div>`;
+    ${raty.length ? `<div><span class="etykieta">Zmień albo usuń ratę</span>${raty.map(wierszSerii).join('')}</div>` : ''}
+    <div class="obok">${n || !w.zostalo ? '' : przycisk('Nadpłata', { akcja: 'kredytNadplata', id: k.id }, 'glowny')}${przycisk('Zmień', { akcja: 'kredytZmien', id: k.id })}</div>`;
   return { strona: 'oddajesz', zostalo: w.zostalo, gotowe: !w.zostalo, html: kartaDlugu({ akcja: 'kredytOtworz', id: k.id, on, znak: ZNAKI[k.rodzaj], nazwa: k.nazwa, opis: `${osoba ? 'Pożyczka, ' + osoba : RODZAJE_KREDYTU[k.rodzaj] || RODZAJE_KREDYTU.inny}. ${opis}`, strona: 'oddajesz', zostalo: w.zostalo, razem: Math.max(k.kwota_poczatkowa || 0, k.kwota), tresc }) };
 }
 function nadplata(k, w) {

@@ -176,6 +176,8 @@ function doFormularza(p) {
     termin: ruszona && nastepny ? nastepny.termin : p.termin, powtarzanie: powtarzanie(p), razy: p.liczba_rat ? String(p.liczba_rat - (ruszona && nastepny ? nastepny.numer - 1 : 0)) : '',
     konto_id: p.konto_id, kategoria_id: p.kategoria_id || '', osoba_id: p.osoba_id || '', ...powiazania(p) };
 }
+/** Seria do zmiany albo usunięcia. Ekran musi mieć `formularzPlanowanej()` i akcje z `ekran.akcje`. */
+export const wierszSerii = p => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (czySubskrypcja(p) ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`;
 const nowaSeria = () => ({ id: null, rodzaj: 'wydatek', nazwa: '', kwota: '', termin: dzien(), powtarzanie: 'miesiac:1', razy: '', konto_id: kontoDomyslne(), kategoria_id: '', osoba_id: '' });
 /** Otwiera formularz z wypełnionymi polami. Ekran musi mieć `formularzPlanowanej()` i akcje z `ekran.akcje`. */
 export function nowaPlanowana(pola) { s = { ...nowaSeria(), ...pola }; scrollTo(0, 0); }
@@ -237,7 +239,7 @@ export const ekran = {
     if (!serie.length && !s) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
     return `${s ? formularz() : przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
     <div class="siatka">${kartaZaleglych()}${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', teraz)}${sekcja('Później', pozniej)}${sekcja('Wpływy', wplywy)}${kartaFunduszu()}${kartaSubskrypcji(serie.map(w => w.p))}
-    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(({ p }) => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(p.id)}"><span class="opis"><b>${esc(p.nazwa)}</b><small>${esc((POWTARZANIE[powtarzanie(p)] || 'Powtarzane') + (p.powtarzanie ? '' : ', ' + dataTxt(p.termin)) + (p.liczba_rat ? ', rat: ' + p.liczba_rat : '') + (czySubskrypcja(p) ? ', subskrypcja' : '') + (p.koniec ? ', zakończone' : ''))}</small></span><strong>${czyWplyw(p.typ) ? '+' : ''}${kwotaTxt(p.kwota, waluta(p))}</strong>${ikona('prawo', 20)}</button>`).join('')}</section></div>`;
+    <section class="karta lista"><div class="naglowek"><h2>Cały plan</h2></div>${serie.map(w => wierszSerii(w.p)).join('')}</section></div>`;
   },
   akcje: {
     ...akcjePlatnosci,
