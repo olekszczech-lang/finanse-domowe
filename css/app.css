@@ -171,6 +171,9 @@ a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-
 
 .zg-tresc{white-space:pre-wrap}
 .zg-akcje{padding-bottom:12px}
+.zrzut{align-self:flex-start;margin-bottom:12px;max-width:100%}
+.zrzut img{display:block;max-width:100%;max-height:160px;border-radius:12px}
+.zrzut[aria-expanded=true] img{max-height:none}
 
 #widok .k-bez{color:#6E7E84}
 .kolumna{display:flex;flex-direction:column;gap:16px;min-width:0}

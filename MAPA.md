@@ -72,6 +72,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KRYPTO_OPERACJE` | `rodzaj` (`kupno`, `sprzedaz`, `platnosc`, `zamiana`, `nagroda`, `koszty`), `data`, `moneta_id`, `ilosc`, `kwota` i `kwota_prowizji` (grosze PLN), `waluta` i `kurs` (gdy przeliczone), `moneta_za_id` i `ilosc_za` (oddane w zamianie), `konto_id`, `status`, `dodano`; `id` = `okx:<billId>` dla transakcji z OKX |
 | `KRYPTO_ALERTY` | `moneta_id`, `rodzaj` (`powyzej`, `ponizej`), `prog` (USD), `status` (`aktywny`, `wyslany`, `anulowana`), `wyslano` |
 | `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id z `MENU`, `dodaj` albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `odpowiedz` (zdanie od Claude, który odznacza zgłoszenia prosto w Arkuszu) |
+| `ZRZUTY` | `id` = zgłoszenie; `czesc_1`…`czesc_4`: JPEG w base64 pocięty na komórki po 48000 znaków, puste po zamknięciu zgłoszenia |
 | `SKRZYNKA` | `id` = `platnosc_id` pozycji z panelu, `status` (`pominieta`) |
 
 Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_termin` sięga kwoty. Import albo inny moduł zamyka zaległość, wpisując te dwa pola do transakcji.
