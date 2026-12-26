@@ -15,6 +15,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/pieniadze.js` | `grosze(tekst)`, `kwotaTxt(grosze, waluta)`, `ruch(t)`, `kierunek(typ)`, `saldo(konto, transakcje)`, `filar(t, kategorie)`, `przelew({z, na, kwota, data, nazwa})`, `kieszonkowe(wydatek, konto_dziecka_id)` (wydatek rodzica i wpływ dziecka), `czyLiczySie(t)`, `rozliczenie(osoba_id, transakcje)`, `TYPY`, `FILARY` | nic, bez DOM |
 | `js/transakcje.js` | `podpowiedz(nazwa, rodzaj, transakcje, kategorie)`, `rozbierz(tekst, konta, osoby)`, `czeste(transakcje, od)`, `poKolei`, `bezDrugiejStrony(lista)`, `uprosc(tekst)` | `pieniadze`, bez DOM |
 | `js/planowane.js` | `terminy(p, doDnia)`, `wystapienia(planowane, wyjatki, transakcje, doDnia)`, `doWyplaty(otwarte, dzis)`, `bezpiecznie(naKontach, otwarte, konta, dzis)`, `czyWplyw(typ)`, `dodajDni`, `ileDni` | nic; `Kod.gs` ma jego kopię, po zmianie uruchom `node apps-script/wklej-planowane.js` |
+| `js/pozyczki.js` | `pokrycie(osoba_id, typ, transakcje)` (który zwrot za co i ile zostało), `calyZakup(t, mapa)`, `zmianaKwoty(t, kwota, mapa)`, `wybraneW(zwrot)`, `ZWROT` | `pieniadze`, bez DOM |
 | `js/budzet.js` | `budzet(miesiac, dane)`: wpływy, podstawa, wydane i limit każdego filaru; `sasiedni(miesiac, o)` | `pieniadze`, bez DOM |
 | `js/util.js` | `esc`, `dzien(przesuniecie)`, `komunikat(tekst, cofnij)`, `przycisk`, `wybor`, `przelacznik` | nic |
 | `js/ikony.js` | `ikona(nazwa, rozmiar)` | nic |
@@ -28,7 +29,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
 | `js/ekrany/planowane.js` | `ekran`, `platnosc(w)` (wiersz z przyciskami) i `akcjePlatnosci` (trzeba dodać do akcji ekranu), `kartaZaleglych(ile)`, `stanWydatkow()`, `ileZaleglych()`, `otwarte()` (niezapłacone terminy), `otwarteBezKieszonkowego()` (dla importu i paragonów), `wplata(w)` (wpisy zamykające termin), `nowaPlanowana(pola)` i `formularzPlanowanej()` (formularz na innym ekranie), `dataTxt(data)` | `wpisy`, `planowane` |
 | `js/ekrany/transakcje.js` | `ekran`, `pokaz(filtry)` (otwiera listę z filtrami), `nazwaMiesiaca(m)` | `wpisy`, `transakcje` |
-| `js/ekrany/pozyczki.js` | `ekran`: kto komu ile oddaje | `wpisy`, `planowane` |
+| `js/ekrany/pozyczki.js` | `ekran`: kto komu ile oddaje, wpisy i zwroty | `pozyczki`, `wpisy`, `planowane`, `dodaj` |
 | `js/ekrany/budzet.js` | `ekran`, `kartaBudzetu()` (paski na Start) | `budzet`, `planowane`, `transakcje` |
 | `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `wpisy`, `planowane` |
 | `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
@@ -59,7 +60,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`), `telegram` (zapisuje serwer po połączeniu bota), `krypto_nietypowe`, `krypto_konto_okx` |
-| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew albo kieszonkowe), `planowana_id`, `planowany_termin`, `platnosc_id` (wspólny dla wpisów z jednej płatności: `paragon:<id>`, `mama:<RRRR-MM>`, `podzial:<id wpisu>`), `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
+| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii; `majatek` na wypływie przelewu oznacza odłożone), `id_pary` (przelew albo kieszonkowe), `planowana_id`, `planowany_termin`, `platnosc_id` (wspólny dla wpisów z jednej płatności: `paragon:<id>`, `mama:<RRRR-MM>`, `podzial:<id wpisu>`), `rozlicza` (tylko zwrot: id spłacanych wpisów po przecinku), `import_id` (jedna partia; `cashew` to historia), `odcisk` (operacja z wyciągu, po nim import poznaje, że już ją ma), `dodano` (czas ISO, kolejność w obrębie dnia) |
 | `PLANOWANE` | seria: `nazwa`, `typ`, `kwota`, `konto_id`, `kategoria_id`, `osoba_id`, `termin` (pierwszy), `powtarzanie` (`tydzien`, `miesiac`, `rok` albo puste), `co_ile`, `koniec` (ostatni możliwy dzień), `liczba_rat`, `konto_dziecka_id` (tylko kieszonkowe), `status` (`aktywna`, `anulowana`) |
 | `PLANOWANE_WYJATKI` | zmiana jednego terminu, `id` = `<planowana_id>:<termin>`: `planowana_id`, `termin`, `konto_id` (jak w serii), `przelozono_na`, `kwota` (zapamiętana przy wpłacie), `status` (`pominieta`) |
 | `KRYPTO_MONETY` | `id` z CoinGecko (np. `bitcoin`), `symbol`, `nazwa`, `obserwowana` |
@@ -92,6 +93,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Reguły, które łatwo zepsuć
 
+- Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa najstarsze zakupy.
 - Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
 - Kieszonkowe to seria w `PLANOWANE` z `konto_dziecka_id`. Wypłata to dwa wpisy z tym samym `id_pary`: `wydatek` rodzica (z `planowana_id`) i `przychod` na koncie dziecka (bez niego, bo termin byłby opłacony dwa razy). Anulowanie i edycja obejmują oba.
