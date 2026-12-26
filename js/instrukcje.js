@@ -96,7 +96,7 @@ export const INSTRUKCJE = {
     ['Wspólne cele', 'Cele widzą obie osoby. Druga osoba nie widzi wpisów z Twoich prywatnych kont, więc jej pasek może pokazywać mniej.'],
   ] },
   import: { tytul: 'Import wyciągu', kroki: [
-    ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
+    ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF, z kontem OKX w aplikacji. Nagród i cashbacku z karty aplikacja nie dodaje. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
     ['Najpierw podgląd', 'Nic się nie zapisze, dopóki nie wybierzesz „Zapisz wpisy”. Sprawdź, czy konto jest dobre, i przejrzyj część „Do sprawdzenia”.'],
     ['Powtórki', 'Okresy mogą się nakładać. Operacje już wczytane są pomijane, a dodane ręcznie łączą się z wyciągiem, gdy zgadza się kwota, a data jest bliska.'],
     ['Rachunki z planu', 'Operacja, która pasuje do zaplanowanej płatności, zamyka jej termin.'],

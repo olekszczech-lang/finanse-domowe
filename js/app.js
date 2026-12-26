@@ -42,7 +42,7 @@ const MENU = [
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],
   ['cele', 'Cele', 'cel', 'Ile odłożone i ile zostało do celu'],
-  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
+  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste, Revoluta i karty OKX'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
   ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],

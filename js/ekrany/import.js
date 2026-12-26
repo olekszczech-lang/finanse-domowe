@@ -2,6 +2,7 @@
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { kwotaTxt, saldo } from '../pieniadze.js';
 import { uprosc } from '../transakcje.js';
+import { liniePdf } from '../pdf.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../wyciagi.js';
 import { esc, komunikat, przycisk } from '../util.js';
 import { opcjeKategorii, kategorieDla, osobyRozliczen, dlaKogo } from './wpisy.js';
@@ -72,8 +73,8 @@ function podglad() {
 export const ekran = {
   tytul: 'Import wyciągu',
   render: () => `${s ? podglad() : `<section class="karta waska"><h2>Wybierz wyciąg</h2>
-    <p>Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku.</p>
-    <label class="link">Wybierz plik CSV<input type="file" data-zmiana="plik" class="tylko-czytnik"></label>
+    <p>Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF.</p>
+    <label class="link">Wybierz plik<input type="file" data-zmiana="plik" class="tylko-czytnik"></label>
     <p class="cichy">Najpierw zobaczysz podgląd. Okresy mogą się nakładać, bo zapisane operacje nie dodadzą się drugi raz. Plik zostaje na tym urządzeniu.</p></section>`}`,
   akcje: {
     async plik(el) {
@@ -82,7 +83,8 @@ export const ekran = {
       const bajty = await plik.arrayBuffer();
       el.value = '';
       let tekst;
-      try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(bajty); } catch { tekst = new TextDecoder('windows-1250').decode(bajty); }
+      if (new TextDecoder().decode(bajty.slice(0, 5)) === '%PDF-') tekst = (await liniePdf(new Uint8Array(bajty))).join('\n');
+      else try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(bajty); } catch { tekst = new TextDecoder('windows-1250').decode(bajty); }
       s = { wyciag: wczytajWyciag(tekst) };
       dopasujDoKonta(pasujaceKonta().find(k => uprosc(k.nazwa).includes(uprosc(s.wyciag.bank)))?.id || '');
     },
