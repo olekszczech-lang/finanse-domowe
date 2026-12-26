@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, kosztyAuta, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
@@ -112,6 +112,31 @@ test('ręczne wpisy z panelu: typ, tagi, budżet i nowa osoba trafiają do trans
   assert.deepEqual(doZatwierdzenia(most([w('a', 'wydatek')]), dane(Object.values(t), [])), [], 'zatwierdzony wpis znika');
   assert.throws(() => most([w('a', 'przelew-wyplyw')]), /nieprawidłowy wpis/);
   assert.throws(() => most([w('a', 'wydatek', { kwota: -1 })]), /nieprawidłowy wpis/);
+});
+
+test('koszty auta: zatwierdzenie, zmiana po obu stronach i rachunek zamykający plan', () => {
+  const g = { id: 'a1:olej:2026-01-10', nazwa: 'Olej, Auto', kwota: 25000, termin: '2027-01-10' }, most = r => wczytajMost(plik({ paragony: [], mama: [], plan: [{ ...g, ...r }] }));
+  const seria = r => ({ id: 's', typ: 'wydatek', nazwa: g.nazwa, kwota: g.kwota, termin: g.termin, konto_id: 'e', status: 'aktywna', garaz_id: g.id, garaz_stan: stanGarazu(g), ...r });
+  const koszty = (m, planowane, wyjatki = [], t = [], pominiete = new Set()) => kosztyAuta(m, { planowane, terminy: wystapienia(planowane, wyjatki, t, '9999-12-31'), pominiete });
+  assert.equal(koszty(most(), []).length, 1);
+  assert.equal(koszty(most(), [], [], [], new Set(['garaz:' + g.id])).length, 0, 'pominięty');
+  assert.equal(koszty(most(), [seria()]).length, 0);
+  assert.equal(koszty(most(), [seria({ status: 'anulowana' })]).length, 0, 'usunięty z planu nie wraca');
+  assert.equal(koszty(most(), [seria({ kwota: 30000 })]).length, 0, 'zmianę z aplikacji pobiera Garaż');
+  assert.equal(koszty(most({ kwota: 30000 }), [seria({ kwota: 30000 })]).length, 0, 'Garaż już ją ma');
+  assert.equal(koszty(most({ termin: '2027-02-01', szacunek: true }), [seria()]).length, 0, 'data z przebiegu to nie zmiana');
+  // Zmiana w Garażu na terminie, który w aplikacji jest przełożony.
+  const przelozony = [{ planowana_id: 's', termin: g.termin, przelozono_na: '2027-01-20' }], [z] = koszty(most({ kwota: 40000, termin: '2027-02-02' }), [seria()], przelozony);
+  const [p, w] = przyjmijZmiane(z);
+  const po = wystapienia([{ ...seria(), ...p.pola }], [{ ...przelozony[0], ...w.pola }], [], '9999-12-31');
+  assert.deepEqual([po[0].kwota, po[0].kiedy], [40000, '2027-02-02']);
+  assert.equal(koszty(most({ kwota: 40000, termin: '2027-02-02' }), [{ ...seria(), ...p.pola }], [w.pola]).length, 0);
+  // Rachunek niższy niż plan zamyka cały koszt; wpis z poprzedniej wymiany nie rusza planu.
+  const otwarte = wystapienia([seria()], [], [], '9999-12-31'), rachunek = data => wczytajMost(plik({ paragony: [{ id: 'r', data, sklep: 'Warsztat', kwota: 20000, czesci: [{ co: 'auto', kat: '', kwota: 20000, opis: 'Olej', plan: 'a1:olej' }] }] }));
+  const [r] = doZatwierdzenia(rachunek('2026-12-20'), dane([], otwarte)), zmiany = rozpisz(r, { konto_id: 'e', data: r.data }, otwarte);
+  assert.equal(wystapienia([seria()], zmiany.filter(x => x.tabela === 'PLANOWANE_WYJATKI').map(x => x.pola), zapisane(zmiany), '9999-12-31')[0].otwarte, false);
+  assert.ok(!doZatwierdzenia(rachunek('2026-01-10'), dane([], otwarte))[0].czesci[0].co.startsWith('plan:'));
+  assert.throws(() => most({ id: 'a b' }), /koszt auta/);
 });
 
 test('serwer oddaje właścicielowi najnowszy plik z panelu, a starsze wyrzuca', () => {

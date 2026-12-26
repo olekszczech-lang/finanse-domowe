@@ -67,6 +67,7 @@ export const INSTRUKCJE = {
     ['Kilka rzeczy na jednym paragonie', 'Każda część może mieć inną kategorię, osobę albo zaplanowaną płatność. Suma części musi dać kwotę paragonu.'],
     ['Zakup dla dziecka', 'Wybierz dziecko w części „Rozliczenia”. Zakup obniży saldo dziecka i będzie czekał na oddanie. Dziecko musi mieć konto w Kieszonkowem.'],
     ['Zatwierdź gotowe', 'Zatwierdza naraz paragony, które mają już swoją płatność na właściwym koncie i komplet kategorii, oraz ręczne wpisy z wybranym kontem i kategorią albo osobą.'],
+    ['Koszty auta', 'Koszty z terminem i kwotą z Garażu dodajesz stąd do Planowanych. Gdy zmienisz w aplikacji termin albo kwotę lub oznaczysz koszt jako zapłacony, Garaż pobierze to przy następnym otwarciu. Zmiana zrobiona w Garażu czeka tutaj na Twoją zgodę.'],
     ['Pomiń', 'Usuwa pozycję z listy i niczego nie zapisuje. Pominięte przywrócisz przyciskiem na górze.'],
     ['Rozliczenie miesiąca', 'Zbiera raty, zwroty i zakupy w jeden przelew. Zatwierdzenie tutaj nie zamyka miesiąca w panelu, tam oznacz go osobno.'],
   ] },

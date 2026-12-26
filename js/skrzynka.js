@@ -25,8 +25,42 @@ export function wczytajMost(tekst) {
   for (const r of m.mama) if (!/^\d{4}-\d\d$/.test(r.miesiac) || zlaKwota(r.vat) || zlaKwota(r.zakupy) || !Array.isArray(r.raty) || r.raty.some(x => zlaKwota(x.kwota) || typeof x.nazwa !== 'string')) throw new Error('Plik z panelu ma nieprawidłowe rozliczenie.');
   m.wpisy ??= []; // starszy panel ich nie wysyła
   if (!Array.isArray(m.wpisy) || m.wpisy.some(w => typeof w.id !== 'string' || typeof w.nazwa !== 'string' || zlaData(w.data) || zlaKwota(w.kwota) || !w.kwota || !TYPY.includes(w.typ) || w.typ.startsWith('przelew'))) throw new Error('Plik z panelu ma nieprawidłowy wpis.');
+  m.plan ??= [];
+  if (!Array.isArray(m.plan) || m.plan.some(g => !/^[\w:.-]{1,70}$/.test(g.id) || typeof g.nazwa !== 'string' || zlaData(g.termin) || zlaKwota(g.kwota) || !g.kwota)) throw new Error('Plik z panelu ma nieprawidłowy koszt auta.');
   if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;
   return m;
+}
+
+/**
+ * Koszty auta z Garażu do zatwierdzenia: nowe oraz te, które zmieniły się w Garażu po zatwierdzeniu (`w` = termin z planu).
+ * `garaz_stan` pamięta ostatnio uzgodnione „kwota|termin”: różnica po stronie aplikacji wraca do Garażu, różnica z Garażu czeka tutaj.
+ */
+export function kosztyAuta(most, { planowane, terminy, pominiete }) {
+  return (most?.plan || []).flatMap(g => {
+    const poz = { klucz: 'garaz:' + g.id, rodzaj: 'garaz', nazwa: g.nazwa.slice(0, 120), kwota: g.kwota, termin: g.termin, garaz: g };
+    if (!planowane.some(p => p.garaz_id === g.id)) return pominiete.has(poz.klucz) ? [] : [poz];
+    const w = terminy.find(x => x.p.garaz_id === g.id && x.otwarte);
+    if (!w) return [];
+    const [kwota, termin] = String(w.p.garaz_stan || '').split('|');
+    // Data liczona z przebiegu przesuwa się sama, więc nie jest zmianą.
+    const inna = (g.kwota !== Number(kwota) && g.kwota !== w.kwota) || (!g.szacunek && g.termin !== termin && g.termin !== w.kiedy);
+    return inna ? [{ ...poz, w, termin: g.szacunek ? w.kiedy : g.termin }] : [];
+  });
+}
+export const stanGarazu = g => g.kwota + '|' + g.termin;
+/** Przyjęcie zmiany z Garażu. Przełożony albo częściowo zapłacony termin zmienia się w wyjątku, żeby nie zgubić wpłat. */
+export function przyjmijZmiane({ garaz, w, kwota, termin }) {
+  const zmiany = [{ tabela: 'PLANOWANE', id: w.p.id, pola: { garaz_stan: stanGarazu(garaz), kwota, ...(w.ruszone ? {} : { termin }) } }];
+  if (w.ruszone) zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id: w.klucz, pola: { planowana_id: w.p.id, termin: w.termin, konto_id: w.p.konto_id, przelozono_na: termin, kwota } });
+  return zmiany;
+}
+/** Zaplanowany koszt, który zamyka ten wpis z Garażu. Wpis sprzed terminu, od którego liczy się plan, dotyczy poprzedniego wykonania. */
+function planAuta(plan, data, otwarte) {
+  return otwarte.find(w => {
+    if (!plan || !w.p.garaz_id?.startsWith(plan + ':')) return false;
+    const od = w.p.garaz_id.slice(plan.length + 1);
+    return /^\d{4}-\d\d-\d\d$/.test(od) ? data > od : Math.abs(ileDni(w.kiedy, data)) <= 60;
+  });
 }
 
 export const sumaCzesci = czesci => czesci.reduce((s, c) => s + c.znak * c.kwota, 0);
@@ -56,7 +90,7 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   const mama = osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa) === 'mama');
   const paragony = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)).map(p => {
     const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
-    const co = c => c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
+    const co = c => planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
     return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
       czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
   });
@@ -113,6 +147,9 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
   const kolejno = wpis ? [...czesci].sort((a, b) => (b.znak === kierunek(wpis.typ)) - (a.znak === kierunek(wpis.typ))) : czesci;
   kolejno.forEach((c, i) => {
     const { pola, inne } = rodzajWpisu(c.co, c.znak, otwarte);
+    // Koszt auta w planie to szacunek: rachunek zamyka go w całości.
+    const auto = otwarte.find(w => 'plan:' + w.klucz === c.co && w.p.garaz_id);
+    if (auto) inne[0].pola.kwota = auto.zaplacono + c.kwota;
     const wspolne = { nazwa, kategoria_id: null, osoba_id: null, ...pola, ...c.pola, kwota: c.kwota, platnosc_id: wpis?.platnosc_id || klucz, opis: [c.opis, wpis?.opis].filter(Boolean).join(' · ').slice(0, 200) };
     const dziecko = wspolne.typ === 'pozyczka-udzielona' && dzieci.get(pola.osoba_id), dodano = new Date(teraz - i).toISOString();
     if (dziecko) {
