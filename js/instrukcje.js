@@ -1,4 +1,4 @@
-// Instrukcje pokazywane pod „?” na ekranach i razem w zakładce Instrukcje. Bez DOM, żeby dało się je sprawdzić testem.
+// Instrukcje pokazywane pod „?” na ekranach i razem w zakładce Instrukcje. Tytuły są też listą ekranów w Zgłoszeniach. Bez DOM, żeby dało się je sprawdzić testem.
 // Klucz to nazwa ekranu z TRASY w app.js. Zmieniasz działanie ekranu? Popraw tu jego opis. Kolejność jest kolejnością na liście.
 export const INSTRUKCJE = {
   poczatek: { tytul: 'Pierwsze kroki i codzienna rutyna', kroki: [
