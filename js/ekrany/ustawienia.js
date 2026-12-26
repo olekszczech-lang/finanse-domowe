@@ -7,7 +7,7 @@ import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js'
 import { ikona } from '../ikony.js';
 
 export const PODZIAL = { potrzeby: 50, zachcianki: 30, majatek: 20 };
-const kluczKonta = () => 'konto_domyslne:' + kto.osoba_id;
+export const kluczKonta = () => 'konto_domyslne:' + kto.osoba_id;
 let wersja = '';
 globalThis.caches?.keys().then(k => { wersja = k.find(n => n.startsWith('finanse-domowe-'))?.slice(15) || ''; }).catch(() => {});
 

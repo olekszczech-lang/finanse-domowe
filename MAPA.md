@@ -12,13 +12,17 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 |---|---|---|
 | `js/app.js` | nic; tu są `TRASY` i `MENU` | ekrany, `dane`, `sync` |
 | `js/dane.js` | `wiersze(tabela)`, `znajdz(tabela, id)`, `mapa(tabela)`, `zapisz(zmiany)`, `ustawienie(id, domyslnie)`, `zapiszUstawienie(id, wartosc)`, `saldoKonta(konto)`, `kontaAktywne()`, `razem(warunek)`, `doWydania()`, `wczytajPlik(tekst)`, `plikKopii()`, `gdyZmiana(f)`, `kto` | `db`, `pieniadze` |
-| `js/pieniadze.js` | `grosze(tekst)`, `kwotaTxt(grosze, waluta)`, `ruch(t)`, `saldo(konto, transakcje)`, `filar(t, kategorie)`, `przelew({z, na, kwota, data, nazwa})`, `czyLiczySie(t)`, `TYPY`, `FILARY` | nic, bez DOM |
+| `js/pieniadze.js` | `grosze(tekst)`, `kwotaTxt(grosze, waluta)`, `ruch(t)`, `kierunek(typ)`, `saldo(konto, transakcje)`, `filar(t, kategorie)`, `przelew({z, na, kwota, data, nazwa})`, `czyLiczySie(t)`, `TYPY`, `FILARY` | nic, bez DOM |
+| `js/transakcje.js` | `podpowiedz(nazwa, rodzaj, transakcje, kategorie)`, `rozbierz(tekst, konta, osoby)`, `czeste(transakcje, od)`, `poKolei`, `bezDrugiejStrony(lista)`, `uprosc(tekst)` | `pieniadze`, bez DOM |
 | `js/util.js` | `esc`, `dzien(przesuniecie)`, `komunikat(tekst, cofnij)`, `przycisk`, `wybor`, `przelacznik` | nic |
 | `js/ikony.js` | `ikona(nazwa, rozmiar)` | nic |
 | `js/sync.js` | `synchronizuj()`, `polacz(url, token)`, `stan`, `gdyStan(f)` | `db`, `api`, `dane` |
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[])`, `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `nazwaDnia(data)` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu) | `wpisy`, `transakcje` |
+| `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
 | `js/ekrany/wkrotce.js` | zaślepka ekranu, którego moduł jeszcze nie powstał | nic |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, nocna kopia, uprawnienia | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
@@ -42,10 +46,10 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`; podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `partner_widzi_wszystko`, `konto_domyslne:<osoba>` |
-| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `import_id`, `odcisk` |
+| `TRANSAKCJE` | `typ`, `status`, `data`, `konto_id`, `kwota`, `kategoria_id`, `nazwa`, `opis`, `osoba_id`, `filar` (wyjątek od kategorii), `id_pary` (przelew), `planowana_id`, `planowany_termin`, `import_id`, `odcisk`, `dodano` (czas ISO, kolejność w obrębie dnia) |
 | `PLANOWANE` | `nazwa`, `typ`, `rodzaj` (`jednorazowa`, `cykliczna`, `subskrypcja`, `rata`), `kwota`, `konto_id`, `konto_do_id`, `kategoria_id`, `osoba_id`, `termin`, `powtarzanie`, `co_ile`, `koniec`, `liczba_rat`, `status` |
 
-`TRANSAKCJE` i `PLANOWANE` nie mają jeszcze ekranów. Pola są ustalone, ale moduł, który je zapisuje, może je zmienić i poprawić tutaj.
+`PLANOWANE` nie mają jeszcze ekranu. Pola są ustalone, ale moduł, który je zapisuje, może je zmienić i poprawić tutaj.
 
 ## Reguły, które łatwo zepsuć
 

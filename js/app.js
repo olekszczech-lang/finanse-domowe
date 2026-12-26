@@ -8,6 +8,9 @@ import { ekran as start } from './ekrany/start.js';
 import { ekran as konta } from './ekrany/konta.js';
 import { ekran as kategorie } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
+import { ekran as transakcje } from './ekrany/transakcje.js';
+import { ekran as dodaj } from './ekrany/dodaj.js';
+import { uruchom } from './ekrany/szybkie.js';
 import { wkrotce } from './ekrany/wkrotce.js';
 
 /*
@@ -16,12 +19,10 @@ import { wkrotce } from './ekrany/wkrotce.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, konta, kategorie, ustawienia,
+  start, transakcje, dodaj, konta, kategorie, ustawienia,
   planowane: wkrotce('Planowane'),
-  transakcje: wkrotce('Transakcje'),
   budzet: wkrotce('Budżet'),
   pozyczki: wkrotce('Pożyczki i cele'),
-  dodaj: wkrotce('Dodaj transakcję'),
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -45,10 +46,12 @@ function rysuj() {
   // Niezapisany tekst i fokus przeżywają przerysowanie, np. gdy w tle przyszły zmiany z Arkusza.
   const wpisane = new Map([...widok.querySelectorAll('input[name]:not([type=file])')].filter(i => i.value !== i.defaultValue).map(i => [i.name, i.value]));
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
-  const zaznaczenie = f && document.activeElement.matches('input:not([type=url])') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const przewiniete = [...widok.querySelectorAll('.pasek[id],.kafle')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
+  const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1></div>`;
   widok.innerHTML = naglowek + e.render();
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
+  for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);
   if (f) {
     const el = [...widok.querySelectorAll('input,select,button')].find(x => klucz(x) === f);
     el?.focus({ preventScroll: true });
@@ -98,6 +101,7 @@ try {
   await wczytaj();
   nawigacja();
   rysuj();
+  uruchom();
   gdyZmiana(rysuj);
   sync.gdyStan(stanSynchronizacji);
   await sync.start();

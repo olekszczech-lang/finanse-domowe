@@ -1,0 +1,60 @@
+// Wspólne dla ekranów, które pokazują albo zapisują transakcje.
+import { wiersze, znajdz, zapisz, kontaAktywne, ustawienie } from '../dane.js';
+import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
+import { esc, dzien, komunikat } from '../util.js';
+import { ikona } from '../ikony.js';
+import { kluczKonta } from './ustawienia.js';
+
+export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
+export const osobyRozliczen = () => wiersze('OSOBY').filter(o => o.rola === 'rozliczenia');
+export const dlaKogo = o => /^mama$/i.test(o.nazwa) ? 'Dla mamy' : 'Dla: ' + o.nazwa;
+export const typWpisu = (rodzaj, osoba_id) => !osoba_id ? rodzaj : rodzaj === 'wydatek' ? 'pozyczka-udzielona' : 'splata-otrzymana';
+export const kategorieDla = rodzaj => wiersze('KATEGORIE').filter(k => !k.rodzic_id && !k.ukryta && (k.grupa === 'przychod') === (rodzaj === 'przychod'));
+export const podkategorie = id => wiersze('KATEGORIE').filter(k => k.rodzic_id === id && !k.ukryta);
+export const druga = t => wiersze('TRANSAKCJE').find(x => x.id_pary === t.id_pary && x.id !== t.id);
+
+export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
+  .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
+
+/** Wiersz listy. dane trafiają do akcji, wybrany: true/false w trybie zaznaczania. */
+export function wpis(t, dane, wybrany) {
+  const k = znajdz('KATEGORIE', t.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
+  const konto = znajdz('KONTA', t.konto_id), nazwaKonta = konto?.nazwa || 'Nieznane konto';
+  const para = t.id_pary && druga(t), osoba = znajdz('OSOBY', t.osoba_id), przelew = t.typ.startsWith('przelew'), plus = kierunek(t.typ) > 0;
+  const strony = [nazwaKonta, para ? znajdz('KONTA', para.konto_id)?.nazwa : 'inne konto'];
+  const opis = przelew ? (plus ? strony.reverse() : strony).join(' → ')
+    : { 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od', 'splata-otrzymana': 'Oddaje', 'splata-oddana': 'Oddane' }[t.typ]?.concat(' ', osoba?.nazwa || '').trim() || k?.nazwa;
+  const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
+  return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
+    <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
+    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + esc(nazwaKonta)}</small></span>
+    <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
+}
+
+/** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. */
+export async function dodajWpisy(pola) {
+  const dodano = new Date().toISOString();
+  const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })));
+  const [p] = pola, k = znajdz('KONTA', p.konto_id);
+  komunikat(`Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
+}
+
+/** Anulowanie albo przywrócenie. Przelew zmienia się zawsze po obu stronach. */
+export async function ustawStatus(idy, status) {
+  const wszystkie = new Set(idy);
+  for (const id of idy) {
+    const t = znajdz('TRANSAKCJE', id);
+    if (!t.id_pary) continue;
+    const d = druga(t);
+    if (!d) throw new Error(`Przelew „${t.nazwa}” może zmienić tylko osoba, która widzi oba konta.`);
+    wszystkie.add(d.id);
+  }
+  const { cofnij } = await zapisz([...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })));
+  komunikat(status === 'anulowana' ? (idy.length > 1 ? 'Anulowano wpisy: ' + idy.length : 'Anulowano wpis') : 'Przywrócono wpis', cofnij);
+}
+
+export function nazwaDnia(d) {
+  if (d === dzien()) return 'Dziś';
+  if (d === dzien(-1)) return 'Wczoraj';
+  return new Date(d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) === dzien().slice(0, 4) ? {} : { year: 'numeric' }) });
+}

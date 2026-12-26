@@ -12,6 +12,8 @@ const ZNAK = {
   'splata-oddana': -1,
 };
 export const TYPY = Object.keys(ZNAK);
+/** 1, gdy pieniądze wpływają na konto, -1, gdy wypływają. */
+export const kierunek = typ => ZNAK[typ];
 export const FILARY = { potrzeby: 'Potrzeby', zachcianki: 'Zachcianki', majatek: 'Majątek' };
 
 /** "1 234,56", "1.234,56 zł", "-12.5" → grosze; null, gdy to nie kwota. */

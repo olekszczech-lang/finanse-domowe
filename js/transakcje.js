@@ -1,0 +1,92 @@
+// Rozpoznawanie wpisu i porządek na liście. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
+import { czyLiczySie } from './pieniadze.js';
+
+export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
+const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
+
+// id kategorii z pliku startowego → początki słów. Krótkie słowa (do 4 liter) muszą pasować w całości.
+const SLOWNIK = {
+  'kat-spozywcze': 'biedron lidl zabka auchan kaufland carrefour netto dino aldi lewiatan stokrotk intermarche piekarni warzywniak spozywcz zakupy',
+  'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad',
+  'kat-auto-i-transport-komunikacja-miejska': 'bilet mpk ztm uber bolt taxi jakdojade tramwaj autobus',
+  'kat-zdrowie-apteka-i-suplementy': 'aptek leki suplement',
+  'kat-zdrowie-lekarze-i-zabiegi': 'lekarz dentyst stomatolog badani wizyta',
+  'kat-dzieci-i-edukacja': 'przedszkol szkola szkoly podreczni',
+  'kat-chemia-i-kosmetyki': 'rossmann hebe pepco drogeri',
+  'kat-odziez-i-obuwie': 'buty ubrani ubrania odziez spodnie kurtk reserved zalando ccc',
+  'kat-zwierzeta': 'karma weteryna',
+  'kat-mieszkanie-i-rachunki-prad': 'prad tauron enea energa',
+  'kat-mieszkanie-i-rachunki-czynsz': 'czynsz',
+  'kat-mieszkanie-i-rachunki-internet-i-telefon': 'internet telefon orange play plus',
+  'kat-jedzenie-na-miescie-i-przekaski': 'kawa kawiarni restaurac pizza pizzeri kebab obiad lody kfc sushi burger mcdonald cukierni',
+  'kat-rozrywka-sport-subskrypcje': 'kino teatr koncert basen silowni',
+  'kat-rozrywka-sport-subskrypcje-oprogramowanie-i-subskrypcje': 'netflix spotify youtube disney google icloud',
+  'kat-zakupy-osobiste-i-hobby': 'allegro amazon temu aliexpress',
+  'kat-dom-i-wyposazenie': 'ikea castorama leroy jysk obi',
+  'kat-podroze': 'hotel booking airbnb nocleg',
+  'kat-prezenty-i-uroczystosci': 'prezent urodzin kwiaty kwiaciarni',
+  'kat-wynagrodzenie': 'wyplat wynagrodz pensja premia',
+  'kat-swiadczenia': '800 zasilek swiadczen',
+};
+const pasuje = (slowo, wzor) => wzor.length < 5 ? slowo === wzor : slowo.startsWith(wzor);
+
+/** Id kategorii dla nazwy albo null. Najpierw to, co ostatnio wybrano dla tej nazwy, potem słownik i nazwy kategorii. */
+export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
+  const widoczna = id => {
+    const k = kategorie.get(id), r = k?.rodzic_id ? kategorie.get(k.rodzic_id) : k;
+    if (!r || r.ukryta || (r.grupa === 'przychod') !== (rodzaj === 'przychod')) return null;
+    return k.ukryta ? r.id : k.id;
+  };
+  const cel = uprosc(nazwa), sl = slowa(nazwa);
+  if (!sl.length) return null;
+  let ostatnia = null;
+  for (const t of transakcje)
+    if (t.kategoria_id && czyLiczySie(t) && uprosc(t.nazwa) === cel && widoczna(t.kategoria_id) && (!ostatnia || poKolei(t, ostatnia) < 0)) ostatnia = t;
+  if (ostatnia) return widoczna(ostatnia.kategoria_id);
+  for (const [id, wzory] of Object.entries(SLOWNIK))
+    if (widoczna(id) && wzory.split(' ').some(w => sl.some(s => pasuje(s, w)))) return widoczna(id);
+  for (const k of kategorie.values())
+    if (widoczna(k.id) && slowa(k.nazwa).some(w => w.length > 3 && sl.includes(w))) return widoczna(k.id);
+  return null;
+}
+
+/** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */
+export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.dodano || '').localeCompare(a.dodano || '');
+
+/** Przelew to dwa wiersze. Na liście zostaje wypływ, a wpływ tylko wtedy, gdy wypływu na niej nie ma. */
+export function bezDrugiejStrony(lista) {
+  const wyplywy = new Set(lista.filter(t => t.typ === 'przelew-wyplyw').map(t => t.id_pary));
+  return lista.filter(t => t.typ !== 'przelew-wplyw' || !wyplywy.has(t.id_pary));
+}
+
+const NA_POCZATEK = ['Biedronka', 'Paliwo', 'Kawa', 'Apteka', 'Allegro'];
+/** Najczęstsze zakupy od dnia `od`: [{ nazwa, kategoria_id, konto_id }]. Dopóki jest ich mało, dopełniają je przykłady. */
+export function czeste(transakcje, od, ile = 8) {
+  const m = new Map();
+  for (const t of [...transakcje].sort(poKolei)) {
+    if (t.typ !== 'wydatek' || !czyLiczySie(t) || t.planowana_id || !t.nazwa || t.data < od) continue;
+    const k = uprosc(t.nazwa), w = m.get(k);
+    if (w) w.razy++; else m.set(k, { razy: 1, nazwa: t.nazwa, kategoria_id: t.kategoria_id, konto_id: t.konto_id });
+  }
+  for (const nazwa of NA_POCZATEK) if (m.size < NA_POCZATEK.length && !m.has(uprosc(nazwa))) m.set(uprosc(nazwa), { razy: 0, nazwa });
+  return [...m.values()].sort((a, b) => b.razy - a.razy).slice(0, ile);
+}
+
+const KWOTA = /(?<![\p{L}\d.,])(\+?)\s*(\d{1,3}(?:[ .\u00a0]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:zł|zl|pln))?(?![\p{L}\d]|[.,]\d)/giu;
+/**
+ * "biedronka 84,20 revolut" → { kwota: tekst, rodzaj, nazwa, konto_id, osoba_id }.
+ * Kwotą jest ostatnia liczba, plus przed nią oznacza przychód, "dla mamy" osobę z rozliczeń.
+ */
+export function rozbierz(tekst, konta, osoby) {
+  const m = [...tekst.matchAll(KWOTA)].at(-1);
+  let reszta = m ? tekst.slice(0, m.index) + ' ' + tekst.slice(m.index + m[0].length) : tekst;
+  const dla = slowa(reszta.match(/(?:^|\s)dla\s+(\S+)/i)?.[1])[0];
+  const osoba = dla && osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa).length > 2 && dla.startsWith(uprosc(o.nazwa).slice(0, 3)));
+  // Konto rozpoznajemy po słowie, które ma tylko ono. Imiona pomijamy, bo prezent dla kogoś to nie zakup z jego portfela.
+  const pomin = new Set(['karta', 'konto', 'portfel', ...osoby.flatMap(o => slowa(o.nazwa))]);
+  const wlasne = k => slowa(k.nazwa).filter(s => s.length > 2 && !pomin.has(s) && !konta.some(i => i !== k && slowa(i.nazwa).includes(s)));
+  const konto = konta.find(k => wlasne(k).some(s => slowa(reszta).includes(s)));
+  if (konto) reszta = reszta.split(/\s+/).filter(s => !wlasne(konto).includes(slowa(s)[0])).join(' ');
+  const nazwa = reszta.replace(/\s+/g, ' ').replace(/^[\s,;+-]+|[\s,;+-]+$/g, '');
+  return { kwota: m?.[2] ?? '', rodzaj: m?.[1] ? 'przychod' : 'wydatek', nazwa: nazwa && nazwa[0].toUpperCase() + nazwa.slice(1), konto_id: konto?.id ?? null, osoba_id: osoba?.id ?? null };
+}

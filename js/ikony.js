@@ -20,6 +20,9 @@ const D = {
   dol: 'M7 10l5 5 5-5',
   prawo: 'M10 7l5 5-5 5',
   wstecz: 'M15 5l-7 7 7 7',
+  przelew: 'M4 8h14l-3-3M20 16H6l3 3',
+  dlon: 'M4 12h16M13 5l7 7-7 7',
+  ptaszek: 'M5 13l5 5 9-11',
   krzyzyk: 'M8 8l8 8M16 8l-8 8',
 };
 export const ikona = (n, rozmiar = 22) => `<svg aria-hidden="true" width="${rozmiar}" height="${rozmiar}" viewBox="0 0 24 24"><path d="${D[n] || D.metka}"/></svg>`;
