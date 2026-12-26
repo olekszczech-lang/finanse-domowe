@@ -1,6 +1,7 @@
 import { wiersze, znajdz, zapisz, kto } from '../dane.js';
 import { esc, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
+import { INSTRUKCJE } from '../instrukcje.js';
 import { dataTxt } from './planowane.js';
 import { wersja } from './ustawienia.js';
 
@@ -43,8 +44,8 @@ addEventListener('hashchange', z => {
   if (!s.tresc && skad !== 'wiecej' && skad !== 'zgloszenia') s.ekran = skad;
 });
 
-/** Nazwy ekranów z menu bocznego (import z app.js byłby kołowy). */
-const ekrany = () => [['', 'Cała aplikacja'], ['dodaj', 'Dodawanie transakcji'], ...[...document.querySelectorAll('#boczne a')].map(a => [a.hash.slice(1), a.querySelector('span').textContent])];
+/** Nazwy ekranów z instrukcji, bo ma je każdy ekran (import z app.js byłby kołowy). */
+const ekrany = () => [['', 'Cała aplikacja'], ...Object.entries(INSTRUKCJE).filter(([id]) => id !== 'poczatek').map(([id, i]) => [id, i.tytul]), ['instrukcje', 'Instrukcje']];
 const nazwaEkranu = id => ekrany().find(e => e[0] === (id || ''))?.[1] || id;
 const lista = status => wiersze('ZGLOSZENIA').filter(z => z.status === status).sort((a, b) => a.dodano < b.dodano ? 1 : -1);
 
