@@ -27,8 +27,9 @@ test('w budżecie domu kieszonkowe liczy się raz, a wydatki dziecka wcale', () 
 });
 
 test('zakup z pieniędzy rodzica i potrącenie z wypłaty: rodzic traci tyle, ile kieszonkowe, a budżet liczy je raz', () => {
-  const zakup = zakupDziecka({ kwota: 300, data: '2026-01-02', nazwa: 'Lody', konto_id: 'dom', kategoria_id: 'kk' }, { osoba_id: 'd', konto_dziecka_id: 'dz' });
+  const zakup = zakupDziecka({ kwota: 300, data: '2026-01-02', nazwa: 'Lody', konto_id: 'dom', kategoria_id: 'kk', platnosc_id: 'paragon:1' }, { osoba_id: 'd', konto_dziecka_id: 'dz' });
   assert.equal(rozliczenie('d', zakup).oddaje, 300);
+  assert.deepEqual(zakup.map(t => t.platnosc_id), ['paragon:1', undefined]);
   assert.deepEqual(bezDrugiejStrony(zakup).map(t => t.konto_id), ['dom']);
   assert.deepEqual(bezDrugiejStrony([zakup[1]]).map(t => t.konto_id), ['dz']);
   const transakcje = [...zakup, ...wyplata, { typ: 'splata-otrzymana', kwota: 300, data: '2026-01-03', konto_id: 'dom', osoba_id: 'd' }];

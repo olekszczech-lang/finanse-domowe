@@ -95,7 +95,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
 - Kieszonkowe to seria w `PLANOWANE` z `konto_dziecka_id`. Wypłata to dwa wpisy z tym samym `id_pary`: `wydatek` rodzica (z `planowana_id`) i `przychod` na koncie dziecka (bez niego, bo termin byłby opłacony dwa razy). Anulowanie i edycja obejmują oba.
-- Zakup dziecka z pieniędzy rodzica to też para z `id_pary`: `pozyczka-udzielona` rodzica (`osoba_id` dziecka) i `wydatek` na koncie dziecka. Oba są poza budżetem. Zwrot to sama `splata-otrzymana` na koncie rodzica, bo saldo dziecka obniżył już zakup.
+- Zakup dziecka z pieniędzy rodzica to też para z `id_pary`: `pozyczka-udzielona` rodzica (`osoba_id` dziecka) i `wydatek` na koncie dziecka. Oba są poza budżetem. `platnosc_id` z paragonu ma tylko strona rodzica. Zwrot to sama `splata-otrzymana` na dowolnym koncie rodzica (`osoba_id` dziecka, bez `id_pary`), bo saldo dziecka obniżył już zakup.
 - Saldo liczy tylko ruchy **po** `data_salda`. Dzięki temu import starszej historii nie zmienia salda.
 - Druga osoba nie dostaje z serwera kont `osoba-1` ani wierszy z ich `konto_id`, dopóki właściciel nie włączy zgody. Moduł z danymi konta musi więc używać pola `konto_id`. Wiersz bez `konto_id` widzą obie osoby.
 - Ustawienie zapisuje właściciel. Druga osoba tylko klucze kończące się na `:osoba-2`.

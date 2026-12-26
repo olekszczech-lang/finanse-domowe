@@ -66,7 +66,8 @@ function cel(k, saldo, p) {
     <small>${brakuje <= 0 ? 'Cel osiągnięty.' : `Brakuje ${kwotaTxt(brakuje, k.waluta)}.${tygodni ? ` Tygodni przy odkładaniu całego kieszonkowego: ${tygodni}.` : ''}`}</small></div>`;
 }
 
-const wybraneKonto = k => { const l = kontaRodzicow(k); return (l.find(x => x.id === panel.konto_id) || l.find(x => x.id === kontoDomyslne()) || l[0])?.id; };
+/** Dziecko oddaje zwykle gotówką, także za zakup kartą, więc zwrot podpowiada portfel. */
+const wybraneKonto = k => { const l = kontaRodzicow(k); return (l.find(x => x.id === panel.konto_id) || (panel.co === 'oddane' && l.find(x => /portfel|gotówk/i.test(x.nazwa) && x.wlasciciel_id === kto.osoba_id)) || l.find(x => x.id === kontoDomyslne()) || l[0])?.id; };
 const wyborKonta = (k, napis) => `<label for="k-konto">${napis}</label><select id="k-konto" name="k_konto" data-zmiana="kontoRodzica">${kontaRodzicow(k).map(x => `<option value="${esc(x.id)}"${x.id === wybraneKonto(k) ? ' selected' : ''}>${esc(x.nazwa)}</option>`).join('')}</select>`;
 
 /** Ile kupili rodzice i co jest jeszcze do oddania. */
@@ -92,7 +93,7 @@ const formularze = {
   oddane: k => `<form data-akcja="oddane" data-id="${esc(k.id)}" novalidate autocomplete="off"><div class="dwa">
     <div><label for="k-ile">Ile oddaje</label><input id="k-ile" name="k_ile" inputmode="decimal" value="${naTekst(zakupy(k).doOddania)}"></div>
     <div>${wyborKonta(k, 'Na które konto')}</div></div><div class="obok"><button class="glowny">Zapisz zwrot</button></div>
-    <small>Saldo dziecka się nie zmieni, bo zakup już je obniżył.</small></form>`,
+    <small>Gotówka trafia na wybrane konto, nawet jeśli zakup był z innego. Saldo dziecka się nie zmieni, bo zakup już je obniżył.</small></form>`,
   lista: k => `<div>${zakupy(k).lista.slice(0, 20).map(t => wpis(t, { akcja: 'edytuj' })).join('')}</div>`,
   cel: k => `<form data-akcja="zapiszCel" data-id="${esc(k.id)}" novalidate autocomplete="off"><div class="dwa">
     <div><label for="k-cel">Na co odkłada</label><input id="k-cel" name="k_cel" maxlength="60" placeholder="np. Hulajnoga" value="${esc(k.cel_nazwa)}"></div>
