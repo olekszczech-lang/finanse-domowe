@@ -48,7 +48,7 @@ export const INSTRUKCJE = {
     ['„W planie do zapłaty jeszcze”', 'To niezapłacone rachunki tego miesiąca i zaległości. Pomarańczowy kolor ostrzega, że na nie zabraknie.'],
   ] },
   skrzynka: { tytul: 'Paragony', kroki: [
-    ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude, który odczytuje paragon i wysyła go tutaj. Tu zatwierdzasz, co ma wejść do finansów.'],
+    ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude, który odczytuje paragon i wysyła go tutaj. Nowe dokumenty pojawiają się same, gdy wrócisz do aplikacji. Tu zatwierdzasz, co ma wejść do finansów.'],
     ['Zatwierdzanie', 'Dotknij paragonu, sprawdź części, kategorie i płatność, a potem wybierz „Zatwierdź”.'],
     ['Czy wydatek się nie podwoi', 'Nie, jeśli w polu „Płatność” wybierzesz pozycję z grupy „Już zapisana”. Aplikacja proponuje ją sama, gdy zgadza się kwota, a daty dzielą najwyżej 3 dni. „Nowy wpis z konta” wybierz tylko wtedy, gdy tej płatności jeszcze nie ma.'],
     ['Kilka rzeczy na jednym paragonie', 'Każda część może mieć inną kategorię, osobę albo zaplanowaną płatność. Suma części musi dać kwotę paragonu.'],
