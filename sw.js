@@ -1,5 +1,5 @@
 // Przy każdej zmianie plików podbij WERSJA, inaczej telefon zostanie przy starych.
-const WERSJA = '0.14.0';
+const WERSJA = '0.15.0';
 const PLIKI = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
@@ -7,7 +7,7 @@ const PLIKI = [
   'js/app.js', 'js/api.js', 'js/budzet.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/instrukcje.js', 'js/krypto.js', 'js/pieniadze.js', 'js/planowane.js', 'js/skrzynka.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js', 'js/wyciagi.js', 'js/pozyczki.js', 'js/analiza.js', 'js/odroczone.js', 'js/kredyty.js',
   'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js',
   'js/ekrany/wpisy.js', 'js/ekrany/dodaj.js', 'js/ekrany/szybkie.js', 'js/ekrany/transakcje.js',
-  'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js', 'js/ekrany/budzet.js', 'js/ekrany/import.js', 'js/ekrany/skrzynka.js', 'js/ekrany/krypto.js', 'js/ekrany/kieszonkowe.js', 'js/ekrany/instrukcje.js', 'js/ekrany/zgloszenia.js', 'js/ekrany/analiza.js', 'js/ekrany/odroczone.js', 'js/ekrany/kredyty.js',
+  'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js', 'js/ekrany/budzet.js', 'js/ekrany/import.js', 'js/ekrany/skrzynka.js', 'js/ekrany/krypto.js', 'js/ekrany/kieszonkowe.js', 'js/ekrany/instrukcje.js', 'js/ekrany/zgloszenia.js', 'js/ekrany/analiza.js', 'js/ekrany/odroczone.js', 'js/ekrany/kredyty.js', 'js/ekrany/dlug.js',
 ];
 // Przedrostek jest własny: pod tym samym adresem github.io mogą działać inne aplikacje.
 const PRZEDROSTEK = 'finanse-domowe-';
