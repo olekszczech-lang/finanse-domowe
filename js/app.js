@@ -15,6 +15,7 @@ import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
+import { ekran as analiza } from './ekrany/analiza.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
 import { ekran as instrukcje, pytajnik } from './ekrany/instrukcje.js';
@@ -27,7 +28,7 @@ import { ekran as zgloszenia } from './ekrany/zgloszenia.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -35,6 +36,7 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['analiza', 'Analiza', 'slupki', 'Wykresy wydatków i planu z różnych okresów'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['kieszonkowe', 'Kieszonkowe', 'dzieci', 'Cotygodniowa wypłata, salda i cele dzieci'],

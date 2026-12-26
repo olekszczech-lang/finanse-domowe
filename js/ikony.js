@@ -13,6 +13,7 @@ const D = {
   kalendarz: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
   lista: 'M5 7h14M5 12h14M5 17h9',
   budzet: 'M12 4a8 8 0 1 0 8 8h-8V4z',
+  slupki: 'M5 20v-7M12 20V4M19 20v-11',
   portfel: 'M4 7h16v12H4zM4 7l11-3v3M16 13h.01',
   cel: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   suwaki: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',

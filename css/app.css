@@ -169,6 +169,45 @@ a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-
 .zg-tresc{white-space:pre-wrap}
 .zg-akcje{padding-bottom:12px}
 
+#widok .k-bez{color:#6E7E84}
+.kolumna{display:flex;flex-direction:column;gap:16px;min-width:0}
+.kafelki{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 12px}
+.kafelki>div,.podzial{display:flex;flex-direction:column}
+.kafelki strong{font-size:20px;line-height:28px}
+.zle{color:var(--uwaga)}
+.rzad .opis progress+small{margin-top:2px}
+.wykres{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.wykres>p{min-height:36px}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;font-weight:600;color:var(--etykieta)}
+.legenda span{display:flex;align-items:center;gap:6px}
+.legenda i{width:10px;height:10px;border-radius:3px;background:currentColor}
+.pole{position:relative;width:100%;height:200px}
+.pole>*{position:absolute;inset:0}
+.os line{stroke:var(--guzik);stroke-width:1}
+.os .zero{stroke:#55646A}
+.os text{fill:var(--cichy);stroke:none;font-size:12px;text-anchor:end;font-variant-numeric:tabular-nums}
+.slupki{left:52px;display:flex}
+.slupki button{flex:1;min-width:0;padding:0 1px;border-radius:6px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.slupki svg{max-width:24px}
+.slupki .para{max-width:44px}
+.slupki rect{fill:currentColor;stroke:none}
+.slupki button[aria-pressed=true]{background:var(--guzik)}
+.slupki span{font-size:12px;line-height:16px;color:var(--cichy);white-space:nowrap}
+.slupki span{width:0;display:flex;justify-content:center}
+.stan{left:52px}
+.stan polyline{stroke:var(--akcent);stroke-width:2}
+.stan rect{fill:transparent;stroke:none}
+.stan circle{fill:var(--akcent);stroke:var(--karta);stroke-width:2;pointer-events:none}
+.stan circle.zle{fill:var(--uwaga)}
+.stan text{fill:var(--cichy);stroke:none;font-size:12px}
+.tabela{width:100%;overflow-x:auto}
+.tabela table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.tabela th,.tabela td{padding:8px 12px 8px 0;text-align:right;font-weight:500;white-space:nowrap;border-bottom:1px solid var(--guzik)}
+.tabela tbody th{white-space:normal;min-width:110px}
+.tabela th:first-child{text-align:left}
+.tabela thead{color:var(--cichy)}
+@media(hover:hover){.slupki button:hover{background:var(--pole)}.stan rect:hover{fill:#FFFFFF1F}}
+
 #boczne,#szybkie{display:none}
 #dolne{position:fixed;inset:auto 0 0;display:flex;align-items:center;padding:6px 8px calc(10px + env(safe-area-inset-bottom));background:var(--menu)}
 #dolne a{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--cichy);text-decoration:none;position:relative}
