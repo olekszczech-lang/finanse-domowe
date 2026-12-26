@@ -1,8 +1,9 @@
 // Wspólne dla ekranów, które pokazują albo zapisują transakcje.
-import { wiersze, znajdz, zapisz, kontaAktywne, ustawienie } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, ustawienie } from '../dane.js';
 import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
+import { zeSplatami, poStatusie } from '../odroczone.js';
 import { kluczKonta } from './ustawienia.js';
 
 export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
@@ -34,7 +35,8 @@ export function wpis(t, dane, wybrany) {
 /** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. tresc: własny napis w dymku. */
 export async function dodajWpisy(pola, inne = [], tresc = '') {
   const dodano = new Date().toISOString();
-  const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })).concat(inne));
+  const zmiany = pola.map(({ id = crypto.randomUUID(), ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } }));
+  const { cofnij } = await zapisz(zeSplatami(zmiany, mapa('KONTA')).concat(inne));
   const [p] = pola, k = znajdz('KONTA', p.konto_id);
   komunikat(`${tresc || `Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}`}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
 }
@@ -49,8 +51,9 @@ export async function ustawStatus(idy, status) {
     if (!d) throw new Error(`Wpis „${t.nazwa}” może zmienić tylko osoba, która widzi oba konta.`);
     wszystkie.add(d.id);
   }
-  const { cofnij } = await zapisz([...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })));
-  komunikat(status === 'anulowana' ? (idy.length > 1 ? 'Anulowano wpisy: ' + idy.length : 'Anulowano wpis') : 'Przywrócono wpis', cofnij);
+  const { inne, uwaga } = poStatusie([...wszystkie].map(id => znajdz('TRANSAKCJE', id)), status, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE') });
+  const { cofnij } = await zapisz([...[...wszystkie].map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status } })), ...inne]);
+  komunikat((status === 'anulowana' ? (idy.length > 1 ? 'Anulowano wpisy: ' + idy.length : 'Anulowano wpis') : 'Przywrócono wpis') + (uwaga && '. ' + uwaga), cofnij);
 }
 
 export function nazwaDnia(d) {

@@ -21,7 +21,7 @@ function konto(k) {
   ${on ? `<div class="szczegoly">
     <form data-akcja="nazwa" data-id="${esc(k.id)}"><label for="kn">Nazwa</label><div class="obok"><input id="kn" name="nazwa" maxlength="60" required value="${esc(k.nazwa)}"><button class="ciemny">Zmień</button></div></form>
     <form data-akcja="popraw" data-id="${esc(k.id)}"><label for="ks">Saldo się nie zgadza?</label><div class="obok"><input id="ks" name="saldo" inputmode="decimal" autocomplete="off" placeholder="Prawdziwe saldo" required><button class="ciemny">Popraw saldo</button></div></form>
-    ${przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' })}
+    ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' })}
     <span class="etykieta">Czyje konto</span>${wybor(wlasciciele(), k.wlasciciel_id, { akcja: 'wlasciciel', id: k.id }, 'Czyje konto')}
     ${przelacznik('Ukryj konto, którego już nie używasz', k.ukryte, { akcja: 'przelacz', id: k.id, pole: 'ukryte' })}
   </div>` : ''}</div>`;

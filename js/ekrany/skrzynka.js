@@ -9,7 +9,8 @@ import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
-import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
+import { zeSplatami } from '../odroczone.js';
+import { otwarteDlaParagonow as otwarte, dataTxt } from './planowane.js';
 import { nazwaMiesiaca } from './transakcje.js';
 
 const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
@@ -188,7 +189,8 @@ export const ekran = {
       const wpis = s.wpis || (rodzaj === 'wpis' ? znajdz('TRANSAKCJE', id) : null);
       if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       if (!wpis && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
-      const { cofnij } = await zapisz(rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)));
+      const zmiany = rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)).map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
+      const { cofnij } = await zapisz(wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA')));
       komunikat(s.wpis ? 'Podzielono: ' + s.nazwa : 'Zatwierdzono: ' + s.nazwa, cofnij);
       const powrot = s.wpis;
       s = null;
