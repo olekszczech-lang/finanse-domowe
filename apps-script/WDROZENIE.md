@@ -42,8 +42,8 @@ Panel „Rozliczenia z mamą” zapisuje na Twoim Dysku plik `finanse-domowe-mos
 
 1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
 2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
-3. Otwórz panel i na dole strony „Panel” kliknij **Wyślij do aplikacji Finanse**. Przy pierwszym razie Claude zapyta o zgodę na zapis na Dysku. Później panel wysyła zmiany sam, gdy jest otwarty.
-4. W aplikacji otwórz **Paragony** i kliknij **Odśwież**.
+3. Otwórz panel i pod przyciskiem „Dodaj paragon lub fakturę” kliknij **Wyślij do aplikacji Finanse**. Przy pierwszym razie Claude zapyta o zgodę na zapis na Dysku. Później panel wysyła każdy zapisany dokument sam. Zanim zamkniesz panel, poczekaj, aż pokaże godzinę wysłania.
+4. W aplikacji otwórz **Paragony**. Dane pobierają się przy każdym powrocie do aplikacji.
 
 ## 7. Krypto: ceny, alerty i konto OKX
 
