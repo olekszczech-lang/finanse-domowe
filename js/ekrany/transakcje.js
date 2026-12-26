@@ -1,6 +1,7 @@
 import { wiersze, znajdz, zapisz } from '../dane.js';
 import { czyLiczySie } from '../pieniadze.js';
 import { uprosc, poKolei, bezDrugiejStrony } from '../transakcje.js';
+import { dodajDni } from '../planowane.js';
 import { esc, komunikat, przycisk, wybor } from '../util.js';
 import { wpis, opcjeKategorii, kategorieDla, nazwaDnia, ustawStatus } from './wpisy.js';
 import { edytuj } from './dodaj.js';
@@ -14,10 +15,10 @@ const RODZAJE = {
   bez: ['Bez kategorii', t => !t.kategoria_id && ['wydatek', 'przychod'].includes(t.typ)],
   anulowane: ['Anulowane', () => true],
 };
-const bezFiltrow = () => ({ rodzaj: 'wszystko', szukaj: '', miesiac: '', konto: '', kategoria: '' });
+const bezFiltrow = () => ({ rodzaj: 'wszystko', szukaj: '', miesiac: '', konto: '', kategoria: '', okres: null });
 let f = bezFiltrow(), ile = 100, zaznaczone = null; // Set w trybie zaznaczania
 
-/** Otwiera listę z filtrami, np. { miesiac, kategoria }. */
+/** Otwiera listę z filtrami, np. { miesiac, kategoria } albo { okres: { od, doDnia } }. */
 export function pokaz(filtry) {
   f = { ...bezFiltrow(), ...filtry };
   ile = 100;
@@ -29,7 +30,7 @@ function znalezione() {
   const szukaj = uprosc(f.szukaj);
   const wKategorii = t => t.kategoria_id === f.kategoria || znajdz('KATEGORIE', t.kategoria_id)?.rodzic_id === f.kategoria;
   return bezDrugiejStrony(wiersze('TRANSAKCJE').filter(t => czyLiczySie(t) === (f.rodzaj !== 'anulowane') && RODZAJE[f.rodzaj][1](t)
-    && (!f.konto || t.konto_id === f.konto) && (!f.miesiac || t.data.startsWith(f.miesiac)) && (!f.kategoria || wKategorii(t))
+    && (!f.konto || t.konto_id === f.konto) && (!f.miesiac || t.data.startsWith(f.miesiac)) && (!f.okres || (t.data >= f.okres.od && t.data <= f.okres.doDnia)) && (!f.kategoria || wKategorii(t))
     && (!szukaj || uprosc(t.nazwa + ' ' + (t.opis || '')).includes(szukaj)))).sort(poKolei);
 }
 
@@ -46,6 +47,9 @@ function lista() {
 const listaFiltru = (nazwa, opis, opcje) => `<select data-zmiana="filtr" data-pole="${nazwa}" aria-label="${opis}"><option value="">${opis}</option>${opcje}</select>`;
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
 export const nazwaMiesiaca = m => new Date(m + '-01T12:00').toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+/** "grudzień 2026" dla pełnego miesiąca, inaczej "1–26 gru 2026". */
+export const zakresTxt = ({ od, doDnia }) => od.endsWith('-01') && od.slice(0, 7) === doDnia.slice(0, 7) && dodajDni(doDnia, 1).endsWith('-01') ? nazwaMiesiaca(od.slice(0, 7))
+  : new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(new Date(od + 'T12:00'), new Date(doDnia + 'T12:00'));
 
 // Pisanie odświeża samą listę, żeby klawiatura telefonu nie znikała.
 document.addEventListener('input', z => {
@@ -64,6 +68,7 @@ export const ekran = {
       ${listaFiltru('miesiac', 'Wszystkie miesiące', miesiace.map(m => opcja(m, nazwaMiesiaca(m), f.miesiac)).join(''))}
       ${listaFiltru('konto', 'Wszystkie konta', wiersze('KONTA').map(k => opcja(k.id, k.nazwa, f.konto)).join(''))}
       ${listaFiltru('kategoria', 'Wszystkie kategorie', opcjeKategorii(obie, f.kategoria))}</div>
+    ${f.okres ? `<div class="obok">${przycisk(`Okres: ${zakresTxt(f.okres)} ✕`, { akcja: 'bezOkresu' })}</div>` : ''}
     <div class="pasek" id="tx-rodzaje">${wybor(Object.entries(RODZAJE).map(([id, [n]]) => [id, n]), f.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj wpisów')}</div>
     ${zaznaczone ? `<section class="karta hurt"><div class="naglowek"><h2 role="status">Zaznaczone: ${zaznaczone.size}</h2>${przycisk('Zakończ', { akcja: 'tryb' })}</div>
       <div class="obok"><select data-zmiana="hurtKategoria" aria-label="Zmień kategorię zaznaczonych"${zaznaczone.size ? '' : ' disabled'}><option value="">Zmień kategorię na…</option>${opcjeKategorii(obie)}</select>
@@ -73,8 +78,9 @@ export const ekran = {
   },
   akcje: {
     edytuj(el) { edytuj(el.dataset.id); },
-    filtr(el) { f[el.dataset.pole] = el.value; ile = 100; zaznaczone &&= new Set(); },
+    filtr(el) { f[el.dataset.pole] = el.value; if (el.dataset.pole === 'miesiac') f.okres = null; ile = 100; zaznaczone &&= new Set(); },
     rodzaj(el) { f.rodzaj = el.dataset.wartosc; ile = 100; zaznaczone &&= new Set(); },
+    bezOkresu() { f.okres = null; ile = 100; zaznaczone &&= new Set(); },
     wyczysc() { f = bezFiltrow(); document.getElementsByName('szukaj_tx')[0].value = ''; },
     starsze() { ile += 200; },
     tryb() { zaznaczone = zaznaczone ? null : new Set(); },
