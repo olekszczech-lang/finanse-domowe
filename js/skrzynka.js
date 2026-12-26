@@ -1,5 +1,5 @@
 // Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
-import { kierunek, czyLiczySie } from './pieniadze.js';
+import { kierunek, czyLiczySie, zakupDziecka } from './pieniadze.js';
 import { ileDni } from './planowane.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
@@ -54,8 +54,8 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   const mama = osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa) === 'mama');
   const paragony = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)).map(p => {
     const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
-    const co = c => c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
-    return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, kwota: -p.kwota,
+    const co = c => c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
+    return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
       czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
   });
   const rozliczenia = most.mama.filter(r => nowe('mama:' + r.miesiac)).map(r => {
@@ -78,19 +78,20 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   return [...rozliczenia, ...paragony.sort((a, b) => b.data.localeCompare(a.data))];
 }
 
-/** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw podobna nazwa. */
+/** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw konto rozpoznane na paragonie, potem podobna nazwa. */
 export function pasujacePlatnosci(p, transakcje, dzis) {
   const blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
-  const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
-  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
+  const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (p.konto_id && t.konto_id !== p.konto_id ? 100 : 0) + (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
+  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
     .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
 }
 
 /**
  * Zmiany dla dane.zapisz(). Z `wpis` dzieli istniejącą płatność: pierwsza część zostaje w jej wierszu, reszta dostaje ten sam `odcisk`,
  * więc suma na koncie się nie zmienia, a ponowny import jej nie powtórzy.
+ * dzieci: osoba_id → { konto_dziecka_id, kategoria_id }. Zakup dziecka dostaje drugi wpis na jego koncie.
  */
-export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwarte) {
+export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwarte, dzieci = new Map()) {
   const zmiany = [], teraz = Date.now(), kwota = sumaCzesci(czesci);
   if (wpis && kwota !== kierunek(wpis.typ) * wpis.kwota) throw new Error('Suma części nie zgadza się z kwotą płatności.');
   // Wiersz z banku zostaje przy części o jego znaku.
@@ -98,8 +99,14 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
   kolejno.forEach((c, i) => {
     const { pola, inne } = rodzajWpisu(c.co, c.znak, otwarte);
     const wspolne = { nazwa, kategoria_id: null, osoba_id: null, ...pola, kwota: c.kwota, platnosc_id: wpis?.platnosc_id || klucz, opis: [c.opis, wpis?.opis].filter(Boolean).join(' · ').slice(0, 200) };
+    const dziecko = pola.typ === 'pozyczka-udzielona' && dzieci.get(pola.osoba_id), dodano = new Date(teraz - i).toISOString();
+    if (dziecko) {
+      const [rodzic, zakup] = zakupDziecka({ kwota: c.kwota, data: wpis?.data || data, nazwa: c.opis?.slice(0, 120) || nazwa, konto_id: wpis?.konto_id || konto_id, kategoria_id: dziecko.kategoria_id }, { osoba_id: pola.osoba_id, konto_dziecka_id: dziecko.konto_dziecka_id });
+      wspolne.id_pary = rodzic.id_pary;
+      zmiany.push({ tabela: 'TRANSAKCJE', pola: { ...zakup, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } });
+    }
     if (wpis && !i) zmiany.push({ tabela: 'TRANSAKCJE', id: wpis.id, pola: wspolne });
-    else zmiany.push({ tabela: 'TRANSAKCJE', pola: { status: 'zapisana', dodano: new Date(teraz - i).toISOString(), konto_id: wpis?.konto_id || konto_id, data: wpis?.data || data, ...wspolne,
+    else zmiany.push({ tabela: 'TRANSAKCJE', pola: { status: 'zapisana', dodano, konto_id: wpis?.konto_id || konto_id, data: wpis?.data || data, ...wspolne,
       ...(wpis?.odcisk ? { odcisk: wpis.odcisk } : {}), ...(wpis?.import_id ? { import_id: wpis.import_id } : {}) }, gdyCofniete: { status: 'anulowana', odcisk: null } });
     zmiany.push(...inne);
   });

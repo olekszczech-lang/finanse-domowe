@@ -5,14 +5,20 @@ import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, sumaCzesci } 
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
-import { esc, dzien, komunikat, przycisk } from '../util.js';
+import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, opcjeKategorii } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie } from './wpisy.js';
+import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
 import { otwarteBezKieszonkowego as otwarte, dataTxt } from './planowane.js';
 import { nazwaMiesiaca } from './transakcje.js';
 
 const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
 let most = null, blad = '', s = null, nr = 0; // s: otwarta pozycja { klucz, nazwa, data, kwota, czesci, cel, wpis }
+const dzieci = () => wiersze('OSOBY').filter(o => o.rola === 'dziecko'), osoby = () => [...osobyRozliczen(), ...dzieci()];
+function kontaDzieci(czesci) {
+  for (const o of dzieci()) if (!kontoDziecka(o) && czesci.some(c => c.co === 'osoba:' + o.id)) throw new Error(`Najpierw załóż konto w Kieszonkowem: ${o.nazwa}.`);
+  return new Map(dzieci().filter(kontoDziecka).map(o => [o.id, { konto_dziecka_id: kontoDziecka(o).id, kategoria_id: kategoriaKieszonkowego() }]));
+}
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
 /** Ostatnia kopia z panelu od razu, świeża po odpowiedzi serwera. */
@@ -54,8 +60,10 @@ export function podziel(id) {
 function otworz(p, wpis) {
   const wpisy = wiersze('TRANSAKCJE'), pasujaca = wpis || pasujacePlatnosci(p, wpisy, dzien())[0];
   const poprzednia = [...wpisy].sort(poKolei).find(t => uprosc(t.nazwa) === uprosc(p.nazwa) && kontaAktywne().some(k => k.id === t.konto_id));
-  s = { ...p, wpis, data: p.data || dzien(), cel: pasujaca ? 'wpis:' + pasujaca.id : 'konto:' + (p.konto_id || poprzednia?.konto_id || kontoDomyslne() || ''),
+  const czynne = kontaAktywne().some(k => k.id === p.konto_id) && p.konto_id;
+  s = { ...p, wpis, data: p.data || dzien(), cel: pasujaca ? 'wpis:' + pasujaca.id : 'konto:' + (czynne || poprzednia?.konto_id || kontoDomyslne() || ''),
     czesci: p.czesci.map(c => ({ ...c, nr: ++nr, kwota: naTekst(c.kwota) })) };
+  s.wybor = s.czesci.find(c => !c.co)?.nr;
 }
 
 const czesci = () => s.czesci.map(c => ({ ...c, kwota: grosze(c.kwota) ?? 0 }));
@@ -69,20 +77,34 @@ document.addEventListener('input', z => {
 });
 addEventListener('hashchange', () => { if (location.hash !== '#skrzynka') s = null; });
 
+/** Kafelki jak przy dodawaniu wpisu. Kategoria z podkategoriami zostaje otwarta, żeby dało się ją doprecyzować. */
+function kafelki(lista, co) {
+  const k = znajdz('KATEGORIE', co), glowna = k?.rodzic_id || co, pod = lista.some(x => x.id === glowna) ? podkategorie(glowna) : [];
+  return `<div class="kafle" role="group" aria-label="Kategoria">${lista.map(x => `<button type="button" aria-pressed="${x.id === glowna}" class="k-${esc(x.grupa)}" data-akcja="co" data-wartosc="${esc(x.id)}">${ikona(x.ikona, 24)}<span>${esc(x.nazwa)}</span></button>`).join('')}</div>
+    ${pod.length ? wybor(pod.map(p => [p.id, p.nazwa]), co, { akcja: 'co' }, 'Podkategoria') : ''}`;
+}
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
 function przeznaczenie({ co, znak }) {
-  const minus = znak < 0, plany = otwarte().filter(w => kierunek(w.p.typ) === znak);
-  return `${opcja('', 'Bez kategorii', co)}
-    ${minus ? '' : `<optgroup label="Przychód">${opcjeKategorii(kategorieDla('przychod'), co)}</optgroup>`}
-    ${osobyRozliczen().length ? `<optgroup label="Rozliczenia">${osobyRozliczen().map(o => opcja('osoba:' + o.id, minus ? dlaKogo(o) : 'Oddaje: ' + o.nazwa, co)).join('')}</optgroup>` : ''}
-    <optgroup label="${minus ? 'Wydatek' : 'Zwrot za zakup'}">${opcjeKategorii(kategorieDla('wydatek'), co)}</optgroup>
-    ${plany.length ? `<optgroup label="Zaplanowane">${plany.map(w => opcja('plan:' + w.klucz, `${w.p.nazwa}, ${dataTxt(w.kiedy)}`, co)).join('')}</optgroup>` : ''}`;
+  const minus = znak < 0, plany = otwarte().filter(w => kierunek(w.p.typ) === znak), grupa = (n, html) => `<span class="etykieta">${n}</span>${html}`;
+  return `<div class="na-co">${minus ? '' : grupa('Przychód', kafelki(kategorieDla('przychod'), co))}
+    ${minus ? kafelki(kategorieDla('wydatek'), co) : ''}
+    ${osoby().length ? grupa('Rozliczenia', wybor(osoby().map(o => ['osoba:' + o.id, minus ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), co, { akcja: 'co' }, 'Rozliczenia')) : ''}
+    ${plany.length ? `<details><summary>Zaplanowane: ${plany.length}</summary>${wybor(plany.map(w => ['plan:' + w.klucz, `${w.p.nazwa}, ${dataTxt(w.kiedy)}`]), co, { akcja: 'co' }, 'Zaplanowane')}</details>` : ''}
+    ${minus ? '' : grupa('Zwrot za zakup', kafelki(kategorieDla('wydatek'), co))}</div>`;
+}
+/** Przycisk z ikoną i nazwą tego, na co idzie część. */
+function naCo(c) {
+  const k = znajdz('KATEGORIE', c.co), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k, [rodzaj] = c.co.split(':');
+  const osoba = rodzaj === 'osoba' && znajdz('OSOBY', c.co.slice(6)), plan = rodzaj === 'plan' && otwarte().find(w => 'plan:' + w.klucz === c.co);
+  const nazwa = k?.nazwa || (osoba && (c.znak < 0 ? dlaKogo(osoba) : 'Oddaje: ' + osoba.nazwa)) || plan?.p?.nazwa || 'Wybierz kategorię';
+  return `<button type="button" class="co-wybor" aria-expanded="${s.wybor === c.nr}" data-akcja="wybierz" data-id="${c.nr}"><i class="${k ? 'k-' + esc(glowna?.grupa) : 'uwaga'}">${ikona(k ? glowna?.ikona : osoba ? 'dlon' : plan ? 'kalendarz' : 'metka', 22)}</i>
+    <span>${esc(nazwa)}${k?.rodzic_id ? `<small>${esc(glowna?.nazwa)}</small>` : ''}</span>${ikona('dol', 18)}</button>`;
 }
 
 /** Pełna nazwa płatności z planu, bo na telefonie lista ją ucina. */
 function opisCzesci({ co, opis }) {
   const w = co.startsWith('plan:') && otwarte().find(x => 'plan:' + x.klucz === co), tekst = w ? `${w.p.nazwa}, termin ${dataTxt(w.termin)}` : opis;
-  return tekst ? `<small>${esc(tekst)}</small>` : '';
+  return `<small>${esc(tekst)}</small>`;
 }
 
 function formularz() {
@@ -90,9 +112,9 @@ function formularz() {
   const nowy = s.cel.startsWith('konto:');
   return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">
     ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
-    ${s.czesci.map(c => `<div class="czesc"><select data-zmiana="co" name="sk_co_${c.nr}" data-id="${c.nr}" aria-label="Na co">${przeznaczenie(c)}</select>
-      <span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">
-      <button type="button" class="kwadrat" data-akcja="usunCzesc" data-id="${c.nr}" aria-label="Usuń część"${s.czesci.length > 1 ? '' : ' disabled'}>${ikona('krzyzyk', 20)}</button>${opisCzesci(c)}</div>`).join('')}
+    ${s.czesci.map(c => `<div class="czesc">${naCo(c)}
+      ${opisCzesci(c)}<span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">
+      <button type="button" class="kwadrat" data-akcja="usunCzesc" data-id="${c.nr}" aria-label="Usuń część"${s.czesci.length > 1 ? '' : ' disabled'}>${ikona('krzyzyk', 20)}</button>${s.wybor === c.nr ? przeznaczenie(c) : ''}</div>`).join('')}
     <div class="obok">${przycisk('Dodaj część', { akcja: 'dodajCzesc' })}</div>
     ${s.wpis ? '' : `<label for="sk-cel">Płatność</label><select id="sk-cel" name="sk_cel" data-zmiana="cel">
       ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, s.cel)).join('')}</optgroup>` : ''}
@@ -104,7 +126,7 @@ function formularz() {
 
 function pozycja(p) {
   const on = s?.klucz === p.klucz, mama = p.rodzaj === 'mama';
-  const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : '');
+  const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : p.konto_id && znajdz('KONTA', p.konto_id) ? ', ' + znajdz('KONTA', p.konto_id).nazwa : '');
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(p.klucz)}"><span class="znak${mama ? ' uwaga' : ''}">${ikona(mama ? 'dlon' : 'paragon')}</span>
     <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(opis)}</small></span><strong>${kwotaTxt(Math.abs(p.kwota))}</strong>${ikona('dol', 20)}</button>${on ? formularz() : ''}</div>`;
 }
@@ -114,7 +136,7 @@ function pewne() {
   const zajete = new Set(), wynik = [];
   for (const p of doDecyzji()) {
     if (p.rodzaj !== 'paragon' || p.czesci.some(c => !c.co)) continue;
-    const wpis = pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).find(t => !zajete.has(t.id));
+    const wpis = pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).find(t => !zajete.has(t.id) && (!p.konto_id || t.konto_id === p.konto_id));
     if (wpis) { zajete.add(wpis.id); wynik.push([p, wpis]); }
   }
   return wynik;
@@ -145,11 +167,17 @@ export const ekran = {
     odswiez: pobierzMost,
     otworz(el) { if (s?.klucz === el.dataset.id) s = null; else otworz(doDecyzji().find(p => p.klucz === el.dataset.id)); },
     zamknij() { s = null; location.hash = '#transakcje'; },
-    co(el) { s.czesci.find(c => c.nr === Number(el.dataset.id)).co = el.value; },
+    wybierz(el) { const id = Number(el.dataset.id); s.wybor = s.wybor === id ? null : id; },
+    co(el) {
+      const c = s.czesci.find(x => x.nr === s.wybor), co = el.dataset.wartosc, k = znajdz('KATEGORIE', co);
+      c.co = c.co === co ? k?.rodzic_id || '' : co;
+      if (c.co && (k?.rodzic_id || !podkategorie(co).length)) s.wybor = null;
+    },
     cel(el) { s.cel = el.value; },
     dodajCzesc() {
       const reszta = zostalo(), znak = Math.sign(s.kwota) || -1;
-      s.czesci.push({ nr: ++nr, co: '', znak, kwota: reszta * znak > 0 ? naTekst(Math.abs(reszta)) : '', opis: '' });
+      s.wybor = ++nr;
+      s.czesci.push({ nr, co: '', znak, kwota: reszta * znak > 0 ? naTekst(Math.abs(reszta)) : '', opis: '' });
     },
     usunCzesc(el) { s.czesci = s.czesci.filter(c => c.nr !== Number(el.dataset.id)); },
     async zatwierdz() {
@@ -160,7 +188,7 @@ export const ekran = {
       const wpis = s.wpis || (rodzaj === 'wpis' ? znajdz('TRANSAKCJE', id) : null);
       if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       if (!wpis && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
-      const { cofnij } = await zapisz(rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte()));
+      const { cofnij } = await zapisz(rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)));
       komunikat(s.wpis ? 'Podzielono: ' + s.nazwa : 'Zatwierdzono: ' + s.nazwa, cofnij);
       const powrot = s.wpis;
       s = null;
@@ -173,7 +201,7 @@ export const ekran = {
     },
     async przywroc() { await zapisz([...pominiete()].map(id => ({ tabela: 'SKRZYNKA', id, pola: { status: null } }))); },
     async pewne() {
-      const l = pewne(), { cofnij } = await zapisz(l.flatMap(([p, wpis]) => rozpisz(p, { wpis }, otwarte())));
+      const l = pewne(), { cofnij } = await zapisz(l.flatMap(([p, wpis]) => rozpisz(p, { wpis }, otwarte(), kontaDzieci(p.czesci))));
       komunikat('Zatwierdzone paragony: ' + l.length, cofnij);
     },
   },
