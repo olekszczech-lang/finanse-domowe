@@ -14,6 +14,8 @@ export const otwarte = (doDnia = dzien(WIDAC_DNI), lista) => wszystkie(doDnia, l
 export const otwarteDlaParagonow = () => otwarte().filter(w => !w.p.konto_dziecka_id && !w.p.konto_do_id);
 /** Dla importu także spłaty zakupów odroczonych, i to wszystkie, bo raty można spłacić przed czasem. */
 export const otwarteDlaImportu = () => [...otwarteDlaParagonow(), ...splatyOdroczone()];
+/** Wszystkie terminy podanych serii, także zapłacone. */
+export const wszystkieTerminy = (lista, doDnia = '9999-12-31') => wszystkie(doDnia, lista);
 export const splatyOdroczone = konto_id => otwarte('9999-12-31', wiersze('PLANOWANE').filter(p => konto_id ? p.konto_do_id === konto_id : p.konto_do_id));
 const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
 const waluta = p => znajdz('KONTA', p.konto_id)?.waluta || 'PLN';
@@ -129,7 +131,7 @@ export const POWTARZANIE = { '': 'Jednorazowo', 'tydzien:1': 'Co tydzień', 'tyd
 const powtarzanie = p => p.powtarzanie ? p.powtarzanie + ':' + (p.co_ile || 1) : '';
 let s = null; // otwarty formularz: { id, rodzaj, nazwa, kwota, termin, powtarzanie, razy, konto_id, kategoria_id, osoba_id, konto_dziecka_id, konto_do_id, kredyt_id… }
 /** Pola serii, których formularz nie pokazuje. Muszą przejść do nowej serii, gdy zmienia się kwota albo termin. */
-const POWIAZANIA = ['konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis'];
+const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis'];
 const powiazania = p => Object.fromEntries(POWIAZANIA.filter(k => p[k]).map(k => [k, p[k]]));
 
 /** Pierwszy termin od dziś, po którym nic jeszcze nie zapłacono ani nie przełożono. */
@@ -220,7 +222,7 @@ export const ekran = {
         if (inny && s.ruszona) {
           if (s.termin < dzien()) throw new Error('Następny termin nie może być w przeszłości.');
           // Zapłacone i zaległe zostają w starej serii, a zmiana zaczyna nową.
-          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }, nowaSeriaDoZapisu({ ...opis, ...plan }));
+          zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(s.nastepny.termin, -1) } }, nowaSeriaDoZapisu({ ...opis, ...plan, seria_id: p.seria_id || p.id }));
         } else {
           zmiany.push({ tabela: 'PLANOWANE', id: p.id, pola: { ...opis, ...(s.ruszona ? {} : plan) } });
           if (opis.konto_id !== p.konto_id) for (const w of wiersze('PLANOWANE_WYJATKI')) if (w.planowana_id === p.id) zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id: w.id, pola: { konto_id: opis.konto_id } });

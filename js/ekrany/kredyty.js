@@ -4,10 +4,12 @@ import { grosze, kwotaTxt } from '../pieniadze.js';
 import { RODZAJE_KREDYTU, procent, odsetki, rataRowna, kapital, reszta } from '../kredyty.js';
 import { czyWplyw } from '../planowane.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
-import { ikona } from '../ikony.js';
 import { kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
 import { otwarte, dataTxt } from './planowane.js';
 import { kontaSplaty } from './odroczone.js';
+import { kartaDlugu } from './dlug.js';
+
+const ZNAKI = { hipoteczny: 'dom', leasing: 'auto', ratalny: 'koszyk' };
 
 let otwarty = null, s = null, n = null; // rozwinięty kredyt, formularz kredytu, nadpłata: { kwota, konto_id, wynik }
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
@@ -26,17 +28,17 @@ function koniec(data, raty) {
   return new Date(Date.UTC(r, m - 1 + raty - 1, 1)).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-function wiersz(k) {
+function karta(k) {
   const on = otwarty === k.id, w = stan(k), { nastepna: t } = w, o = odsetki(w.zostalo, k.oprocentowanie);
   const opis = !w.zostalo ? 'Spłacony' : t ? `Rata ${kwotaTxt(t.zostalo)}, ${dataTxt(t.kiedy)}` : 'Brak rat w Planowanych';
   const dane = [['Oprocentowanie', String(k.oprocentowanie).replace('.', ',') + '%'], ...(t && w.zostalo ? [['Najbliższa rata', `kapitał ${kwotaTxt(Math.max(0, w.rata - o))}, odsetki ${kwotaTxt(Math.min(o, w.rata))}`]] : []),
     ...(w.reszta && w.reszta.raty ? [['Zostało', `${ileRat(w.reszta.raty)}, do: ${koniec(t.kiedy, w.reszta.raty)}`], ['Odsetki do końca', kwotaTxt(w.reszta.odsetki)]] : [])];
-  return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="kredytOtworz" data-id="${esc(k.id)}"><span class="opis"><b>${esc(k.nazwa)}</b><small>${esc(RODZAJE_KREDYTU[k.rodzaj] || RODZAJE_KREDYTU.inny)}<br>${esc(opis)}</small></span><strong>${kwotaTxt(w.zostalo)}</strong>${ikona('dol', 20)}</button>
-  ${on ? `<div class="szczegoly"><dl class="kr-dane">${dane.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
+  const tresc = () => `<dl class="kr-dane">${dane.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
     ${w.reszta === null && w.zostalo ? '<p class="uwaga">Rata nie pokrywa odsetek. Sprawdź oprocentowanie, kapitał i kwotę raty.</p>' : ''}
     <small>To wyliczenie. Bank liczy odsetki co do dnia, więc co jakiś czas przepisz z niego kapitał i oprocentowanie przyciskiem „Zmień”.</small>
     ${n ? nadplata(k, w) : ''}
-    <div class="obok">${n || !w.zostalo ? '' : przycisk('Nadpłata', { akcja: 'kredytNadplata', id: k.id }, 'glowny')}${przycisk('Zmień', { akcja: 'kredytZmien', id: k.id })}<a class="link" href="#planowane">Raty w Planowanych</a></div></div>` : ''}</div>`;
+    <div class="obok">${n || !w.zostalo ? '' : przycisk('Nadpłata', { akcja: 'kredytNadplata', id: k.id }, 'glowny')}${przycisk('Zmień', { akcja: 'kredytZmien', id: k.id })}<a class="link" href="#planowane">Raty w Planowanych</a></div>`;
+  return { strona: 'oddajesz', zostalo: w.zostalo, gotowe: !w.zostalo, html: kartaDlugu({ akcja: 'kredytOtworz', id: k.id, on, znak: ZNAKI[k.rodzaj], nazwa: k.nazwa, opis: `${RODZAJE_KREDYTU[k.rodzaj] || RODZAJE_KREDYTU.inny}. ${opis}`, strona: 'oddajesz', zostalo: w.zostalo, razem: Math.max(k.kwota_poczatkowa || 0, k.kwota), tresc }) };
 }
 function nadplata(k, w) {
   const po = n.wynik && w.reszta && reszta(w.zostalo - n.wynik, k.oprocentowanie, w.rata);
@@ -57,6 +59,7 @@ function formularz() {
     <div class="dwa"><div><label for="c-rodzaj">Rodzaj</label><select id="c-rodzaj" name="c_rodzaj">${opcje(Object.entries(RODZAJE_KREDYTU), s.rodzaj)}</select></div>
     <div><label for="c-nazwa">Nazwa</label><input id="c-nazwa" name="c_nazwa" maxlength="60" placeholder="np. Mieszkanie" value="${esc(s.nazwa)}"></div>
     <div><label for="c-kwota">Kapitał do spłaty</label><input id="c-kwota" name="c_kwota" inputmode="decimal" placeholder="0,00" value="${esc(s.kwota)}"></div>
+    <div><label for="c-poczatek">Kwota na początku</label><input id="c-poczatek" name="c_poczatek" inputmode="decimal" placeholder="niekonieczna" value="${esc(s.poczatek)}"></div>
     <div><label for="c-data">Stan na dzień</label><input id="c-data" name="c_data" type="date" max="${dzien()}" value="${esc(s.data)}"></div>
     <div><label for="c-procent">Oprocentowanie roczne, %</label><input id="c-procent" name="c_procent" inputmode="decimal" placeholder="0 dla rat 0%" value="${esc(s.procent)}"></div></div>
     <small>Kapitał bez przyszłych odsetek znajdziesz w banku, już po wpłatach z tego dnia. Przy oprocentowaniu zmiennym wpisz obecne, a po zmianie popraw razem z kapitałem.</small>
@@ -69,10 +72,7 @@ function formularz() {
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'kredytZamknij' })}${s.id ? przycisk('Usuń kredyt', { akcja: 'kredytUsun' }) : ''}</div></form>`;
 }
 export const formularzKredytu = () => s ? formularz() : przycisk('Dodaj kredyt', { akcja: 'kredytNowy' });
-export function kartaKredytow() {
-  const l = aktywne();
-  return l.length ? `<section class="karta lista"><div class="naglowek"><h2>Kredyty</h2></div>${l.map(wiersz).join('')}</section>` : '';
-}
+export const kartyKredytow = () => aktywne().map(karta);
 
 document.addEventListener('input', z => {
   if (s && z.target.closest('#kredyt') && z.target.name) s[z.target.name.slice(2)] = z.target.value;
@@ -88,11 +88,11 @@ const kwotaNadplaty = k => {
 };
 export const akcjeKredytow = {
   kredytOtworz(el) { otwarty = otwarty === el.dataset.id ? null : el.dataset.id; n = null; },
-  kredytNowy() { s = { id: null, rodzaj: 'hipoteczny', nazwa: '', kwota: '', data: dzien(), procent: '', seria: '', raty: '', rata: '', termin: dzien(30), konto_id: kontaSplaty()[0]?.[0] || '', kategoria_id: '' }; },
+  kredytNowy() { s = { id: null, rodzaj: 'hipoteczny', nazwa: '', kwota: '', poczatek: '', data: dzien(), procent: '', seria: '', raty: '', rata: '', termin: dzien(30), konto_id: kontaSplaty()[0]?.[0] || '', kategoria_id: '' }; },
   kredytZmien(el) {
     const k = znajdz('KREDYTY', el.dataset.id);
     akcjeKredytow.kredytNowy();
-    Object.assign(s, { id: k.id, rodzaj: k.rodzaj, nazwa: k.nazwa, kwota: naTekst(stan(k).zostalo), procent: String(k.oprocentowanie).replace('.', ',') });
+    Object.assign(s, { id: k.id, rodzaj: k.rodzaj, nazwa: k.nazwa, kwota: naTekst(stan(k).zostalo), poczatek: naTekst(Math.max(k.kwota_poczatkowa || 0, k.kwota)), procent: String(k.oprocentowanie).replace('.', ',') });
     scrollTo(0, 0);
   },
   kredytZamknij() { s = null; },
@@ -108,9 +108,10 @@ export const akcjeKredytow = {
     n = null;
   },
   async kredytZapisz() {
-    const nazwa = s.nazwa.trim(), kwota = grosze(s.kwota), opr = procent(s.procent || '0'), id = s.id || crypto.randomUUID(), zmiany = [];
+    const nazwa = s.nazwa.trim(), kwota = grosze(s.kwota), poczatek = s.poczatek.trim() ? grosze(s.poczatek) || 0 : null, opr = procent(s.procent || '0'), id = s.id || crypto.randomUUID(), zmiany = [];
     if (!nazwa) throw new Error('Podaj nazwę kredytu.');
     if (!(kwota > 0)) throw new Error('Wpisz, ile kapitału zostało do spłaty.');
+    if (poczatek !== null && !(poczatek >= kwota)) throw new Error('Kwota na początku nie może być mniejsza niż to, co zostało.');
     if (opr === null) throw new Error('Wpisz oprocentowanie na przykład tak: 7,25.');
     if (!s.data || s.data > dzien()) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę stanu.');
     let konto_id = serie(s.id)[0]?.konto_id;
@@ -126,7 +127,7 @@ export const akcjeKredytow = {
       konto_id = s.konto_id;
       zmiany.push({ tabela: 'PLANOWANE', pola: { nazwa: 'Rata: ' + nazwa, typ: 'wydatek', kwota: rata, konto_id, kategoria_id: s.kategoria_id || null, osoba_id: null, termin: s.termin, powtarzanie: 'miesiac', co_ile: 1, liczba_rat: raty, kredyt_id: id, status: 'aktywna' }, gdyCofniete: { status: 'anulowana' } });
     }
-    zmiany.unshift({ tabela: 'KREDYTY', id, pola: { nazwa, rodzaj: s.rodzaj, kwota, data_stanu: s.data, oprocentowanie: opr, konto_id, status: 'aktywny' }, gdyCofniete: { status: 'anulowana' } });
+    zmiany.unshift({ tabela: 'KREDYTY', id, pola: { nazwa, rodzaj: s.rodzaj, kwota, kwota_poczatkowa: poczatek, data_stanu: s.data, oprocentowanie: opr, konto_id, status: 'aktywny' }, gdyCofniete: { status: 'anulowana' } });
     const { cofnij } = await zapisz(zmiany);
     s = null; otwarty = id;
     komunikat('Zapisano: ' + nazwa, cofnij);

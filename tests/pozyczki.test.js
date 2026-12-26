@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pokrycie, zmianaKwoty, calyZakup } from '../js/pozyczki.js';
+import { pokrycie, zmianaKwoty, calyZakup, rozliczoneWczesniej, postep } from '../js/pozyczki.js';
 import { rozliczenie, ruch } from '../js/pieniadze.js';
 
 const p = (id, kwota, data, r) => ({ id, osoba_id: 'o', typ: 'pozyczka-udzielona', kwota, data, ...r });
@@ -46,4 +46,21 @@ test('zakup dziecka: mniejsza kwota do oddania obniża też wydatek na jego konc
   assert.deepEqual([saldo('dom'), saldo('dz'), m.get('wlasne:r').kategoria_id], [-1000, -700, 'kk']);
   zmien(0);
   assert.deepEqual([saldo('dom'), saldo('dz'), m.get('r').typ, m.get('r').id_pary], [-1000, 0, 'wydatek', null]);
+});
+
+test('rozliczone wcześniej zamyka dług bez ruchu na koncie i nie zabiera zwrotów innym wpisom', () => {
+  let l = [p('a', 100, '2026-01-01'), p('b', 200, '2026-01-02'), p('c', 300, '2026-01-03'), z('z', 50, '2026-01-04')];
+  const przed = l.reduce((s, t) => s + ruch(t), 0), oznacz = idy => { for (const x of rozliczoneWczesniej(pokrycie('o', 'pozyczka-udzielona', l).pozyczki.filter(y => idy.includes(y.t.id)))) l = l.map(t => t.id === x.id ? { ...t, ...x.pola } : t); };
+  oznacz(['a', 'c']);
+  assert.deepEqual(zostalo(l), [0, 200, 0]);
+  assert.equal(rozliczenie('o', l).oddaje, 200);
+  assert.equal(l.reduce((s, t) => s + ruch(t), 0), przed);
+  l = l.map(t => t.id === 'c' ? { ...t, kwota_rozliczona: null } : t);
+  assert.deepEqual(zostalo(l), [0, 200, 300]);
+  assert.deepEqual(zostalo([p('a', 40, '2026-01-01', { kwota_rozliczona: 100 }), p('b', 10, '2026-01-02')]), [0, 10], 'zmniejszona kwota nie robi nadpłaty');
+});
+
+test('postęp serii: częściowe wpłaty, zaległe i pominięte', () => {
+  const w = (kiedy, kwota, zaplacono, otwarte) => ({ kiedy, kwota, zaplacono, zostalo: Math.max(0, kwota - zaplacono), otwarte });
+  assert.deepEqual(postep([w('2026-01-01', 100, 110, false), w('2026-02-01', 100, 30, true), w('2026-03-01', 100, 0, false), w('2026-04-01', 100, 0, true)], '2026-02-15'), { zostalo: 170, razem: 310, zalega: 70 });
 });

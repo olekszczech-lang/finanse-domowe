@@ -132,6 +132,9 @@ progress::-webkit-progress-bar{background:var(--guzik)}
 progress::-webkit-progress-value{background:currentColor;border-radius:6px}
 progress::-moz-progress-bar{background:currentColor;border-radius:6px}
 .opis progress{height:6px;margin-top:4px}
+.dlug{display:flex;flex-direction:column;gap:6px}
+.dlug-kwota{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dlug-kwota strong{font-size:20px}
 .filar{display:flex;flex-direction:column;gap:6px}
 .miesiac{display:flex;align-items:center;gap:12px;max-width:360px}
 .miesiac h2{flex:1;text-align:center}

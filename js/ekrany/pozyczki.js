@@ -1,14 +1,14 @@
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
-import { grosze, kwotaTxt, rozliczenie, czyLiczySie } from '../pieniadze.js';
-import { wystapienia } from '../planowane.js';
-import { ZWROT, pokrycie, wybraneW, calyZakup, zmianaKwoty } from '../pozyczki.js';
-import { esc, dzien, komunikat, przycisk } from '../util.js';
+import { grosze, kwotaTxt, rozliczenie, doOddania, czyLiczySie } from '../pieniadze.js';
+import { ZWROT, pokrycie, postep, rozliczoneWczesniej, wybraneW, calyZakup, zmianaKwoty } from '../pozyczki.js';
+import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { osobyRozliczen, kontoDomyslne, dodajWpisy } from './wpisy.js';
-import { dataTxt } from './planowane.js';
+import { otwarte, wszystkieTerminy, dataTxt } from './planowane.js';
+import { kartaDlugu } from './dlug.js';
 import { edytuj } from './dodaj.js';
 import { kartyOdroczonych, dodajOdroczone, akcjeOdroczonych } from './odroczone.js';
-import { kartaKredytow, formularzKredytu, akcjeKredytow } from './kredyty.js';
+import { kartyKredytow, formularzKredytu, akcjeKredytow } from './kredyty.js';
 
 const RODZAJE = { 'pozyczka-udzielona': 'Pożyczasz komuś', 'splata-otrzymana': 'Ktoś oddaje Tobie', 'pozyczka-otrzymana': 'Ktoś pożycza Tobie', 'splata-oddana': 'Oddajesz komuś' };
 let s = null; // otwarty formularz; id: poprawiany zwrot, wybrane: id zakupów, reczna: kwota wpisana ręcznie
@@ -16,51 +16,62 @@ let s = null; // otwarty formularz; id: poprawiany zwrot, wybrane: id zakupów, 
 // shortcut: tylko złotówki; inne waluty dojdą razem z kursami.
 const wZlotowkach = t => (znajdz('KONTA', t.konto_id)?.waluta || 'PLN') === 'PLN';
 
-/** Zaplanowane spłaty: ile zostało, gdy znamy liczbę rat, i ile z tego zalega. */
-function zPlanu(osoba_id) {
-  const plan = wiersze('PLANOWANE').filter(p => p.osoba_id === osoba_id && p.typ === 'splata-oddana' && p.status !== 'anulowana' && wZlotowkach(p));
-  const suma = l => l.reduce((x, w) => x + w.zostalo, 0), policz = (l, doDnia) => wystapienia(l, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia).filter(w => w.otwarte);
-  const skonczone = p => !p.powtarzanie || p.liczba_rat || p.koniec;
-  const razem = policz(plan.filter(skonczone), '9999-12-31'), stale = plan.filter(p => !skonczone(p));
-  return { zostalo: suma(razem), zalega: suma(policz(plan, dzien(-1))), ostatnia: stale.length ? null : razem.at(-1)?.kiedy, stale };
-}
-
 // Dzieci oddają za zakupy, które zapisało Kieszonkowe. Nowy taki zakup dodaje się tam, bo obniża też saldo dziecka.
 const dzieci = () => wiersze('OSOBY').filter(o => o.rola === 'dziecko');
 const kontoDziecka = k => dzieci().some(o => o.id === k.wlasciciel_id);
-const wpisyOsob = () => wiersze('TRANSAKCJE').filter(wZlotowkach);
+/** Raty kredytu nie spłacają innych pożyczek od tej samej osoby. */
+const wpisyOsob = () => wiersze('TRANSAKCJE').filter(t => wZlotowkach(t) && !znajdz('PLANOWANE', t.planowana_id)?.kredyt_id);
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
-let otwarta = null, zakup = null, historia = false; // rozwinięte: `${osoba}|${typ pożyczki}`, id zakupu, czy widać rozliczone
+let otwarta = null, zakup = null, historia = false; // rozwinięte: `${osoba}|${typ pożyczki}` albo id serii, id zakupu, czy widać rozliczone
+let zaznaczone = null; // Set id wpisów, gdy wybierasz rozliczone wcześniej
+let zakladka = null, strona = ''; // null: ta, w której coś jest; strona: '' | 'oddaje' | 'oddajesz'
 
-function osoba(o) {
-  const wpisy = wpisyOsob(), r = rozliczenie(o.id, wpisy), plan = zPlanu(o.id), oddajesz = Math.max(r.oddajesz, plan.zostalo);
-  const opis = [plan.zalega && 'zaległe ' + kwotaTxt(plan.zalega), plan.ostatnia && 'ostatnia rata ' + dataTxt(plan.ostatnia), ...plan.stale.map(p => `${p.nazwa}: ${kwotaTxt(p.kwota)}, bez podanej liczby rat`)].filter(Boolean).join(', ');
-  const ma = typ => wpisy.some(t => t.osoba_id === o.id && t.typ === typ && czyLiczySie(t)), winien = oddajesz || plan.stale.length || plan.zalega;
-  return {
-    oddaje: r.oddaje && wiersz(o, 'pozyczka-udzielona', r.oddaje, ''), oddajesz: winien && wiersz(o, 'pozyczka-otrzymana', oddajesz, opis),
-    rozliczone: [!r.oddaje && ma('pozyczka-udzielona') && wiersz(o, 'pozyczka-udzielona', 0, 'Wszystko oddane Tobie'), !winien && ma('pozyczka-otrzymana') && wiersz(o, 'pozyczka-otrzymana', 0, 'Wszystko oddane przez Ciebie')],
-  };
+/** Karty rat od osób: jedna na serię z Planowanych. Raty kredytu pokazuje jego karta. */
+function kartyRat() {
+  const grupy = new Map();
+  for (const p of wiersze('PLANOWANE')) if (p.typ === 'splata-oddana' && p.osoba_id && !p.kredyt_id && p.status !== 'anulowana' && wZlotowkach(p)) grupy.set(p.seria_id || p.id, [...(grupy.get(p.seria_id || p.id) || []), p]);
+  return [...grupy].map(([id, serie]) => {
+    // Bez liczby rat nie ma całości, więc liczy się tylko to, co już zalega.
+    const bezKonca = serie.some(p => p.powtarzanie && !p.liczba_rat && !p.koniec), terminy = wszystkieTerminy(serie, bezKonca ? dzien() : undefined), w = postep(terminy, dzien());
+    const p = serie.at(-1), o = znajdz('OSOBY', p.osoba_id), nastepna = otwarte(dzien(400), serie)[0], idy = new Set(serie.map(x => x.id));
+    const opis = [o?.nazwa, w.zalega && 'zaległe ' + kwotaTxt(w.zalega), nastepna && `rata ${kwotaTxt(nastepna.zostalo)}, ${dataTxt(nastepna.kiedy)}`, bezKonca ? 'bez podanej liczby rat' : w.zostalo && 'ostatnia ' + dataTxt(terminy.filter(x => x.otwarte).at(-1).kiedy)].filter(Boolean).join(', ');
+    const wplaty = () => wiersze('TRANSAKCJE').filter(t => idy.has(t.planowana_id) && czyLiczySie(t)).sort((a, b) => b.data.localeCompare(a.data));
+    const tresc = () => `<div><span class="etykieta">Wpłaty</span>${wplaty().slice(0, 12).map(t => `<button type="button" class="rzad" data-akcja="edytuj" data-id="${esc(t.id)}"><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}</small></span><strong>${kwotaTxt(t.kwota)}</strong></button>`).join('') || '<p class="cichy">Nie ma jeszcze zapisanych wpłat.</p>'}</div>
+      <small>Żeby pasek pokazał też raty sprzed aplikacji, wybierz „Dodaj kredyt”, wskaż tę ratę i podaj kwotę na początku.</small><a class="link" href="#planowane">Raty w Planowanych</a>`;
+    return { osoba_id: p.osoba_id, strona: 'oddajesz', zostalo: w.zostalo, gotowe: !w.zostalo && !nastepna, html: kartaDlugu({ akcja: 'otworz', id, on: otwarta === id, znak: 'kalendarz', nazwa: p.nazwa, opis, strona: 'oddajesz', zostalo: w.zostalo, razem: bezKonca ? 0 : w.razem, tresc }) };
+  });
 }
-function wiersz(o, typ, kwota, opis) {
-  const klucz = o.id + '|' + typ, on = otwarta === klucz, { pozyczki, zwroty } = pokrycie(o.id, typ, wpisyOsob());
-  const otwarte = pozyczki.filter(p => p.zostalo), zamkniete = pozyczki.filter(p => !p.zostalo).reverse();
-  opis ||= otwarte.length ? 'Wpisy do rozliczenia: ' + otwarte.length : '';
-  return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(klucz)}"><span class="opis"><b>${esc(o.nazwa)}</b>${opis ? `<small>${esc(opis)}</small>` : ''}</span><strong>${kwota ? kwotaTxt(kwota) : ''}</strong>${ikona('dol', 20)}</button>
-  ${on ? `<div class="szczegoly">${otwarte.length ? `<div class="obok">${przycisk('Zapisz zwrot', { akcja: 'zwrot', id: o.id, typ }, 'glowny')}</div>` : ''}
+/** Karty pojedynczych pożyczek z osobą. wRatach: ile z długu wobec niej jest już w ratach, żeby nie liczyć go drugi raz. */
+function kartyOsoby(o, wRatach) {
+  const wpisy = wpisyOsob(), r = rozliczenie(o.id, wpisy);
+  return Object.keys(ZWROT).filter(typ => wpisy.some(t => t.osoba_id === o.id && t.typ === typ && czyLiczySie(t))).map(typ => {
+    const klucz = o.id + '|' + typ, on = otwarta === klucz, mnie = typ === 'pozyczka-udzielona', pokryte = mnie ? 0 : Math.min(wRatach, r.oddajesz), zostalo = (mnie ? r.oddaje : r.oddajesz) - pokryte;
+    const p = pokrycie(o.id, typ, wpisy), otwarte = p.pozyczki.filter(x => x.zostalo);
+    const opis = [otwarte.length ? 'Wpisy do rozliczenia: ' + otwarte.length : 'Wszystko rozliczone', pokryte && `w ratach ${kwotaTxt(pokryte)}, zakładka Długoterminowo`].filter(Boolean).join(', ');
+    return { strona: mnie ? 'oddaje' : 'oddajesz', zostalo, gotowe: !otwarte.length, html: kartaDlugu({ akcja: 'otworz', id: klucz, on, nazwa: o.nazwa, opis, strona: mnie ? 'oddaje' : 'oddajesz', zostalo, razem: pokryte ? 0 : otwarte.reduce((x, y) => x + y.t.kwota, 0), tresc: () => rozwinieta(o, typ, p, otwarte) }) };
+  });
+}
+function rozwinieta(o, typ, { pozyczki, zwroty }, otwarte) {
+  const zamkniete = pozyczki.filter(p => !p.zostalo).reverse(), suma = zaznaczone && otwarte.filter(p => zaznaczone.has(p.t.id)).reduce((x, p) => x + p.zostalo, 0);
+  if (zaznaczone && otwarte.length) return `<b>Co jest już rozliczone?</b><small>Zaznaczone znikną z długu, ale na konto nic nie wpłynie ani z niego nie zejdzie. Jeśli pieniądze przeszły przez konto, wybierz „Zapisz zwrot”.</small>
+    <div role="group" aria-label="Rozliczone wcześniej">${otwarte.map(p => doZaznaczenia(p, zaznaczone.has(p.t.id), 'rozliczony')).join('')}</div>
+    <div class="obok">${przycisk(`Oznacz jako rozliczone${suma ? ': ' + kwotaTxt(suma) : ''}`, { akcja: 'rozlicz', id: o.id, typ }, 'glowny')}${przycisk('Zaznacz wszystkie', { akcja: 'rozliczoneWszystkie', id: o.id, typ })}${przycisk('Zamknij', { akcja: 'rozliczoneZamknij' })}</div>`;
+  return `${otwarte.length ? `<div class="obok">${przycisk('Zapisz zwrot', { akcja: 'zwrot', id: o.id, typ }, 'glowny')}${przycisk('Zaznacz rozliczone wcześniej', { akcja: 'rozliczoneWybor' })}</div>` : ''}
     <div>${otwarte.map(p => pozyczka(p, o, typ)).join('') || '<p class="cichy">Nie ma pojedynczych wpisów do rozliczenia.</p>'}</div>
     ${zamkniete.length || zwroty.length ? przycisk(historia ? 'Ukryj historię' : 'Pokaż zwroty i rozliczone', { akcja: 'historia' }) : ''}
     ${historia && zwroty.length ? `<div><span class="etykieta">Zwroty</span>${[...zwroty].reverse().map(zwrot).join('')}</div>` : ''}
-    ${historia && zamkniete.length ? `<div><span class="etykieta">Rozliczone</span>${zamkniete.map(p => pozyczka(p, o, typ)).join('')}</div>` : ''}</div>` : ''}</div>`;
+    ${historia && zamkniete.length ? `<div><span class="etykieta">Rozliczone</span>${zamkniete.map(p => pozyczka(p, o, typ)).join('')}</div>` : ''}`;
 }
+const doZaznaczenia = ({ t, zostalo }, on, akcja) => `<button type="button" class="rzad wpis" aria-pressed="${on}" data-akcja="${akcja}" data-id="${esc(t.id)}"><span class="znak">${ikona(on ? 'ptaszek' : 'dlon')}</span><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}</small></span><strong>${kwotaTxt(zostalo)}</strong></button>`;
 const gdzie = t => [dataTxt(t.data), znajdz('KONTA', t.konto_id)?.nazwa].filter(Boolean).join(', ');
 
 function pozyczka({ t, zostalo, zwroty }, o, typ) {
-  const on = zakup === t.id, calosc = calyZakup(t, mapa('TRANSAKCJE')), oddane = t.kwota - zostalo;
-  const uwagi = [calosc > t.kwota && `do zwrotu ${kwotaTxt(t.kwota)} z ${kwotaTxt(calosc)}`, oddane > 0 && zostalo > 0 && `oddane ${kwotaTxt(oddane)}`].filter(Boolean).join(', ');
+  const on = zakup === t.id, calosc = calyZakup(t, mapa('TRANSAKCJE')), wczesniej = t.kwota - doOddania(t), oddane = t.kwota - wczesniej - zostalo;
+  const uwagi = [calosc > t.kwota && `do zwrotu ${kwotaTxt(t.kwota)} z ${kwotaTxt(calosc)}`, oddane > 0 && zostalo > 0 && `oddane ${kwotaTxt(oddane)}`, wczesniej > 0 && `rozliczone wcześniej ${kwotaTxt(wczesniej)}`].filter(Boolean).join(', ');
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="zakup" data-id="${esc(t.id)}"><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}${uwagi ? '<br>' + esc(uwagi) : ''}</small></span><strong>${kwotaTxt(zostalo || t.kwota)}</strong>${ikona('dol', 20)}</button>
   ${on ? `<div class="szczegoly">${zwroty.length ? `<small>Zwroty: ${esc(zwroty.map(z => `${kwotaTxt(z.kwota)} (${dataTxt(z.t.data)})`).join(', '))}</small>` : ''}
     ${typ === 'pozyczka-udzielona' ? `<form data-akcja="kwota" data-id="${esc(t.id)}" novalidate autocomplete="off"><label for="z-ile">Ile z ${kwotaTxt(calosc)} ma wrócić</label><div class="obok"><input id="z-ile" name="z_ile" inputmode="decimal" value="${naTekst(t.kwota)}"><button class="ciemny">Zmień kwotę</button></div><small>Reszta stanie się Twoim wydatkiem i wejdzie do budżetu. Wpisz 0, jeśli nic nie ma wracać.</small></form>` : ''}
-    <div class="obok">${zostalo ? przycisk('Zwrot tylko za to', { akcja: 'zwrot', id: o.id, typ, zakup: t.id }) : ''}${przycisk('Otwórz wpis', { akcja: 'edytuj', id: t.id })}</div></div>` : ''}</div>`;
+    <div class="obok">${zostalo ? przycisk('Zwrot tylko za to', { akcja: 'zwrot', id: o.id, typ, zakup: t.id }) : ''}${wczesniej ? przycisk('Cofnij rozliczenie', { akcja: 'nierozliczone', id: t.id }) : ''}${przycisk('Otwórz wpis', { akcja: 'edytuj', id: t.id })}</div></div>` : ''}</div>`;
 }
 const zwrot = ({ t, za, wolne }) => `<div class="pozycja"><div class="rzad"><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}<br>${za.length ? 'Za: ' + esc(za.map(x => `${x.t.nazwa} ${kwotaTxt(x.kwota)}`).join(', ')) : 'Nieprzypisany'}${za.length && wolne ? `, nadpłata ${kwotaTxt(wolne)}` : ''}</small></span><strong>${kwotaTxt(t.kwota)}</strong></div>
     <div class="obok">${przycisk('Wybierz, za co', { akcja: 'przypisz', id: t.id })}${przycisk('Otwórz wpis', { akcja: 'edytuj', id: t.id })}</div></div>`;
@@ -83,7 +94,7 @@ function policzKwote() {
 function wyborZakupow() {
   const lista = doWyboru();
   if (!lista.length) return s.id ? '<p class="cichy">Nie ma wpisów do przypisania.</p>' : '';
-  return `<div role="group" aria-label="Za co jest ten zwrot"><span class="etykieta">Za co jest ten zwrot</span>${lista.map(({ t, zostalo }) => `<button type="button" class="rzad wpis" aria-pressed="${s.wybrane.has(t.id)}" data-akcja="zaznacz" data-id="${esc(t.id)}"><span class="znak">${ikona(s.wybrane.has(t.id) ? 'ptaszek' : 'dlon')}</span><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}</small></span><strong>${kwotaTxt(zostalo)}</strong></button>`).join('')}</div>
+  return `<div role="group" aria-label="Za co jest ten zwrot"><span class="etykieta">Za co jest ten zwrot</span>${lista.map(p => doZaznaczenia(p, s.wybrane.has(p.t.id), 'zaznacz')).join('')}</div>
     <small>Gdy kwota zwrotu jest mniejsza niż zaznaczone wpisy, zamyka je od najstarszego. Nadwyżka przechodzi na pozostałe.</small>`;
 }
 
@@ -99,7 +110,7 @@ const formularz = () => s.id ? `<form id="pozyczka" class="karta waska" data-akc
     <small>Pożyczki i zwroty są poza budżetem 50/30/20. Raty z terminami dodasz w <a href="#planowane">Planowanych</a>.</small>
     <div class="obok"><button class="glowny">Zapisz</button>${przycisk('Zamknij', { akcja: 'zamknij' })}</div></form>`;
 document.addEventListener('input', z => { if (s && z.target.closest('#pozyczka') && z.target.name) { s[z.target.name.slice(2)] = z.target.value; if (z.target.name === 'z_kwota') s.reczna = z.target.value !== ''; } });
-addEventListener('hashchange', () => { s = null; if (location.hash !== '#dodaj' && location.hash !== '#pozyczki') { otwarta = zakup = null; historia = false; } });
+addEventListener('hashchange', () => { s = null; if (location.hash !== '#dodaj' && location.hash !== '#pozyczki') { otwarta = zakup = zaznaczone = zakladka = null; historia = false; strona = ''; } });
 const nowy = () => ({ id: null, wybrane: new Set(), reczna: false, typ: 'pozyczka-udzielona', osoba_id: osobyRozliczen()[0]?.id || '', nowa: '', kwota: '', data: dzien(), konto_id: kontaAktywne().find(k => k.id === kontoDomyslne() && (k.waluta || 'PLN') === 'PLN' && !kontoDziecka(k))?.id || kontaAktywne().find(k => (k.waluta || 'PLN') === 'PLN' && !kontoDziecka(k))?.id });
 
 const rozlicza = () => doWyboru().map(p => p.t.id).filter(id => s.wybrane.has(id)).join(',') || null;
@@ -107,14 +118,39 @@ const rozlicza = () => doWyboru().map(p => p.t.id).filter(id => s.wybrane.has(id
 export const ekran = {
   tytul: 'Pożyczki',
   render() {
-    const osoby = [...osobyRozliczen(), ...dzieci()].map(osoba), rozliczone = osoby.flatMap(o => o.rozliczone).filter(Boolean), lista = (tytul, w, pusto) => `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div>${w.filter(Boolean).join('') || `<p class="pusto">${pusto}</p>`}</section>`;
-    return `${s ? formularz() : ''}<div class="obok">${s ? '' : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}${formularzKredytu()}${dodajOdroczone()}</div>
-    <div class="siatka">${kartyOdroczonych()}${kartaKredytow()}${lista('Inni oddają Tobie', osoby.map(o => o.oddaje), 'Nikt nie jest Ci nic winien.')}${lista('Ty oddajesz', osoby.map(o => o.oddajesz), 'Nie masz pożyczek do oddania.')}${rozliczone.length ? lista('Rozliczone', rozliczone) : ''}</div>`;
+    const raty = kartyRat(), wRatach = id => raty.filter(r => r.osoba_id === id).reduce((x, r) => x + r.zostalo, 0);
+    const krotkie = [...osobyRozliczen(), ...dzieci()].flatMap(o => kartyOsoby(o, wRatach(o.id))), dlugie = [...kartyKredytow(), ...raty, ...kartyOdroczonych()];
+    const czynne = l => l.filter(k => !k.gotowe), dluga = zakladka ? zakladka === 'dlugo' : !czynne(krotkie).length && dlugie.length > 0;
+    const lista = (dluga ? dlugie : krotkie).filter(k => !strona || k.strona === strona), biezace = czynne(lista), gotowe = lista.filter(k => k.gotowe);
+    const suma = co => biezace.filter(k => k.strona === co).reduce((x, k) => x + k.zostalo, 0), saldo = suma('oddaje') - suma('oddajesz');
+    return `${wybor([['krotko', 'Jednorazowo'], ['dlugo', 'Długoterminowo']], dluga ? 'dlugo' : 'krotko', { akcja: 'zakladka' }, 'Rodzaj pożyczek')}
+    <div class="duza"><span class="etykieta">${saldo > 0 ? 'Do odzyskania' : saldo < 0 ? 'Do oddania' : 'Bilans'}</span><strong>${kwotaTxt(Math.abs(saldo))}</strong>${suma('oddaje') && suma('oddajesz') ? `<small>Oddają Ci ${kwotaTxt(suma('oddaje'))}, oddajesz ${kwotaTxt(suma('oddajesz'))}.</small>` : ''}</div>
+    ${wybor([['', 'Wszystko'], ['oddaje', 'Oddają Tobie'], ['oddajesz', 'Oddajesz']], strona, { akcja: 'strona' }, 'Kto oddaje')}
+    ${s ? formularz() : ''}<div class="obok">${dluga ? formularzKredytu() + dodajOdroczone() : s ? '' : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}</div>
+    <div class="siatka">${biezace.map(k => k.html).join('') || `<section class="karta"><p class="pusto">${dluga ? 'Nie ma tu długów. Dodaj kredyt albo Allegro Pay, a raty dla konkretnej osoby zaplanuj w <a href="#planowane">Planowanych</a>.' : 'Nie ma otwartych pożyczek.'}</p></section>`}</div>
+    ${gotowe.length ? `<h2>Rozliczone</h2><div class="siatka">${gotowe.map(k => k.html).join('')}</div>` : ''}`;
   },
   akcje: {
     ...akcjeOdroczonych,
     ...akcjeKredytow,
-    otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; zakup = null; historia = false; },
+    zakladka(el) { zakladka = el.dataset.wartosc; s = null; },
+    strona(el) { strona = el.dataset.wartosc; },
+    otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; zakup = zaznaczone = null; historia = false; },
+    rozliczoneWybor() { zaznaczone = new Set(); },
+    rozliczoneZamknij() { zaznaczone = null; },
+    rozliczony(el) { if (!zaznaczone.delete(el.dataset.id)) zaznaczone.add(el.dataset.id); },
+    rozliczoneWszystkie(el) { zaznaczone = new Set(pokrycie(el.dataset.id, el.dataset.typ, wpisyOsob()).pozyczki.map(p => p.t.id)); },
+    async rozlicz(el) {
+      const zmiany = rozliczoneWczesniej(pokrycie(el.dataset.id, el.dataset.typ, wpisyOsob()).pozyczki.filter(p => zaznaczone.has(p.t.id)));
+      if (!zmiany.length) throw new Error('Zaznacz wpisy, które są już rozliczone.');
+      const { cofnij } = await zapisz(zmiany);
+      zaznaczone = null;
+      komunikat('Oznaczono jako rozliczone: ' + zmiany.length, cofnij);
+    },
+    async nierozliczone(el) {
+      const { cofnij } = await zapisz([{ tabela: 'TRANSAKCJE', id: el.dataset.id, pola: { kwota_rozliczona: null } }]);
+      komunikat('Wpis znów czeka na rozliczenie', cofnij);
+    },
     zakup(el) { zakup = zakup === el.dataset.id ? null : el.dataset.id; },
     historia() { historia = !historia; },
     edytuj(el) { edytuj(el.dataset.id); },

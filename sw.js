@@ -8,7 +8,7 @@ const PLIKI = [
   'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js',
   'js/cele.js', 'js/ekrany/cele.js',
   'js/ekrany/wpisy.js', 'js/ekrany/dodaj.js', 'js/ekrany/szybkie.js', 'js/ekrany/transakcje.js',
-  'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js', 'js/ekrany/budzet.js', 'js/ekrany/import.js', 'js/ekrany/skrzynka.js', 'js/ekrany/krypto.js', 'js/ekrany/kieszonkowe.js', 'js/ekrany/instrukcje.js', 'js/ekrany/zgloszenia.js', 'js/ekrany/analiza.js', 'js/ekrany/odroczone.js', 'js/ekrany/kredyty.js',
+  'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js', 'js/ekrany/budzet.js', 'js/ekrany/import.js', 'js/ekrany/skrzynka.js', 'js/ekrany/krypto.js', 'js/ekrany/kieszonkowe.js', 'js/ekrany/instrukcje.js', 'js/ekrany/zgloszenia.js', 'js/ekrany/analiza.js', 'js/ekrany/odroczone.js', 'js/ekrany/kredyty.js', 'js/ekrany/dlug.js',
 ];
 // Przedrostek jest własny: pod tym samym adresem github.io mogą działać inne aplikacje.
 const PRZEDROSTEK = 'finanse-domowe-';
