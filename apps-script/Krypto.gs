@@ -11,6 +11,7 @@ const WALUTY = ['PLN', 'EUR', 'USD'];
 
 /** Pokazuje w dzienniku, które źródła odpowiadają serwerom Google. Niczego nie zmienia. */
 function sprawdzGieldy() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL); // poza try, inaczej okno zgody Google się nie pokaże
   const proba = (nazwa, f) => { try { console.log(nazwa + ': OK' + (f() || '')); } catch (e) { console.log(nazwa + ': NIE DZIAŁA. ' + e.message); } };
   proba('CoinGecko (ceny)', () => { coingecko_(['ping']); return klucz_('COINGECKO_KLUCZ') ? ', z kluczem' : ', bez klucza'; });
   proba('NBP (kursy walut)', () => { kursNbp_('EUR', dzis_()); });

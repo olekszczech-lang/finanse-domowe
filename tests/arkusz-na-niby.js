@@ -52,7 +52,7 @@ export function serwer() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v) }) },
     DriveApp: { searchFiles: () => { const l = dysk.filter(f => !f.kosz); return { hasNext: () => l.length > 0, next: () => l.shift() }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    ScriptApp: { getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => { if (siec.brakZgody) throw new Error('Brak zgody'); }, getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
     UrlFetchApp: {
       fetch: (url, o) => {
         if (!url.startsWith('https://api.telegram.org/')) return odpowiedz(url, o);

@@ -66,7 +66,7 @@ Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu,
 
 **Sprawdzenie i wdrożenie**
 
-7. W edytorze wybierz funkcję **sprawdzGieldy** i kliknij **Uruchom**. Zgódź się na łączenie z zewnętrznymi usługami. W dzienniku zobaczysz, które źródła działają. Wynik nie zawiera kluczy ani kwot. Bybit EU może odmówić, bo blokuje adresy z USA, a z takich często korzysta Google.
+7. W edytorze wybierz funkcję **sprawdzGieldy** i kliknij **Uruchom**. W oknie Google zaznacz wszystkie zgody, także na łączenie się z zewnętrzną usługą. Jeśli dziennik nadal pisze o braku uprawnień, uruchom funkcję jeszcze raz. W dzienniku zobaczysz, które źródła działają. Wynik nie zawiera kluczy ani kwot. Bybit EU może odmówić, bo blokuje adresy z USA, a z takich często korzysta Google.
 8. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
 9. Dla alertów uruchom raz funkcję **wlaczAlertyKrypto**. Najpierw musi działać bot z części 5. Rynek jest sprawdzany co 15 minut.
 
