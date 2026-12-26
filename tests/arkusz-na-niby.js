@@ -35,7 +35,7 @@ function komorka(v) {
 }
 
 export function serwer() {
-  const karty = [], wlasc = new Map(), log = [];
+  const karty = [], wlasc = new Map(), log = [], wyzwalacze = [], telegram = { nowe: [], wyslane: [] }, dysk = [];
   const wyjscie = t => ({ t, setMimeType() { return this; } });
   const ss = {
     getSheets: () => karty,
@@ -47,8 +47,10 @@ export function serwer() {
     console: { log: t => log.push(t) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v) }) },
+    DriveApp: { searchFiles: () => { const l = dysk.filter(f => !f.kosz); return { hasNext: () => l.length > 0, next: () => l.shift() }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, create() {} }) },
+    ScriptApp: { getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
+    UrlFetchApp: { fetch: (url, o) => { if (url.endsWith('/sendMessage')) telegram.wyslane.push(JSON.parse(o.payload)); return { getContentText: () => JSON.stringify({ ok: true, result: url.endsWith('/getUpdates') ? telegram.nowe : {} }) }; } },
     ContentService: { createTextOutput: wyjscie, MimeType: { JSON: 'json' } },
     Utilities: { getUuid: () => crypto.randomUUID() },
   });
@@ -56,7 +58,7 @@ export function serwer() {
   g.przygotuj();
   const surowo = tresc => g.doPost({ postData: { contents: tresc } }).t;
   return {
-    log, ss, surowo,
+    log, ss, surowo, g, wlasc, telegram, wyzwalacze, dysk,
     tokeny: { wlasciciel: wlasc.get('TOKEN_osoba-1'), partner: wlasc.get('TOKEN_osoba-2') },
     wywolaj: (token, akcja, dane = {}) => JSON.parse(surowo(JSON.stringify({ token, akcja, ...dane }))),
   };

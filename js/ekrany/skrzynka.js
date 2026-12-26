@@ -1,0 +1,172 @@
+// Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
+import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, sumaCzesci } from '../skrzynka.js';
+import { uprosc, poKolei } from '../transakcje.js';
+import { polaczenie, wywolaj } from '../api.js';
+import * as db from '../db.js';
+import { esc, dzien, komunikat, przycisk } from '../util.js';
+import { ikona } from '../ikony.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, opcjeKategorii } from './wpisy.js';
+import { otwarte, dataTxt } from './planowane.js';
+import { nazwaMiesiaca } from './transakcje.js';
+
+const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
+let most = null, blad = '', s = null, nr = 0; // s: otwarta pozycja { klucz, nazwa, data, kwota, czesci, cel, wpis }
+const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
+
+/** Ostatnia kopia z panelu od razu, świeża po odpowiedzi serwera. */
+export async function pobierzMost() {
+  if (!kto.admin) return;
+  try {
+    const zapisany = await db.meta('most');
+    if (!most && zapisany) most = wczytajMost(zapisany);
+    if (!polaczenie()) return;
+    const { tresc } = await wywolaj('most');
+    if (tresc) { most = wczytajMost(tresc); await db.zapiszMeta('most', tresc); }
+    blad = '';
+  } catch (e) { blad = e.message === 'Nieznana akcja.' ? 'stary-serwer' : e.message; }
+}
+
+/** Adres panelu z aparatem, gdy panel choć raz przysłał dane. */
+export const adresPanelu = () => most?.panel;
+const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
+export const doDecyzji = () => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: pominiete(), otwarte: otwarte() });
+export function kartaSkrzynki() {
+  const n = doDecyzji().filter(p => p.rodzaj === 'paragon').length;
+  return n ? `<section class="karta lista"><a class="rzad" href="#skrzynka"><span class="znak">${ikona('paragon')}</span><span class="opis"><b>Paragony do zatwierdzenia: ${n}</b></span>${ikona('prawo', 20)}</a></section>` : '';
+}
+
+/** Dzieli zapisany wpis, np. jeden przelew z pensją i zwrotem za zakupy. */
+export function podziel(id) {
+  const t = znajdz('TRANSAKCJE', id), znak = kierunek(t.typ);
+  otworz({ klucz: 'podzial:' + id, nazwa: t.nazwa, data: t.data, kwota: znak * t.kwota, czesci: [{ co: t.osoba_id ? 'osoba:' + t.osoba_id : t.kategoria_id || '', znak, kwota: t.kwota, opis: '' }] }, t);
+  location.hash = '#skrzynka';
+}
+function otworz(p, wpis) {
+  const wpisy = wiersze('TRANSAKCJE'), pasujaca = wpis || pasujacePlatnosci(p, wpisy, dzien())[0];
+  const poprzednia = [...wpisy].sort(poKolei).find(t => uprosc(t.nazwa) === uprosc(p.nazwa) && kontaAktywne().some(k => k.id === t.konto_id));
+  s = { ...p, wpis, data: p.data || dzien(), cel: pasujaca ? 'wpis:' + pasujaca.id : 'konto:' + (p.konto_id || poprzednia?.konto_id || kontoDomyslne() || ''),
+    czesci: p.czesci.map(c => ({ ...c, nr: ++nr, kwota: naTekst(c.kwota) })) };
+}
+
+const czesci = () => s.czesci.map(c => ({ ...c, kwota: grosze(c.kwota) ?? 0 }));
+const zostalo = () => s.kwota - sumaCzesci(czesci());
+const stanSumy = () => s.klucz.startsWith('mama:') ? `Przelew do mamy: ${kwotaTxt(-sumaCzesci(czesci()))}` : zostalo() ? `Do rozpisania: ${kwotaTxt(Math.abs(zostalo()))}${zostalo() * s.kwota < 0 ? ' za dużo' : ''}` : 'Suma się zgadza';
+document.addEventListener('input', z => {
+  if (!s || !z.target.closest('#rozpis')) return;
+  const c = s.czesci.find(x => z.target.name === 'sk_kwota_' + x.nr);
+  if (c) { c.kwota = z.target.value; document.getElementById('sk-suma').textContent = stanSumy(); }
+  if (z.target.name === 'sk_data') s.data = z.target.value;
+});
+addEventListener('hashchange', () => { if (location.hash !== '#skrzynka') s = null; });
+
+const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
+function przeznaczenie({ co, znak }) {
+  const minus = znak < 0, plany = otwarte().filter(w => kierunek(w.p.typ) === znak);
+  return `${opcja('', 'Bez kategorii', co)}
+    ${minus ? '' : `<optgroup label="Przychód">${opcjeKategorii(kategorieDla('przychod'), co)}</optgroup>`}
+    ${osobyRozliczen().length ? `<optgroup label="Rozliczenia">${osobyRozliczen().map(o => opcja('osoba:' + o.id, minus ? dlaKogo(o) : 'Oddaje: ' + o.nazwa, co)).join('')}</optgroup>` : ''}
+    <optgroup label="${minus ? 'Wydatek' : 'Zwrot za zakup'}">${opcjeKategorii(kategorieDla('wydatek'), co)}</optgroup>
+    ${plany.length ? `<optgroup label="Zaplanowane">${plany.map(w => opcja('plan:' + w.klucz, `${w.p.nazwa}, ${dataTxt(w.kiedy)}`, co)).join('')}</optgroup>` : ''}`;
+}
+
+/** Pełna nazwa płatności z planu, bo na telefonie lista ją ucina. */
+function opisCzesci({ co, opis }) {
+  const w = co.startsWith('plan:') && otwarte().find(x => 'plan:' + x.klucz === co), tekst = w ? `${w.p.nazwa}, termin ${dataTxt(w.termin)}` : opis;
+  return tekst ? `<small>${esc(tekst)}</small>` : '';
+}
+
+function formularz() {
+  const pasujace = s.wpis ? [] : pasujacePlatnosci(s, wiersze('TRANSAKCJE'), dzien()), zlotowki = kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN');
+  const nowy = s.cel.startsWith('konto:');
+  return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">
+    ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
+    ${s.czesci.map(c => `<div class="czesc"><select data-zmiana="co" name="sk_co_${c.nr}" data-id="${c.nr}" aria-label="Na co">${przeznaczenie(c)}</select>
+      <span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">
+      <button type="button" class="kwadrat" data-akcja="usunCzesc" data-id="${c.nr}" aria-label="Usuń część"${s.czesci.length > 1 ? '' : ' disabled'}>${ikona('krzyzyk', 20)}</button>${opisCzesci(c)}</div>`).join('')}
+    <div class="obok">${przycisk('Dodaj część', { akcja: 'dodajCzesc' })}</div>
+    ${s.wpis ? '' : `<label for="sk-cel">Płatność</label><select id="sk-cel" name="sk_cel" data-zmiana="cel">
+      ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, s.cel)).join('')}</optgroup>` : ''}
+      <optgroup label="Nowy wpis z konta">${zlotowki.map(k => opcja('konto:' + k.id, k.nazwa, s.cel)).join('')}</optgroup></select>
+      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">` : ''}`}
+    <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
+    <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
+}
+
+function pozycja(p) {
+  const on = s?.klucz === p.klucz, mama = p.rodzaj === 'mama';
+  const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : '');
+  return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(p.klucz)}"><span class="znak${mama ? ' uwaga' : ''}">${ikona(mama ? 'dlon' : 'paragon')}</span>
+    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(opis)}</small></span><strong>${kwotaTxt(Math.abs(p.kwota))}</strong>${ikona('dol', 20)}</button>${on ? formularz() : ''}</div>`;
+}
+
+/** Paragony, które mają już swoją płatność i komplet kategorii: można je zatwierdzić bez zaglądania. */
+function pewne() {
+  const zajete = new Set(), wynik = [];
+  for (const p of doDecyzji()) {
+    if (p.rodzaj !== 'paragon' || p.czesci.some(c => !c.co)) continue;
+    const wpis = pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).find(t => !zajete.has(t.id));
+    if (wpis) { zajete.add(wpis.id); wynik.push([p, wpis]); }
+  }
+  return wynik;
+}
+
+const lista = (tytul, l) => l.length ? `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div>${l.map(pozycja).join('')}</section>` : '';
+function stanPanelu() {
+  if (!kto.admin) return '<p>Paragony z panelu zatwierdza właściciel aplikacji.</p>';
+  if (!polaczenie()) return '<p>Najpierw połącz aplikację z Arkuszem w <a href="#ustawienia">Ustawieniach</a>.</p>';
+  const link = `<a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a>`;
+  return blad === 'stary-serwer' ? `<p class="uwaga">Serwer w Arkuszu jest w starej wersji i nie odczyta paragonów. ${link}</p>`
+    : blad ? `<p class="uwaga">${esc(blad)}</p>`
+    : !most ? `<p>Panel nie przysłał jeszcze danych. ${link}</p>`
+    : `<p class="cichy">Dane z panelu: ${esc(new Date(most.czas).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</p>`;
+}
+
+export const ekran = {
+  tytul: 'Paragony',
+  render() {
+    if (s?.wpis) return `<section class="karta waska"><h2>Podziel wpis: ${esc(s.nazwa)}, ${kwotaTxt(Math.abs(s.kwota))}</h2>${formularz()}</section>`;
+    const p = doDecyzji(), ilePewnych = pewne().length, ilePominietych = pominiete().size;
+    return `<section class="karta">${stanPanelu()}<div class="obok">${adresPanelu() ? `<a class="glowny" href="${esc(adresPanelu())}" target="_blank" rel="noopener">${ikona('aparat')} Zrób zdjęcie w panelu</a>` : ''}${kto.admin && polaczenie() ? przycisk('Odśwież', { akcja: 'odswiez' }) : ''}
+      ${ilePewnych > 1 ? przycisk('Zatwierdź dopasowane: ' + ilePewnych, { akcja: 'pewne' }) : ''}${ilePominietych ? przycisk('Przywróć pominięte: ' + ilePominietych, { akcja: 'przywroc' }) : ''}</div></section>
+    ${lista('Mama', p.filter(x => x.rodzaj === 'mama'))}${lista('Paragony i faktury', p.filter(x => x.rodzaj === 'paragon'))}
+    ${most && !p.length ? '<section class="karta"><p class="pusto">Wszystko zatwierdzone.</p></section>' : ''}`;
+  },
+  akcje: {
+    odswiez: pobierzMost,
+    otworz(el) { if (s?.klucz === el.dataset.id) s = null; else otworz(doDecyzji().find(p => p.klucz === el.dataset.id)); },
+    zamknij() { s = null; location.hash = '#transakcje'; },
+    co(el) { s.czesci.find(c => c.nr === Number(el.dataset.id)).co = el.value; },
+    cel(el) { s.cel = el.value; },
+    dodajCzesc() {
+      const reszta = zostalo(), znak = Math.sign(s.kwota) || -1;
+      s.czesci.push({ nr: ++nr, co: '', znak, kwota: reszta * znak > 0 ? naTekst(Math.abs(reszta)) : '', opis: '' });
+    },
+    usunCzesc(el) { s.czesci = s.czesci.filter(c => c.nr !== Number(el.dataset.id)); },
+    async zatwierdz() {
+      const lista = czesci(), rodzaj = s.cel.slice(0, s.cel.indexOf(':')), id = s.cel.slice(rodzaj.length + 1);
+      if (lista.some(c => !(c.kwota > 0))) throw new Error('Każda część musi mieć kwotę większą od zera.');
+      if (!s.klucz.startsWith('mama:') && zostalo()) throw new Error(stanSumy());
+      if (s.wpis && lista.length < 2) throw new Error('Dodaj drugą część.');
+      const wpis = s.wpis || (rodzaj === 'wpis' ? znajdz('TRANSAKCJE', id) : null);
+      if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
+      if (!wpis && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
+      const { cofnij } = await zapisz(rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte()));
+      komunikat(s.wpis ? 'Podzielono: ' + s.nazwa : 'Zatwierdzono: ' + s.nazwa, cofnij);
+      const powrot = s.wpis;
+      s = null;
+      if (powrot) location.hash = '#transakcje';
+    },
+    async pomin() {
+      const { cofnij } = await zapisz([{ tabela: 'SKRZYNKA', id: s.klucz, pola: { status: 'pominieta' }, gdyCofniete: { status: null } }]);
+      komunikat('Pominięto: ' + s.nazwa, cofnij);
+      s = null;
+    },
+    async przywroc() { await zapisz([...pominiete()].map(id => ({ tabela: 'SKRZYNKA', id, pola: { status: null } }))); },
+    async pewne() {
+      const l = pewne(), { cofnij } = await zapisz(l.flatMap(([p, wpis]) => rozpisz(p, { wpis }, otwarte())));
+      komunikat('Zatwierdzone paragony: ' + l.length, cofnij);
+    },
+  },
+};

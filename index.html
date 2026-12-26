@@ -17,7 +17,10 @@
 <body>
 <nav id="boczne" aria-label="Główne"></nav>
 <div id="tresc">
-<input id="szybkie" aria-label="Szybkie dodawanie" placeholder="Szybkie dodawanie pojawi się w następnym kroku" disabled>
+<form id="szybkie" autocomplete="off">
+<div class="obok"><input name="szybki" aria-label="Szybkie dodawanie" maxlength="140" placeholder="Wpisz i naciśnij Enter, np. biedronka 84,20"><button class="glowny">Dodaj</button><a class="ciemny" href="#dodaj">Formularz</a></div>
+<div id="podglad" hidden></div>
+</form>
 <main id="widok"></main>
 </div>
 <nav id="dolne" aria-label="Główne"></nav>

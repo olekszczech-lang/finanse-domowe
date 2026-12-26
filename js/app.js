@@ -8,7 +8,14 @@ import { ekran as start } from './ekrany/start.js';
 import { ekran as konta } from './ekrany/konta.js';
 import { ekran as kategorie } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
-import { wkrotce } from './ekrany/wkrotce.js';
+import { ekran as transakcje } from './ekrany/transakcje.js';
+import { ekran as dodaj } from './ekrany/dodaj.js';
+import { ekran as planowane, ileZaleglych } from './ekrany/planowane.js';
+import { ekran as pozyczki } from './ekrany/pozyczki.js';
+import { uruchom } from './ekrany/szybkie.js';
+import { ekran as importuj } from './ekrany/import.js';
+import { ekran as budzet } from './ekrany/budzet.js';
+import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -16,12 +23,7 @@ import { wkrotce } from './ekrany/wkrotce.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, konta, kategorie, ustawienia,
-  planowane: wkrotce('Planowane'),
-  transakcje: wkrotce('Transakcje'),
-  budzet: wkrotce('Budżet'),
-  pozyczki: wkrotce('Pożyczki i cele'),
-  dodaj: wkrotce('Dodaj transakcję'),
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -29,9 +31,11 @@ const MENU = [
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
+  ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
+  ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
-  ['pozyczki', 'Pożyczki i cele', 'cel', 'Kto komu ile i na co odkładasz'],
+  ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],
   ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
 ];
 const podWiecej = MENU.slice(3).map(m => m[0]);
@@ -45,10 +49,12 @@ function rysuj() {
   // Niezapisany tekst i fokus przeżywają przerysowanie, np. gdy w tle przyszły zmiany z Arkusza.
   const wpisane = new Map([...widok.querySelectorAll('input[name]:not([type=file])')].filter(i => i.value !== i.defaultValue).map(i => [i.name, i.value]));
   const f = widok.contains(document.activeElement) ? klucz(document.activeElement) : null;
-  const zaznaczenie = f && document.activeElement.matches('input:not([type=url])') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const przewiniete = [...widok.querySelectorAll('.pasek[id],.kafle')].map(p => [p.id, p.scrollLeft, p.scrollTop]);
+  const zaznaczenie = f && document.activeElement.selectionStart != null ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const naglowek = e.bezNaglowka ? '' : `<div class="tytul">${podWiecej.includes(t) ? `<a class="kwadrat tylko-telefon" href="#wiecej" aria-label="Wróć do Więcej">${ikona('wstecz', 24)}</a>` : ''}<h1>${e.tytul}</h1></div>`;
   widok.innerHTML = naglowek + e.render();
   for (const i of widok.querySelectorAll('input[name]')) if (wpisane.has(i.name)) i.value = wpisane.get(i.name);
+  for (const [id, x, y] of przewiniete) document.getElementById(id)?.scrollTo(x, y);
   if (f) {
     const el = [...widok.querySelectorAll('input,select,button')].find(x => klucz(x) === f);
     el?.focus({ preventScroll: true });
@@ -64,6 +70,16 @@ function nawigacja() {
   document.getElementById('dolne').innerHTML = MENU.slice(0, 2).map(m => link(m)).join('')
     + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(t) || t === 'wiecej');
   stanSynchronizacji();
+  plakietka();
+}
+
+/** Liczba zaległych przy „Planowane” w menu. */
+function plakietka() {
+  const ile = ileZaleglych();
+  for (const a of document.querySelectorAll('nav [href="#planowane"]')) {
+    a.querySelector('.plakietka')?.remove();
+    if (ile) a.insertAdjacentHTML('beforeend', `<b class="plakietka" aria-label="zaległe: ${ile}">${ile}</b>`);
+  }
 }
 
 function stanSynchronizacji() {
@@ -98,9 +114,12 @@ try {
   await wczytaj();
   nawigacja();
   rysuj();
-  gdyZmiana(rysuj);
+  uruchom();
+  gdyZmiana(() => { rysuj(); plakietka(); });
   sync.gdyStan(stanSynchronizacji);
   await sync.start();
+  rysuj();
+  await pobierzMost();
   rysuj();
 } catch (e) {
   widok.textContent = 'Nie udało się otworzyć danych na tym urządzeniu: ' + e.message;

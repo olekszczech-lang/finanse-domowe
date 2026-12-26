@@ -25,6 +25,26 @@ Tokeny traktuj jak hasła: nie wklejaj ich do czatu ani do repozytorium.
 1. W aplikacji otwórz **Ustawienia → Arkusz Google**, wklej adres i **token właściciela**, kliknij **Połącz**.
 2. Na telefonie drugiej osoby zrób to samo z **tokenem drugiej osoby**. Nie udostępniaj jej samego Arkusza: tam widać wszystko.
 
+## 5. Przypomnienia na Telegramie (niekonieczne, 5 minut)
+
+Bot wysyła nazwy i kwoty płatności przez serwery Telegrama. Token bota traktuj jak hasło.
+
+1. W Telegramie napisz do [@BotFather](https://t.me/BotFather) `/newbot`, podaj nazwę i skopiuj token. Potem otwórz swojego nowego bota i napisz do niego „start”.
+2. W Arkuszu wybierz **Rozszerzenia → Apps Script**. Jeśli masz starszy kod, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S). Nowego wdrożenia nie trzeba.
+3. Po lewej wybierz **Ustawienia projektu** (koło zębate) → **Właściwości skryptu → Dodaj właściwość skryptu**. Nazwa: `TELEGRAM_TOKEN`, wartość: token. Zapisz.
+4. Wróć do edytora, wybierz funkcję **polaczTelegram** i kliknij **Uruchom**. Google poprosi o nową zgodę na łączenie się z zewnętrzną usługą. Bot od razu przyśle wiadomość próbną.
+
+O czym przypominać, wybierasz w aplikacji: **Ustawienia → Przypomnienia na Telegramie**.
+
+## 6. Paragony i mama z panelu
+
+Panel „Rozliczenia z mamą” zapisuje na Twoim Dysku plik `finanse-domowe-most.json`, a serwer oddaje go aplikacji. Panel i Arkusz muszą być na tym samym koncie Google.
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
+2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
+3. Otwórz panel i na dole strony „Panel” kliknij **Wyślij do aplikacji Finanse**. Przy pierwszym razie Claude zapyta o zgodę na zapis na Dysku. Później panel wysyła zmiany sam, gdy jest otwarty.
+4. W aplikacji otwórz **Paragony** i kliknij **Odśwież**.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.

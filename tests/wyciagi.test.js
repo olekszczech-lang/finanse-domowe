@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { csv, wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
+import { saldo } from '../js/pieniadze.js';
+
+// Zmyślone wyciągi w układzie prawdziwych plików.
+const naglowek = ile => `2026-01-31,01-01-2026,'00 0000,JAN PRZYKŁAD UL. DŁUGA 1,PLN,"1,00","2,00",${ile},`;
+const karta = (co, kwota, sklep) => `DOP. MC 111111******1111 ${co} KARTĄ ${kwota} PLN ${sklep}`;
+const wierszeErste = [
+  `21-01-2026,19-01-2026,${karta('PŁATNOŚĆ', '10.00', 'LIDL 22 KASA 2 WARSZAWA')},,,"-10,00","1435,00",1,`,
+  `20-01-2026,20-01-2026,wynagrodzenie za 01/2026,FIRMA PRÓBNA SP. Z O.O. UL. KRÓTKA 2,00 11,"1000,00","1445,00",2,`,
+  `12-01-2026,11-01-2026,${karta('PRZELEW', '50.00', 'Revolut**0000* Dublin')},,,"-50,00","445,00",3,`,
+  `11-01-2026,11-01-2026,"Czynsz, styczeń",WSPÓLNOTA,00 22,"-500,00","495,00",4,`,
+  `10-01-2026,10-01-2026,${karta('ZWROT PŁATNOŚCI', '20.00', 'LIDL 1 WARSZAWA')},,,"20,00","995,00",5,`,
+  `10-01-2026,09-01-2026,${karta('PŁATNOŚĆ', '25.00', 'ZABKA Z1 K.1 WARSZAWA')},,,"-25,00","975,00",6,`,
+];
+const erste = (w = wierszeErste) => wczytajWyciag([naglowek(w.length), ...w].join('\n'));
+const rev = (w, razem) => ['Rachunki bieżące Podsumowania,,', 'Konto osobiste (PLN),,', ',,', 'Dane rachunku bieżącego,,', '---------,,', 'Rachunki bieżące Wyciągi transakcyjne,,', 'Konto osobiste (PLN),,', ',,', 'Wyciąg z transakcjami,,', 'Data,Opis,Kategoria,Przelew,Saldo', ...w, `Razem,,,"${razem} PLN",`, 'Telefon (PLN),,', '11 wrz 2026,Wypłata z rachunku Pockets,Inne,"-5,00 PLN","0,00 PLN"'].join('\n');
+const revolut = () => wczytajWyciag(rev(['5 Mar 2026,Żabka,Usługodawca,"-5,00 PLN","1 095,00 PLN"', '6 paź 2026,Wypłata z rachunku Pockets,Inne,"5,00 PLN","1 100,00 PLN"', '7 paź 2026,Wymiana na EUR,Wymień,"-100,00 PLN","1 000,00 PLN"'], '-100,00'));
+
+const konta = [{ id: 'e', nazwa: 'Erste', data_salda: '2026-01-20', saldo_startowe: 144500 }, { id: 'r', nazwa: 'Revolut' }, { id: 'g', nazwa: 'Portfel', wlasciciel_id: 'osoba-1' }];
+const kategorie = new Map([['kat-spozywcze', { id: 'kat-spozywcze', grupa: 'potrzeby' }], ['kat-wynagrodzenie', { id: 'kat-wynagrodzenie', grupa: 'przychod' }], ['inna', { id: 'inna', grupa: 'zachcianki' }]]);
+const dane = (transakcje = [], otwarte = []) => ({ transakcje, konta, osoby: [{ id: 'osoba-1', nazwa: 'Jan', rola: 'domownik' }], kategorie, otwarte, kto: 'osoba-1' });
+const zapisane = zmiany => zmiany.filter(z => z.tabela === 'TRANSAKCJE').map((z, i) => ({ id: z.id || 'n' + i, ...z.pola }));
+
+test('CSV z cudzysłowami, przecinkami i nową linią w polu', () => {
+  assert.deepEqual(csv('a,"b, ""c""\nd",\r\n\r\ne'), [['a', 'b, "c"\nd', ''], ['e']]);
+});
+
+test('Erste: nazwy, znaki i saldo mimo błędnego nagłówka', () => {
+  const w = erste();
+  assert.deepEqual([w.bank, w.doDnia, w.saldo], ['Erste', '2026-01-21', 143500]);
+  assert.deepEqual(w.wiersze.map(x => [x.nazwa, x.kwota]), [['Lidl', -1000], ['Firma Próbna', 100000], ['Revolut', -5000], ['Wspólnota', -50000], ['Lidl', 2000], ['Zabka', -2500]]);
+  assert.ok(!w.wiersze.some(x => /111111/.test(x.opis)), 'bez numeru karty');
+});
+
+test('plik niepełny, obcy albo z niezrozumiałą kwotą nie przechodzi', () => {
+  assert.throws(() => wczytajWyciag([naglowek(7), ...wierszeErste].join('\n')), /niepełny/);
+  assert.throws(() => wczytajWyciag('Date,Amount\n1,2'), /Nie rozpoznaję/);
+  assert.throws(() => erste([wierszeErste[0].replace('"-10,00"', 'x')]), /Nie rozumiem kwoty/);
+  assert.throws(() => wczytajWyciag(rev(['5 mar 2026,A,Usługodawca,"-5,00 PLN","1,00 PLN"'], '-6,00')), /Razem/);
+  assert.throws(() => wczytajWyciag(rev(['5 May 2026,A,Usługodawca,"-5,00 PLN","1,00 PLN"'], '-5,00')), /daty/);
+});
+
+test('Revolut: tylko konto główne w PLN, bez przekładania do kieszeni', () => {
+  const w = revolut();
+  assert.deepEqual([w.doDnia, w.saldo], ['2026-10-07', 100000]);
+  assert.deepEqual(w.wiersze.map(x => [x.data, x.nazwa, x.wlasny]), [['2026-10-07', 'Wymiana na EUR', true], ['2026-03-05', 'Żabka', false]]);
+});
+
+test('propozycje: przelew, zwrot, pensja, plan i data po dniu salda', () => {
+  const otwarte = [{ klucz: 'p:2026-01-10', termin: '2026-01-10', kiedy: '2026-01-10', kwota: 60000, zostalo: 50000, p: { id: 'p', nazwa: 'Czynsz', typ: 'wydatek', konto_id: 'e', kategoria_id: 'inna' } }];
+  const { pozycje } = dopasuj(erste(), konta[0], dane([], otwarte));
+  assert.deepEqual(pozycje.map(p => p.co), ['kat-spozywcze', 'kat-wynagrodzenie', 'konto:r', 'plan:p:2026-01-10', 'kat-spozywcze', 'kat-spozywcze']);
+  assert.equal(pozycje[0].data, '2026-01-21', 'zakup sprzed dnia salda, zaksięgowany po nim');
+  const zmiany = doZapisu(pozycje, 'e', otwarte), t = zapisane(zmiany);
+  assert.equal(saldo(konta[0], t), 143500);
+  assert.deepEqual(t.filter(x => x.id_pary).map(x => [x.konto_id, x.typ, !!x.odcisk]), [['e', 'przelew-wyplyw', true], ['r', 'przelew-wplyw', false]]);
+  assert.deepEqual(t.filter(x => x.planowana_id).map(x => [x.nazwa, x.kategoria_id, x.planowany_termin, x.kwota]), [['Czynsz', 'inna', '2026-01-10', 50000]]);
+  assert.equal(zmiany.find(z => z.tabela === 'PLANOWANE_WYJATKI').pola.kwota, 60000);
+  assert.deepEqual([t.at(-2).typ, t.at(-2).kategoria_id], ['przychod', 'kat-spozywcze']);
+});
+
+test('nic nie dodaje się drugi raz', () => {
+  const pierwszy = zapisane(doZapisu(dopasuj(erste(), konta[0], dane()).pozycje, 'e', []));
+  assert.deepEqual([dopasuj(erste(), konta[0], dane(pierwszy)).pozycje.length, dopasuj(erste(), konta[0], dane(pierwszy)).juz], [0, 6]);
+  assert.equal(dopasuj(erste(), konta[0], dane(pierwszy.map(t => ({ ...t, status: 'anulowana' })))).pozycje.length, 0, 'anulowany ręcznie nie wraca');
+  // Dwa ręczne wpisy: jeden pasuje, drugi ma inną kwotę.
+  const reczne = [{ id: 'a', typ: 'wydatek', konto_id: 'e', kwota: 2500, data: '2026-01-11', nazwa: 'Żabka' }, { id: 'b', typ: 'wydatek', konto_id: 'e', kwota: 2501, data: '2026-01-09', nazwa: 'Żabka' }];
+  const { pozycje } = dopasuj(erste(), konta[0], dane(reczne));
+  assert.deepEqual(pozycje.filter(p => p.co.startsWith('wpis')).map(p => p.co), ['wpis:a']);
+  assert.deepEqual(doZapisu(pozycje, 'e', []).find(z => z.id === 'a').pola, { odcisk: pozycje.at(-1).odcisk });
+});
+
+test('dwie jednakowe operacje to dwa wpisy, a jedna ręczna zajmuje tylko jedną', () => {
+  const w = [1, 2].map(i => `10-01-2026,09-01-2026,${karta('PŁATNOŚĆ', '25.00', 'ZABKA Z1 WARSZAWA')},,,"-25,00","${i === 1 ? '50' : '75'},00",${i},`);
+  const reczny = { id: 'a', typ: 'wydatek', konto_id: 'e', kwota: 2500, data: '2026-01-09', nazwa: 'Kawa' };
+  assert.deepEqual(dopasuj(erste(w), konta[0], dane([reczny])).pozycje.map(p => p.co).sort(), ['kat-spozywcze', 'wpis:a']);
+  const te_same = erste([w[0], w[0]]);
+  assert.equal(new Set(te_same.wiersze.map(x => x.odcisk)).size, 2);
+});
+
+test('druga strona przelewu łączy się w parę, historia z Cashew wyprzedza wyciąg', () => {
+  const strona = { id: 'x', typ: 'przelew-wplyw', konto_id: 'r', kwota: 5000, data: '2026-01-12', nazwa: 'Zasilenie', odcisk: 'revolut|1' };
+  const { pozycje } = dopasuj(erste(), konta[0], dane([strona]));
+  assert.equal(pozycje[2].co, 'para:x');
+  const z = doZapisu(pozycje, 'e', []), pary = z.filter(y => y.pola.id_pary);
+  assert.equal(pary.length, 2);
+  assert.equal(pary[0].pola.id_pary, pary[1].pola.id_pary);
+  const cashew = { id: 'c', typ: 'wydatek', konto_id: 'e', kwota: 1, data: '2026-01-11', nazwa: 'x', import_id: 'cashew' };
+  const d = dopasuj(erste(), konta[0], dane([cashew]));
+  assert.deepEqual([d.pozycje.length, d.historia], [2, 4]);
+});
+
+test('pamięta wybór z poprzedniego importu', () => {
+  const t = [{ id: '1', typ: 'przelew-wyplyw', id_pary: 'q', konto_id: 'r', kwota: 7, data: '2026-02-01', nazwa: 'Wymiana na EUR', odcisk: 'o' }, { id: '2', typ: 'przelew-wplyw', id_pary: 'q', konto_id: 'g', kwota: 7, data: '2026-02-01', nazwa: 'Wymiana na EUR' },
+    { id: '3', typ: 'wydatek', konto_id: 'r', kwota: 7, data: '2026-02-01', nazwa: 'żabka', odcisk: 'p', kategoria_id: 'inna' }];
+  assert.deepEqual(dopasuj(revolut(), konta[1], dane(t)).pozycje.map(p => p.co), ['konto:g', 'inna']);
+});

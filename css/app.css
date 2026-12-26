@@ -69,17 +69,87 @@ input[readonly]{background:none;padding:0}
 .krok b{flex:1}
 .krok strong{width:48px;text-align:center;font-size:16px}
 
+a.ciemny{display:flex;align-items:center;border-radius:14px;color:inherit;text-decoration:none}
+.naglowek a{display:flex;align-items:center;min-height:44px;font-weight:600}
+.dzien{padding-top:8px}
+.wpis strong{font-size:15px}
+.anulowany{opacity:.6}
+.anulowany strong{text-decoration:line-through}
+.wpis[aria-pressed=true] .znak{background:var(--akcent);color:var(--na-akcencie)}
+#lista-tx{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+#lista-tx>section{align-self:stretch}
+.filtry{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.filtry input,.filtry select{background:var(--karta)}
+.hurt{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:2;box-shadow:0 10px 30px #0007}
+.hurt select{flex:1 1 200px}
+.pasek{flex:none;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.pasek .wybor{flex-wrap:nowrap;width:max-content}
+.kafle{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kafle button{min-height:72px;padding:6px 2px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.kafle span{font-size:12px;line-height:14px;font-weight:600;color:var(--tekst);text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.kafle button[aria-pressed=true]{background:var(--guzik);box-shadow:inset 0 0 0 2px currentColor}
+#dodaj,.d-srodek,.d-dol,#d-kategorie{display:flex;flex-direction:column;gap:12px}
+.d-srodek>.ciemny{align-self:flex-start}
+.d-gora{display:flex;align-items:center;gap:6px;margin-left:-8px}
+.d-kwota{display:flex;align-items:baseline;justify-content:center;gap:8px}
+.d-kwota{position:relative}
+.d-kwota a{position:absolute;right:0;align-self:center}
+.d-gora h1{margin-right:10px}
+.d-kwota input{height:64px;width:7ch;padding:0;background:none;text-align:right;font-size:52px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+@supports(field-sizing:content){.d-kwota input{field-sizing:content;width:auto;min-width:1ch}}
+.d-kwota span{font-size:24px;font-weight:700;color:var(--cichy)}
+.d-pola{display:flex;gap:8px}
+.d-pola input{background:var(--karta)}
+.d-pola [type=date]{flex:0 0 150px}
+.klawisze{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;touch-action:manipulation}
+.klawisze button{height:clamp(44px,6.4dvh,56px);border-radius:16px;background:var(--karta);font-size:24px;font-weight:600}
+.d-zapisz{height:60px;border-radius:18px;font-size:17px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.d-zapisz small{color:inherit;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+
+.zalegle>.rzad small{color:var(--uwaga);font-weight:600}
+.platnosc>.rzad>svg{display:none}
+.naglowek>.uwaga{font-size:17px;font-weight:800}
+.plakietka{background:var(--uwaga);color:#2B1600;min-width:18px;height:18px;padding:0 5px;border-radius:9px;font-size:12px;line-height:18px;font-weight:800;text-align:center}
+progress{appearance:none;display:block;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--guzik)}
+progress::-webkit-progress-bar{background:var(--guzik)}
+progress::-webkit-progress-value{background:currentColor;border-radius:6px}
+progress::-moz-progress-bar{background:currentColor;border-radius:6px}
+.opis progress{height:6px;margin-top:4px}
+.filar{display:flex;flex-direction:column;gap:6px}
+.miesiac{display:flex;align-items:center;gap:12px;max-width:360px}
+.miesiac h2{flex:1;text-align:center}
+:disabled{opacity:.4;cursor:default}
+.dwa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 8px}
+.dwa>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+
+.operacja{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0}
+.operacja .opis{flex:1 1 200px}
+.operacja select{flex:1 1 260px;background:var(--pole)}
+.czesc{display:grid;grid-template-columns:minmax(0,1fr) auto 96px 44px;align-items:center;gap:4px 6px}
+.czesc input{text-align:right;padding:0 10px}
+.czesc small{grid-column:1/-1}
+a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-decoration:none}
+
 #boczne,#szybkie{display:none}
 #dolne{position:fixed;inset:auto 0 0;display:flex;align-items:center;padding:6px 8px calc(10px + env(safe-area-inset-bottom));background:var(--menu)}
 #dolne a{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--cichy);text-decoration:none;position:relative}
 #dolne a[aria-current]{color:var(--akcent)}
 #dolne .dodaj{flex:none;width:64px;margin:0 4px;border-radius:20px;background:var(--akcent);color:var(--na-akcencie)}
+#dolne .plakietka{position:absolute;top:2px;left:calc(50% + 8px)}
 .problem #dolne a:last-child::after{content:'';position:absolute;top:6px;right:calc(50% - 18px);width:9px;height:9px;border-radius:5px;background:var(--uwaga)}
 #komunikat{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:6px;background:var(--tekst);color:var(--tlo);border-radius:16px;padding:6px 6px 6px 16px;font-size:14px;font-weight:600;box-shadow:0 10px 30px #0007}
 #komunikat span{flex:1;padding:6px 0;overflow-wrap:anywhere}
 #komunikat .cofnij{height:44px;padding:0 14px;font-weight:800;color:#0B5E4B}
 #komunikat :focus-visible{outline-color:#0B5E4B}
 
+@media(max-width:899px){
+  body:has(#dodaj) #dolne{display:none}
+  body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+  #dodaj{position:fixed;inset:0;padding:calc(10px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));gap:8px}
+  .d-srodek{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+  .d-srodek>*{flex:none}
+  .kafle{max-height:clamp(74px,100dvh - 600px,156px);overflow-y:auto}
+}
 @media(min-width:900px){
   body{display:flex}
   .tylko-telefon,#dolne{display:none}
@@ -87,10 +157,20 @@ input[readonly]{background:none;padding:0}
   .marka{font-size:19px;font-weight:800;padding:0 14px 18px}
   #boczne a{min-height:48px;padding:0 14px;border-radius:14px;display:flex;align-items:center;gap:12px;font-weight:600;color:var(--cichy);text-decoration:none}
   #boczne a[aria-current]{background:#1F2B2A;color:var(--akcent)}
+  #boczne .plakietka{margin-left:auto}
   #stan{margin-top:auto;padding:14px;font-size:13px;color:var(--cichy)}
   .problem #stan{color:var(--uwaga)}
   #tresc{flex:1;min-width:0;max-width:1240px;padding:24px clamp(16px,2.5vw,36px) 48px}
-  #szybkie{display:block;height:64px;border-radius:22px;padding:0 22px;background:var(--karta);font-size:17px;margin-bottom:24px}
+  #szybkie{display:flex;gap:12px;border-radius:22px;padding:10px;background:var(--karta);box-shadow:inset 0 0 0 1.5px #3A4649;margin-bottom:24px}
+  #szybkie [name=szybki]{height:52px;background:none;font-size:19px;font-weight:600}
+  #szybkie .glowny,#szybkie .ciemny{height:52px;padding:0 22px;font-size:15px}
+  #podglad{display:flex;flex-direction:column;gap:12px;padding:0 10px 10px}
+  #podglad p{display:flex;align-items:baseline;gap:12px;font-size:17px}
+  #podglad select{flex:1 1 180px}
+  #dodaj{max-width:640px}
+  .pasek .wybor{flex-wrap:wrap;width:auto}
+  .klawisze{display:none}
+  .kafle{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
   #widok{padding:0;gap:20px}
   .duza strong{font-size:54px}
   #komunikat{left:50%;right:auto;translate:-50%;width:min(520px,calc(100vw - 32px));bottom:24px}

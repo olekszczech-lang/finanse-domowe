@@ -12,6 +12,8 @@ const ZNAK = {
   'splata-oddana': -1,
 };
 export const TYPY = Object.keys(ZNAK);
+/** 1, gdy pieniądze wpływają na konto, -1, gdy wypływają. */
+export const kierunek = typ => ZNAK[typ];
 export const FILARY = { potrzeby: 'Potrzeby', zachcianki: 'Zachcianki', majatek: 'Majątek' };
 
 /** "1 234,56", "1.234,56 zł", "-12.5" → grosze; null, gdy to nie kwota. */
@@ -45,9 +47,22 @@ export function saldo(konto, transakcje) {
   return s;
 }
 
-/** Filar 50/30/20 wydatku albo null, gdy wpis jest poza budżetem (przelew, pożyczka, przychód). */
+/** Pożyczki z jedną osobą: ile ona oddaje Tobie i ile Ty jej. Raty bez zapisanej pożyczki nie robią z niej dłużnika. */
+export function rozliczenie(osoba_id, transakcje) {
+  const s = Object.fromEntries(TYPY.map(t => [t, 0]));
+  for (const t of transakcje) if (t.osoba_id === osoba_id && czyLiczySie(t)) s[t.typ] += t.kwota;
+  return { oddaje: Math.max(0, s['pozyczka-udzielona'] - s['splata-otrzymana']), oddajesz: Math.max(0, s['pozyczka-otrzymana'] - s['splata-oddana']) };
+}
+
+/**
+ * Filar 50/30/20 albo null, gdy wpis jest poza budżetem (przelew, pożyczka, przychód).
+ * Wyjątki: rata pożyczki z planu to potrzeba, a przelew oznaczony jako odłożony to majątek.
+ */
 export function filar(t, kategorie) {
-  if (!czyLiczySie(t) || t.typ !== 'wydatek') return null;
+  if (!czyLiczySie(t)) return null;
+  if (t.typ === 'splata-oddana' && t.planowana_id) return 'potrzeby';
+  if (t.typ === 'przelew-wyplyw') return t.filar === 'majatek' ? 'majatek' : null;
+  if (t.typ !== 'wydatek') return null;
   if (t.filar in FILARY) return t.filar;
   let k = kategorie.get(t.kategoria_id);
   if (k?.rodzic_id) k = kategorie.get(k.rodzic_id);

@@ -1,0 +1,209 @@
+// Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
+import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
+import { podpowiedz, uprosc, poKolei } from './transakcje.js';
+import { czyWplyw, ileDni } from './planowane.js';
+
+export function csv(tekst) {
+  const wiersze = [[]];
+  let pole = '', wCudzyslowie = false;
+  const koniecPola = () => { wiersze.at(-1).push(pole); pole = ''; };
+  for (let i = 0; i < tekst.length; i++) {
+    const z = tekst[i];
+    if (wCudzyslowie) { if (z !== '"') pole += z; else if (tekst[i + 1] === '"') { pole += z; i++; } else wCudzyslowie = false; }
+    else if (z === '"') wCudzyslowie = true;
+    else if (z === ',') koniecPola();
+    else if (z === '\n') { koniecPola(); wiersze.push([]); }
+    else if (z !== '\r') pole += z;
+  }
+  koniecPola();
+  return wiersze.filter(w => w.some(Boolean));
+}
+
+function kwotaZ(tekst, gdzie) {
+  const g = grosze(tekst);
+  if (g === null) throw new Error(`Nie rozumiem kwoty „${tekst}” (${gdzie}). Nic nie zostało zapisane.`);
+  return g;
+}
+
+const zWielkiej = t => t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s-])\p{L}/gu, z => z.toUpperCase()) : t;
+/** Nazwa bez numerów sklepów, adresu i formy prawnej. karta: ostatnie słowo to miasto. */
+function krotko(tekst, karta) {
+  let t = tekst.replace(/^(JMP S\.A\.|UniCreditPL\*)\s*|\*\*\S+/g, '').replace(/\s+(S\. ?A\.|SP\. ?Z|SPÓŁKA|UL\.|ELIXIR|- ).*/i, '').trim();
+  if (/^[\w-]+(\.[\w-]+)*\.(pl|com|eu)\s/i.test(t)) return t.split(/\s/)[0];
+  const s = t.split(/\s+/).slice(0, karta && t.includes(' ') ? -1 : undefined), cyfra = s.findIndex(x => /\d/.test(x));
+  const przed = s.slice(0, cyfra < 0 ? undefined : cyfra).join(' ');
+  t = /\p{L}{3}$/u.test(przed) ? przed : s.filter(x => !/\d/.test(x)).join(' ') || t;
+  return zWielkiej(t).slice(0, 80);
+}
+
+const zKresek = d => d.split('-').reverse().join('-');
+function erste(w) {
+  const [[, , , , waluta, , , ile], ...reszta] = w;
+  if (Number(ile) !== reszta.length) throw new Error(`Plik jest niepełny: bank zapowiada operacji: ${ile}, a jest ich ${reszta.length}.`);
+  const wiersze = reszta.map(r => {
+    const gdzie = r[0] + ' ' + r[2], kwota = kwotaZ(r[5], gdzie), saldo = kwotaZ(r[6], gdzie);
+    const opis = r[2].replace(/^-ID_TR=\S+ ELD:\S+ Zakupy mobilne /, '').replace(/^DOP\. \S+ \S+ /, '').replace(/\s*\d{6}\*+\d{4}/, '');
+    const karta = opis.match(/^(.+?) KARTĄ [\d.]+ [A-Z]{3} (.+)$/), [, rodzaj, sklep] = karta || [];
+    return { data: zKresek(r[1]), zaksiegowano: zKresek(r[0]), kwota, saldo, opis, nazwa: sklep ? krotko(sklep, true) : krotko(r[3] || opis),
+      wlasny: rodzaj === 'PRZELEW', gotowka: /^(WYPŁATA Z BANKOMATU|WPŁATA WE WPŁATOMACIE)/.test(opis), zwrot: /^ZWROT/.test(rodzaj), sklep: /^(PŁATNOŚĆ|ZWROT|Zakup BLIK)/.test(opis) };
+  });
+  // Salda w nagłówku się nie zgadzają, a kolejność bywa przypadkowa. Ostatnie saldo to takie, od którego żadna operacja się nie zaczyna.
+  const przed = new Set(wiersze.map(x => x.saldo - x.kwota)), ostatni = wiersze.map(x => x.zaksiegowano).sort().at(-1);
+  const konce = wiersze.filter(x => x.zaksiegowano === ostatni && !przed.has(x.saldo));
+  return { bank: 'Erste', waluta, doDnia: ostatni, saldo: konce.length === 1 ? konce[0].saldo : null, wiersze };
+}
+
+const MIESIACE = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+function zeSlow(tekst) {
+  const [, d, m, r] = tekst.match(/^(\d{1,2}) (\p{L}{3})\p{L}* (\d{4})$/u) || [], nr = MIESIACE.indexOf(m?.toLowerCase());
+  if (nr < 0) throw new Error(`Nie rozumiem daty „${tekst}”. Pobierz wyciąg po polsku.`);
+  return `${r}-${String(nr + 1).padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+// shortcut: tylko konto osobiste w PLN; EUR dojdzie, gdy powstanie na nie konto w aplikacji.
+function revolut(w) {
+  const start = w.findIndex((r, i) => r[0] === 'Konto osobiste (PLN)' && w[i + 1]?.[0] === 'Wyciąg z transakcjami');
+  const koniec = w.findIndex((r, i) => i > start && r[0] === 'Razem');
+  if (start < 0 || koniec < 0) throw new Error('W tym wyciągu nie ma operacji konta osobistego w PLN.');
+  const wszystkie = w.slice(start + 3, koniec).map(([data, opis, rodzaj, kwota, saldo]) => {
+    const nazwa = opis.replace(/^(To|Przelew (od|do):|Płatność od) /, ''), osoba = nazwa !== opis;
+    return { data: zeSlow(data), kwota: kwotaZ(kwota, data + ' ' + opis), saldo: kwotaZ(saldo, data + ' ' + opis), opis,
+      nazwa: opis.includes('{xPay}') ? 'Zasilenie z karty' : osoba ? krotko(nazwa) : nazwa.replace(/^https?:\/\//, ''),
+      wlasny: rodzaj === 'Wymień' || opis.includes('{xPay}'), zwrot: rodzaj === 'Zwrot', sklep: rodzaj === 'Usługodawca' || rodzaj === 'Zwrot' };
+  });
+  if (wszystkie.reduce((s, x) => s + x.kwota, 0) !== kwotaZ(w[koniec][3], 'Razem')) throw new Error('Suma operacji nie zgadza się z wierszem „Razem”. Pobierz wyciąg jeszcze raz.');
+  const ostatni = wszystkie.at(-1);
+  // Przekładanie do kieszeni i z powrotem zostaje w obrębie tego samego konta.
+  return { bank: 'Revolut', waluta: 'PLN', doDnia: ostatni?.data, saldo: ostatni?.saldo ?? null, wiersze: wszystkie.filter(x => !/\{from\}|Pockets/.test(x.opis)).reverse() };
+}
+
+/** Tekst pliku → { bank, waluta, doDnia, saldo, wiersze } od najnowszych. Rzuca błąd, gdy czegoś nie rozumie, żeby operacja nie zginęła po cichu. */
+export function wczytajWyciag(tekst) {
+  const w = csv(tekst.replace(/^\ufeff/, '')), [n] = w;
+  const wynik = /^\d{4}-\d\d-\d\d$/.test(n?.[0]) && /^\d\d-\d\d-\d{4}$/.test(n[1]) && n.length >= 8 ? erste(w)
+    : n?.[0].startsWith('Rachunki bieżące') ? revolut(w) : null;
+  if (!wynik) throw new Error('Nie rozpoznaję tego pliku. Teraz działają wyciągi CSV z Erste i skonsolidowany wyciąg CSV z Revoluta po polsku.');
+  const ile = new Map();
+  // Od najstarszych: gdy dwie operacje wyglądają tak samo, numer nie zmieni się w dłuższym wyciągu.
+  for (const x of [...wynik.wiersze].reverse()) {
+    const k = [wynik.bank.toLowerCase(), x.zaksiegowano || x.data, x.kwota, x.saldo].join('|');
+    ile.set(k, (ile.get(k) || 0) + 1);
+    x.odcisk = k + (ile.get(k) > 1 ? '#' + ile.get(k) : '');
+  }
+  return wynik;
+}
+
+/**
+ * Co zrobić z każdą operacją. `co` to id kategorii albo:
+ * '' bez kategorii, 'konto:<id>' przelew własny (bez id: konto spoza aplikacji), 'osoba:<id>' pożyczka lub zwrot, 'plan:<klucz>' zaplanowana płatność,
+ * 'wpis:<id>' jest już dodane ręcznie, 'para:<id>' druga strona zapisanego przelewu, 'pomin'.
+ * otwarte: niezapłacone terminy z planu. Zwraca też liczbę operacji już zaimportowanych i objętych historią z Cashew.
+ */
+export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, otwarte, kto }) {
+  const tuTaj = transakcje.filter(t => t.konto_id === konto.id), odciski = new Set(tuTaj.map(t => t.odcisk).filter(Boolean));
+  const historiaDo = tuTaj.filter(t => t.import_id === 'cashew').map(t => t.data).sort().at(-1) || '';
+  const zajete = new Set(), waluta = id => konta.find(k => k.id === id)?.waluta || 'PLN';
+  const wolne = transakcje.filter(t => czyLiczySie(t) && !t.odcisk);
+  // Wpisy z jednej płatności (`platnosc_id`) bank pokazuje jako jedną operację na ich sumę.
+  const razem = new Map();
+  for (const t of wolne) if (t.konto_id === konto.id && t.import_id !== 'cashew') razem.set(t.platnosc_id || t.id, [...(razem.get(t.platnosc_id || t.id) || []), t]);
+  const reczne = [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
+  const strony = transakcje.filter(t => czyLiczySie(t) && t.konto_id !== konto.id && t.typ.startsWith('przelew') && !t.id_pary && waluta(t.konto_id) === waluta(konto.id));
+  const domownicy = osoby.filter(o => o.rola === 'domownik').map(o => uprosc(o.nazwa)).filter(Boolean);
+  const gotowka = konta.find(k => !k.ukryte && k.wlasciciel_id === kto && /portfel|gotowk/.test(uprosc(k.nazwa)));
+  const klucz = (nazwa, znak) => uprosc(nazwa) + znak, nauka = new Map(), zHistorii = new Map();
+  for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
+    const k = klucz(t.nazwa, kierunek(t.typ));
+    if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id) nauka.set(k, t);
+    if (!t.kategoria_id) continue;
+    // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
+    const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;
+    h.razy.set(t.kategoria_id, razy);
+    if (razy > (h.razy.get(h.t.kategoria_id) || 0)) h.t = t;
+  }
+  const wez = (lista, id, ok, dni, odleglosc) => {
+    const [n] = lista.filter(x => !zajete.has(id(x)) && ok(x)).map(x => [x, odleglosc(x)]).filter(([, o]) => o <= dni).sort((a, b) => a[1] - b[1]);
+    if (n) zajete.add(id(n[0]));
+    return n?.[0];
+  };
+
+  const pozycje = [];
+  let juz = 0, historia = 0;
+  for (const r of wyciag.wiersze) {
+    if (odciski.has(r.odcisk)) { juz++; continue; }
+    if (r.data <= historiaDo) { historia++; continue; }
+    const znak = Math.sign(r.kwota), kwota = Math.abs(r.kwota);
+    if (!kwota) continue;
+    // Zakup sprzed dnia salda, zaksięgowany po nim, nie jest jeszcze w saldzie konta.
+    const data = r.zaksiegowano > konto.data_salda && r.data <= konto.data_salda ? r.zaksiegowano : r.data;
+    const blisko = d => d ? Math.min(Math.abs(ileDni(d, r.data)), Math.abs(ileDni(d, data))) : Infinity;
+    const p = { ...r, data, kwota, znak };
+    const kategoria = () => {
+      const rodzaj = znak < 0 || r.zwrot ? 'wydatek' : 'przychod', z = zHistorii.get(klucz(r.nazwa, r.zwrot ? -1 : znak))?.t;
+      // Te słowa z tytułów przelewów trafiałyby w kategorie telefonu, zakupów i hipoteki.
+      const tekst = t => t.replace(/przelew na telefon|zwrot za zakupy|kredyt\p{L}*/giu, '');
+      return podpowiedz(tekst(r.nazwa), rodzaj, z ? [z] : [], kategorie) || podpowiedz(tekst(r.opis), rodzaj, [], kategorie) || '';
+    };
+    const uczone = () => {
+      const t = nauka.get(klucz(r.nazwa, znak));
+      if (!t) return null;
+      if (t.typ.startsWith('przelew')) return 'konto:' + (transakcje.find(x => t.id_pary && x.id_pary === t.id_pary && x.id !== t.id)?.konto_id || '');
+      if (t.osoba_id) return 'osoba:' + t.osoba_id;
+      return t.kategoria_id && kategorie.get(t.kategoria_id) && !kategorie.get(t.kategoria_id).ukryta ? t.kategoria_id : null;
+    };
+    const wlasny = () => {
+      if (r.gotowka) return 'konto:' + (gotowka?.id || '');
+      const slowa = uprosc(r.nazwa).split(/\s+/);
+      if (!r.wlasny && (r.sklep || !domownicy.some(o => slowa.includes(o)))) return null;
+      return 'konto:' + (konta.find(k => k.id !== konto.id && !k.ukryte && waluta(k.id) === waluta(konto.id) && uprosc(r.opis).includes(uprosc(k.nazwa)))?.id || '');
+    };
+    const pasuje = t => t.suma === znak * kwota, taSama = t => uprosc(t.nazwa) === uprosc(r.nazwa) ? 0 : 0.5;
+    const wpis = wez(reczne, t => t.id, pasuje, 3.5, t => Math.min(blisko(t.data), blisko(t.planowany_termin)) + taSama(t));
+    const para = !wpis && !r.sklep && wez(strony, t => t.id, t => t.kwota === kwota && kierunek(t.typ) === -znak, 3, t => blisko(t.data));
+    const plan = !wpis && !para && wez(otwarte, w => w.klucz, w => w.p.konto_id === konto.id && w.zostalo === kwota && czyWplyw(w.p.typ) === znak > 0, 7, w => blisko(w.kiedy));
+    p.co = wpis ? 'wpis:' + wpis.id : para ? 'para:' + para.id : plan ? 'plan:' + plan.klucz : uczone() ?? wlasny() ?? kategoria();
+    p.wpisy = wpis?.wpisy;
+    pozycje.push(p);
+  }
+  return { pozycje, juz, historia, historiaDo };
+}
+
+/** Pola wpisu dla `co` z dopasuj(): kategoria, osoba albo zaplanowana płatność. inne: zmiany w innych tabelach. */
+export function rodzajWpisu(co, znak, otwarte) {
+  const minus = znak < 0, rodzaj = co.slice(0, co.indexOf(':') + 1), id = co.slice(rodzaj.length);
+  if (rodzaj === 'osoba:') return { pola: { typ: minus ? 'pozyczka-udzielona' : 'splata-otrzymana', osoba_id: id }, inne: [] };
+  if (rodzaj !== 'plan:') return { pola: { typ: minus ? 'wydatek' : 'przychod', kategoria_id: id || null }, inne: [] };
+  const w = otwarte.find(x => x.klucz === id);
+  if (!w) throw new Error('Ta zaplanowana płatność jest już załatwiona. Wybierz coś innego.');
+  const { p, termin, kwota } = w;
+  return { pola: { nazwa: p.nazwa, typ: p.typ, kategoria_id: p.kategoria_id || null, osoba_id: p.osoba_id || null, planowana_id: p.id, planowany_termin: termin },
+    // Zapamiętana kwota terminu, tak samo jak przy „Zapłacone” w Planowanych.
+    inne: [{ tabela: 'PLANOWANE_WYJATKI', id, pola: { planowana_id: p.id, termin, konto_id: p.konto_id, kwota }, gdyCofniete: { kwota: null } }] };
+}
+
+/** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. */
+export function doZapisu(pozycje, konto_id, otwarte) {
+  const import_id = crypto.randomUUID(), teraz = Date.now(), zmiany = [];
+  const nowy = ({ id, ...pola }) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola: { status: 'zapisana', import_id, ...pola }, gdyCofniete: { status: 'anulowana', odcisk: null } });
+  const popraw = (id, pola) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola });
+  pozycje.forEach((p, i) => {
+    if (p.co === 'pomin') return;
+    const [rodzaj, id] = p.co.includes(':') ? [p.co.slice(0, p.co.indexOf(':')), p.co.slice(p.co.indexOf(':') + 1)] : ['kategoria', p.co];
+    if (rodzaj === 'wpis') return (p.wpisy || [id]).forEach(w => popraw(w, { odcisk: p.odcisk }));
+    const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
+    const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };
+    if (rodzaj === 'konto' && id) {
+      const para = przelew({ z: minus ? konto_id : id, na: minus ? id : konto_id, kwota, data, nazwa });
+      for (const s of para) nowy(s.konto_id === konto_id ? { ...s, ...pola } : { ...s, dodano: pola.dodano });
+    } else if (rodzaj === 'konto') nowy({ ...pola, typ: minus ? 'przelew-wyplyw' : 'przelew-wplyw' });
+    else if (rodzaj === 'para') {
+      const id_pary = crypto.randomUUID();
+      popraw(id, { id_pary });
+      nowy({ ...pola, typ: minus ? 'przelew-wyplyw' : 'przelew-wplyw', id_pary });
+    } else {
+      const { pola: rodzaju, inne } = rodzajWpisu(p.co, p.znak, otwarte);
+      nowy({ ...pola, ...rodzaju });
+      zmiany.push(...inne);
+    }
+  });
+  return zmiany;
+}

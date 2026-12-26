@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei } from '../js/transakcje.js';
+
+const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
+const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
+const r = t => rozbierz(t, konta, osoby);
+
+test('rozbieranie szybkiego wpisu', () => {
+  const kwoty = { 'biedronka 84,20': '84,20', '84.2 zł biedronka': '84.2', 'czynsz 1 234,56': '1 234,56', 'pizza 2 45zł': '45', 'mp3': '', 'kod 1,234': '', 'biedronka': '' };
+  for (const [t, k] of Object.entries(kwoty)) assert.equal(r(t).kwota, k, t);
+  assert.deepEqual(r('biedronka 84,20 krypto'), { kwota: '84,20', rodzaj: 'wydatek', nazwa: 'Biedronka', konto_id: 'b', osoba_id: null });
+  assert.deepEqual(r('apteka dla mamy 30'), { kwota: '30', rodzaj: 'wydatek', nazwa: 'Apteka dla mamy', konto_id: null, osoba_id: 'm' });
+  assert.deepEqual(r('wypłata +5000'), { kwota: '5000', rodzaj: 'przychod', nazwa: 'Wypłata', konto_id: null, osoba_id: null });
+  assert.equal(r('prezent Ewa 50').konto_id, null);
+  assert.equal(r('zabawki dla dzieci 50').osoba_id, null);
+});
+
+const kategorie = new Map([
+  { id: 'kat-spozywcze', nazwa: 'Spożywcze', grupa: 'potrzeby' }, { id: 'kat-zdrowie', nazwa: 'Zdrowie', grupa: 'potrzeby' },
+  { id: 'kat-zdrowie-apteka-i-suplementy', nazwa: 'Apteka', rodzic_id: 'kat-zdrowie', ukryta: true },
+  { id: 'kat-dom-i-wyposazenie', nazwa: 'Dom', grupa: 'zachcianki' }, { id: 'rower', nazwa: 'Rower i części', grupa: 'zachcianki' },
+  { id: 'kat-wynagrodzenie', nazwa: 'Wynagrodzenie', grupa: 'przychod' },
+].map(k => [k.id, k]));
+const w = (nazwa, o) => ({ typ: 'wydatek', status: 'zapisana', data: '2026-01-02', kwota: 1, konto_id: 'a', nazwa, ...o });
+
+test('podpowiedź kategorii', () => {
+  const p = (n, rodzaj = 'wydatek', t = []) => podpowiedz(n, rodzaj, t, kategorie);
+  assert.equal(p('Żabka'), 'kat-spozywcze');
+  assert.equal(p('apteka'), 'kat-zdrowie', 'ukryta podkategoria ustępuje głównej');
+  assert.equal(p('obiad'), null, 'krótkie "obi" nie łapie obiadu');
+  assert.equal(p('rower dziecka'), 'rower');
+  assert.equal(p('wypłata'), null);
+  assert.equal(p('wypłata', 'przychod'), 'kat-wynagrodzenie');
+  const historia = [w('ŻABKA', { kategoria_id: 'rower', data: '2026-01-05' }), w('żabka', { kategoria_id: 'kat-zdrowie' }), w('żabka', { kategoria_id: 'kat-zdrowie', data: '2026-01-09', status: 'anulowana' })];
+  assert.equal(p('żabka', 'wydatek', historia), 'rower', 'wygrywa ostatni wybór');
+});
+
+test('częste zakupy, kolejność i przelewy na liście', () => {
+  const t = [w('Lidl', { data: '2026-01-01' }), w('lidl', { data: '2026-01-03', konto_id: 'b' }), w('Stare', { data: '2025-01-01' }), w('Prąd', { planowana_id: 'x' })];
+  const c = czeste(t, '2025-12-01');
+  assert.deepEqual([c[0].nazwa, c[0].konto_id, c.length], ['lidl', 'b', 5]);
+  assert.ok(!c.some(x => ['Stare', 'Prąd'].includes(x.nazwa)));
+  assert.deepEqual([w('1', { dodano: 'a' }), w('2', { dodano: 'b' }), w('3', { data: '2026-02-01' })].sort(poKolei).map(x => x.nazwa), ['3', '2', '1']);
+  const wyplyw = { typ: 'przelew-wyplyw', id_pary: 'p' }, wplyw = { typ: 'przelew-wplyw', id_pary: 'p' };
+  assert.deepEqual(bezDrugiejStrony([wplyw, wyplyw]), [wyplyw]);
+  assert.deepEqual(bezDrugiejStrony([wplyw]), [wplyw]);
+  assert.equal(bezDrugiejStrony([{ typ: 'przelew-wyplyw' }, { typ: 'przelew-wplyw' }]).length, 2, 'dwa przelewy bez pary to dwa wpisy');
+});

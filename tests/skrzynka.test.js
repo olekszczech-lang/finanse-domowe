@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz } from '../js/skrzynka.js';
+import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
+import { wystapienia } from '../js/planowane.js';
+import { ruch, rozliczenie } from '../js/pieniadze.js';
+import { serwer } from './arkusz-na-niby.js';
+
+const plik = zmiany => JSON.stringify({ format: 'finanse-domowe-most', wersja: 1, panel: 'https://claude.ai/artifact/x', czas: '2026-02-01T10:00:00Z', mama: [], paragony: [
+  { id: 'p1', data: '2026-01-19', sklep: 'Lidl', kwota: 1000, czesci: [{ co: 'dom', kat: 'dairy', kwota: 499, opis: 'Mleko' }, { co: 'dom', kat: 'veg', kwota: 90, opis: 'Banany' }, { co: 'mama', kat: 'other', kwota: 400, opis: 'Herbata' }] },
+], ...zmiany });
+const kategorie = new Map([['kat-spozywcze', { id: 'kat-spozywcze', nazwa: 'Spożywcze', grupa: 'potrzeby' }], ['raty', { id: 'raty', nazwa: 'Raty', grupa: 'potrzeby' }]]);
+const osoby = [{ id: 'o-mama', nazwa: 'Mama', rola: 'rozliczenia' }];
+const dane = (transakcje = [], otwarte = []) => ({ transakcje, kategorie, osoby, pominiete: new Set(), otwarte });
+const zapisane = (zmiany, bylo = []) => {
+  const m = new Map(bylo.map(t => [t.id, t]));
+  zmiany.filter(z => z.tabela === 'TRANSAKCJE').forEach((z, i) => { const id = z.id || 'n' + m.size + i; m.set(id, { ...m.get(id), id, ...z.pola }); });
+  return [...m.values()];
+};
+const suma = l => l.reduce((s, t) => s + ruch(t), 0);
+const wyciag = () => wczytajWyciag('2026-01-31,01-01-2026,x,JAN,PLN,"1,00","2,00",1,\n21-01-2026,19-01-2026,DOP. MC 111111******1111 PŁATNOŚĆ KARTĄ 10.00 PLN LIDL 22 WARSZAWA,,,"-10,00","90,00",1,');
+const konta = [{ id: 'e', nazwa: 'Erste' }];
+const importuj = t => dopasuj(wyciag(), konta[0], { transakcje: t, konta, osoby, kategorie, otwarte: [], kto: 'osoba-1' });
+
+test('plik z panelu: obcy format i zła kwota nie przechodzą, obcy link znika', () => {
+  assert.throws(() => wczytajMost('{}'), /nieznany format/);
+  assert.throws(() => wczytajMost(plik({ paragony: [{ id: 'a', data: '2026-01-01', kwota: 1.5, czesci: [] }] })), /nieprawidłowy paragon/);
+  assert.equal(wczytajMost(plik({ panel: 'javascript:alert(1)' })).panel, null);
+});
+
+test('paragon: kategorie razem, część dla mamy to pożyczka, suma zawsze równa kwocie', () => {
+  const [p] = doZatwierdzenia(wczytajMost(plik()), dane());
+  assert.deepEqual(p.czesci.map(c => [c.co, c.kwota, c.opis]), [['kat-spozywcze', 600, 'Mleko, Banany'], ['osoba:o-mama', 400, 'Herbata']]);
+  const t = zapisane(rozpisz(p, { konto_id: 'e', data: p.data }, []));
+  assert.equal(suma(t), -1000);
+  assert.equal(rozliczenie('o-mama', t).oddaje, 400);
+  assert.equal(doZatwierdzenia(wczytajMost(plik()), dane(t)).length, 0, 'zatwierdzony znika');
+  assert.equal(doZatwierdzenia(wczytajMost(plik()), dane(t.map(x => ({ ...x, status: 'anulowana' })))).length, 1, 'anulowany wraca');
+});
+
+test('najpierw paragon, potem wyciąg: bank zna sumę i nic się nie dubluje', () => {
+  const [p] = doZatwierdzenia(wczytajMost(plik()), dane());
+  const t = zapisane(rozpisz(p, { konto_id: 'e', data: p.data }, [])), i = importuj(t);
+  assert.match(i.pozycje[0].co, /^wpis:/);
+  const po = zapisane(doZapisu(i.pozycje, 'e', []), t);
+  assert.deepEqual([po.length, suma(po), new Set(po.map(x => x.odcisk)).size], [2, -1000, 1]);
+  assert.equal(importuj(po).juz, 1);
+});
+
+test('najpierw wyciąg, potem paragon: dzieli wpis z banku', () => {
+  const t = zapisane(doZapisu(importuj([]).pozycje, 'e', [])), [p] = doZatwierdzenia(wczytajMost(plik()), dane(t));
+  const [wpis] = pasujacePlatnosci(p, t, '2026-02-01');
+  const po = zapisane(rozpisz(p, { wpis }, []), t);
+  assert.deepEqual([po.length, suma(po)], [2, -1000]);
+  assert.equal(importuj(po).juz, 1);
+  assert.throws(() => rozpisz({ ...p, czesci: p.czesci.slice(1) }, { wpis }, []), /Suma/);
+});
+
+test('mama: raty z planu minus VAT i zakupy, jeden przelew zamyka obie raty', () => {
+  const seria = (id, nazwa, typ, kwota, r) => ({ id, nazwa, typ, kwota, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e', ...r });
+  const plan = [seria('a', 'Rata AUTO', 'wydatek', 80000, { kategoria_id: 'raty' }), seria('b', 'Rata remont', 'splata-oddana', 50000, { osoba_id: 'o-mama' })];
+  const otwarte = t => wystapienia(plan, [], t, '2026-02-28').filter(w => w.otwarte);
+  const most = wczytajMost(plik({ paragony: [], mama: [{ miesiac: '2026-02', stan: 'wyslane', raty: [{ nazwa: 'Auto', kwota: 80000, ile: 2 }, { nazwa: 'Remont', kwota: 50000, ile: 2 }], vat: 3000, zakupy: 400 }] }));
+  const [r] = doZatwierdzenia(most, dane([], otwarte([])));
+  assert.deepEqual([r.kwota, r.brak], [-(260000 - 3400), []]);
+  const t = zapisane(rozpisz(r, { konto_id: 'e', data: '2026-02-05' }, otwarte([])));
+  assert.equal(suma(t), r.kwota);
+  assert.equal(otwarte(t).length, 0);
+  // Najpierw bank: wiersz z wyciągu zostaje wypływem.
+  const bank = { id: 'x', typ: 'wydatek', kwota: 256600, konto_id: 'e', data: '2026-02-05', nazwa: 'Mama', odcisk: 'o', status: 'zapisana' };
+  const po = zapisane(rozpisz(r, { wpis: pasujacePlatnosci(r, [bank], '2026-02-10')[0] }, otwarte([])), [bank]);
+  assert.deepEqual([suma(po), otwarte(po).length, ruch(po.find(x => x.id === 'x')) < 0], [r.kwota, 0, true]);
+  assert.deepEqual(doZatwierdzenia(most, dane([], []))[0].brak, ['Auto', 'Auto', 'Remont', 'Remont'], 'raty już zapłacone');
+});
+
+test('serwer oddaje właścicielowi najnowszy plik z panelu, a starsze wyrzuca', () => {
+  const s = serwer(), p = (dzien, tekst) => ({ getDateCreated: () => new Date(dzien), getBlob: () => ({ getDataAsString: () => tekst }), setTrashed() { this.kosz = true; } });
+  assert.equal(s.wywolaj(s.tokeny.wlasciciel, 'most').tresc, null);
+  s.dysk.push(p('2026-01-01', 'stary'), p('2026-01-02', 'nowy'));
+  assert.equal(s.wywolaj(s.tokeny.partner, 'most').ok, false);
+  assert.equal(s.wywolaj(s.tokeny.wlasciciel, 'most').tresc, 'nowy');
+  assert.deepEqual(s.dysk.map(f => !!f.kosz), [true, false]);
+});

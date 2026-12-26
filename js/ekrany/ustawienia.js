@@ -7,7 +7,7 @@ import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js'
 import { ikona } from '../ikony.js';
 
 export const PODZIAL = { potrzeby: 50, zachcianki: 30, majatek: 20 };
-const kluczKonta = () => 'konto_domyslne:' + kto.osoba_id;
+export const kluczKonta = () => 'konto_domyslne:' + kto.osoba_id;
 let wersja = '';
 globalThis.caches?.keys().then(k => { wersja = k.find(n => n.startsWith('finanse-domowe-'))?.slice(15) || ''; }).catch(() => {});
 
@@ -36,17 +36,25 @@ function arkusz() {
     <div class="obok">${przycisk('Synchronizuj teraz', { akcja: 'synchronizuj' })}${przycisk('Odłącz urządzenie', { akcja: 'odlacz' })}</div></section>`;
 }
 
+const PRZYPOMNIENIA = { zalegle: 'Codziennie, dopóki coś jest zaległe', przed: '3 dni przed terminem', dzis: 'W dniu płatności', tydzien: 'Podsumowanie w niedzielę' };
+function przypomnienia() {
+  const p = ustawienie('przypomnienia', {});
+  return `<section class="karta"><h2>Przypomnienia na Telegramie</h2>${ustawienie('telegram', false) ? '<p class="cichy">Połączono. Wiadomość przychodzi około 8:00.</p>'
+    : '<p class="cichy">Przyjdą dopiero po połączeniu bota. <a href="https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#5-przypomnienia-na-telegramie-niekonieczne-5-minut" target="_blank" rel="noopener">Instrukcja krok po kroku</a></p>'}
+    ${Object.entries(PRZYPOMNIENIA).map(([id, n]) => przelacznik(n, p[id] ?? true, { akcja: 'przypomnienie', id })).join('')}</section>`;
+}
+
 export const ekran = {
   tytul: 'Ustawienia',
   render() {
     const konta = kontaAktywne().map(k => [k.id, k.nazwa]);
     return `<div class="siatka">${arkusz()}${podzial()}
     <section class="karta"><h2>Dodawanie transakcji</h2><span class="etykieta">Konto wybrane na start</span>${konta.length ? wybor(konta, ustawienie(kluczKonta(), konta[0][0]), { akcja: 'domyslne' }, 'Konto wybrane na start') : '<p class="cichy">Najpierw dodaj konto.</p>'}</section>
-    ${osoby()}
+    ${osoby()}${kto.admin ? przypomnienia() : ''}
     <section class="karta"><h2>Dane</h2><button type="button" class="link" data-akcja="kopia">Pobierz kopię danych</button>
       <label class="link">Wczytaj plik startowy albo kopię<input type="file" accept=".json,application/json" data-zmiana="plik" class="tylko-czytnik"></label>
       <p class="cichy">Wczytanie dodaje brakujące wpisy i nie zmienia tych, które już są.</p>${wersja ? `<p class="cichy">Wersja aplikacji: ${esc(wersja)}</p>` : ''}</section>
-    <section class="karta"><h2>Pozostałe połączenia</h2><p class="cichy">Telegram, One River, Bybit EU i OKX pojawią się tutaj razem ze swoimi modułami.</p></section></div>`;
+    <section class="karta"><h2>Pozostałe połączenia</h2><p class="cichy">Panel z paragonami łączy się w zakładce <a href="#skrzynka">Paragony</a>. One River, Bybit EU i OKX pojawią się tutaj razem ze swoimi modułami.</p></section></div>`;
   },
   akcje: {
     async krok(el) {
@@ -55,6 +63,10 @@ export const ekran = {
       await zapiszUstawienie('podzial', p);
     },
     async domyslne(el) { await zapiszUstawienie(kluczKonta(), el.dataset.wartosc); },
+    async przypomnienie(el) {
+      const p = ustawienie('przypomnienia', {}), id = el.dataset.id;
+      await zapiszUstawienie('przypomnienia', { ...p, [id]: !(p[id] ?? true) });
+    },
     async zgoda() { await zapiszUstawienie('partner_widzi_wszystko', !ustawienie('partner_widzi_wszystko', false)); },
     async osoba(form) {
       const id = form.dataset.id, nazwa = form.elements[id].value.trim();

@@ -51,6 +51,128 @@ function nocnaKopia() {
   kopie.sort((a, b) => b.getName() < a.getName() ? -1 : 1).slice(30).forEach(f => f.setTrashed(true));
 }
 
+// ---------- przypomnienia na Telegramie ----------
+
+/** Raz, po wpisaniu TELEGRAM_TOKEN we właściwościach skryptu i wysłaniu botowi dowolnej wiadomości. */
+function polaczTelegram() {
+  const czaty = {};
+  telegram_('getUpdates', {}).forEach(u => { const c = u.message && u.message.chat; if (c && c.type === 'private') czaty[c.id] = c.first_name || c.username || 'bez nazwy'; });
+  const idy = Object.keys(czaty);
+  if (!idy.length) throw new Error('Bot nie ma jeszcze wiadomości. Napisz do niego na Telegramie „start” i uruchom tę funkcję ponownie.');
+  if (idy.length > 1) throw new Error('Do bota napisało kilka osób. Załóż nowego bota i napisz do niego tylko ze swojego telefonu.');
+  wlasciwosci_().setProperty('TELEGRAM_CZAT', idy[0]);
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'wyslijPrzypomnienia'))
+    ScriptApp.newTrigger('wyslijPrzypomnienia').timeBased().everyDays(1).atHour(8).inTimezone('Europe/Warsaw').create();
+  zapisz_([{ tabela: 'USTAWIENIA', id: 'telegram', pola: { wartosc: 'true' } }], { osoba_id: WLASCICIEL, admin: true });
+  telegram_('sendMessage', { chat_id: idy[0], text: 'Połączono z aplikacją Finanse. Przypomnienia przyjdą około 8:00.' });
+  console.log('Połączono z rozmową: ' + czaty[idy[0]]);
+}
+
+/** Uruchamiane codziennie rano. Gdy nie ma o czym przypominać, nic nie wysyła. */
+function wyslijPrzypomnienia() {
+  const tekst = trescPrzypomnienia_(Utilities.formatDate(new Date(), 'Europe/Warsaw', 'yyyy-MM-dd'));
+  if (tekst) telegram_('sendMessage', { chat_id: wlasciwosci_().getProperty('TELEGRAM_CZAT'), text: tekst });
+}
+
+function trescPrzypomnienia_(dzis) {
+  const zapisane = karta_('USTAWIENIA').poId['przypomnienia'];
+  const wlaczone = Object.assign({ zalegle: true, przed: true, dzis: true, tydzien: true }, zapisane ? JSON.parse(zapisane.wartosc) : {});
+  const konta = karta_('KONTA').poId;
+  const lista = wystapienia(karta_('PLANOWANE').wiersze, karta_('PLANOWANE_WYJATKI').wiersze, karta_('TRANSAKCJE').wiersze, dodajDni(dzis, 7))
+    .filter(w => w.otwarte && !czyWplyw(w.p.typ));
+  const data = d => d.slice(8) + '.' + d.slice(5, 7);
+  const kwota = w => { const k = konta[w.p.konto_id], wal = (k && k.waluta) || 'PLN'; return (w.zostalo / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, ' ') + ' ' + (wal === 'PLN' ? 'zł' : wal); };
+  const czesc = (tytul, wybrane) => !wybrane.length ? '' : tytul + '\n' + wybrane.slice(0, 20).map(w => '• ' + w.p.nazwa + ', ' + kwota(w) + ' (' + data(w.kiedy) + ')').join('\n')
+    + (wybrane.length > 20 ? '\ni jeszcze ' + (wybrane.length - 20) : '');
+  const niedziela = new Date(dzis + 'T00:00:00Z').getUTCDay() === 0;
+  return [
+    wlaczone.zalegle && czesc('Zaległe:', lista.filter(w => w.kiedy < dzis)),
+    wlaczone.dzis && czesc('Do zapłaty dziś:', lista.filter(w => w.kiedy === dzis)),
+    wlaczone.tydzien && niedziela ? czesc('W tym tygodniu:', lista.filter(w => w.kiedy > dzis))
+      : wlaczone.przed && czesc('Za 3 dni:', lista.filter(w => w.kiedy === dodajDni(dzis, 3))),
+  ].filter(Boolean).join('\n\n');
+}
+
+function telegram_(metoda, dane) {
+  const token = wlasciwosci_().getProperty('TELEGRAM_TOKEN');
+  if (!token) throw new Error('Brak TELEGRAM_TOKEN we właściwościach skryptu.');
+  const o = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token.trim() + '/' + metoda,
+    { method: 'post', contentType: 'application/json', payload: JSON.stringify(dane), muteHttpExceptions: true }).getContentText());
+  if (!o.ok) throw new Error('Telegram: ' + o.description);
+  return o.result;
+}
+
+// Tego fragmentu nie zmieniaj tutaj, tylko w js/planowane.js.
+// >>> kopia js/planowane.js
+// Terminy, zaległości i „bezpiecznie do wydania”. Bez DOM, bazy i importów: Kod.gs ma dosłowną kopię tego pliku.
+// Po zmianie uruchom: node apps-script/wklej-planowane.js. Pilnuje tego test.
+
+const czyWplyw = typ => typ === 'przychod' || typ === 'splata-otrzymana';
+const dodajDni = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const ileDni = (od, doDnia) => Math.round((Date.parse(doDnia) - Date.parse(od)) / 864e5);
+/** Zawsze licząc od pierwszego terminu: 31 stycznia → 28 lutego → 31 marca. */
+function dodajMiesiace(d, n) {
+  const [r, m, dz] = d.split('-').map(Number);
+  const ostatni = new Date(Date.UTC(r, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(r, m - 1 + n, Math.min(dz, ostatni))).toISOString().slice(0, 10);
+}
+
+/** Wszystkie terminy płatności do dnia `doDnia` włącznie. */
+function terminy(p, doDnia) {
+  const lista = [], co = p.co_ile || 1, razy = p.powtarzanie ? p.liczba_rat || 5000 : 1;
+  for (let i = 0; i < razy; i++) {
+    const d = p.powtarzanie === 'tydzien' ? dodajDni(p.termin, 7 * co * i) : dodajMiesiace(p.termin, co * i * (p.powtarzanie === 'rok' ? 12 : 1));
+    if (d > doDnia || (p.koniec && d > p.koniec)) break;
+    lista.push(d);
+  }
+  return lista;
+}
+
+/**
+ * Każdy termin jest osobną pozycją, więc dwie niezapłacone raty to dwie zaległości.
+ * Zapłacone wynika z transakcji (planowana_id + planowany_termin), dlatego anulowanie wpisu przywraca zaległość.
+ */
+function wystapienia(planowane, wyjatki, transakcje, doDnia) {
+  const wplaty = new Map(), zmienione = new Map(), wynik = [];
+  for (const t of transakcje) if (t.planowana_id && t.status !== 'anulowana') {
+    const k = t.planowana_id + ':' + t.planowany_termin;
+    wplaty.set(k, (wplaty.get(k) || 0) + t.kwota);
+  }
+  let zasieg = doDnia;
+  for (const w of wyjatki) {
+    zmienione.set(w.planowana_id + ':' + w.termin, w);
+    if (w.przelozono_na && w.przelozono_na <= doDnia && w.termin > zasieg) zasieg = w.termin;
+  }
+  for (const p of planowane) {
+    if (p.status === 'anulowana') continue;
+    terminy(p, zasieg).forEach((termin, i) => {
+      const klucz = p.id + ':' + termin, w = zmienione.get(klucz) || {}, zaplacono = wplaty.get(klucz) || 0;
+      const kwota = w.kwota || p.kwota, kiedy = w.przelozono_na || termin, zostalo = Math.max(0, kwota - zaplacono);
+      if (kiedy <= doDnia) wynik.push({ klucz, p, termin, kiedy, kwota, zaplacono, zostalo, numer: i + 1,
+        ruszone: !!(zaplacono || w.kwota || w.przelozono_na || w.status), otwarte: zostalo > 0 && w.status !== 'pominieta' });
+    });
+  }
+  return wynik.sort((a, b) => a.kiedy < b.kiedy ? -1 : a.kiedy > b.kiedy ? 1 : 0);
+}
+
+/** Najbliższa wypłata: pierwszy wpływ wart co najmniej połowę największego, żeby zasiłek nie skracał okresu. Bez wypłat 30 dni. */
+function doWyplaty(otwarte, dzis) {
+  const wplywy = otwarte.filter(w => w.p.typ === 'przychod' && w.kiedy >= dzis);
+  const prog = Math.max(0, ...wplywy.map(w => w.kwota)) / 2, wyplata = wplywy.find(w => w.kwota >= prog)?.kiedy || null;
+  const koniec = wyplata ? dodajDni(wyplata, -1) : dodajDni(dzis, 30);
+  return { wyplata, koniec: koniec < dzis ? dzis : koniec };
+}
+
+/** Pieniądze na kontach minus zaległości i płatności przed wypłatą. Oczekiwanych wpływów nie dolicza. */
+function bezpiecznie(naKontach, otwarte, konta, dzis) {
+  const { wyplata, koniec } = doWyplaty(otwarte, dzis);
+  const zTychKont = w => { const k = konta.get(w.p.konto_id); return !k || (k.do_wydania && (k.waluta || 'PLN') === 'PLN'); };
+  const odjete = otwarte.filter(w => !czyWplyw(w.p.typ) && w.kiedy <= koniec && zTychKont(w)).reduce((s, w) => s + w.zostalo, 0);
+  const kwota = naKontach - odjete, dni = Math.max(1, ileDni(dzis, koniec) + 1);
+  return { kwota, odjete, wyplata, koniec, dziennie: Math.floor(Math.max(0, kwota) / dni) };
+}
+// <<< koniec kopii
+
 // ---------- wejście z aplikacji ----------
 
 function doGet() { return ContentService.createTextOutput('Serwer Finanse domowe działa. Ten adres wklej w aplikacji.'); }
@@ -63,6 +185,7 @@ function doPost(e) {
     if (z.akcja === 'ping') odp = {};
     else if (z.akcja === 'pobierz') odp = pobierz_(Number(z.od) || 0, kto);
     else if (z.akcja === 'zapisz') odp = zapisz_(z.zmiany, kto);
+    else if (z.akcja === 'most') odp = most_(kto);
     else throw new Error('Nieznana akcja.');
     odp.ok = true;
     odp.kto = kto;
@@ -91,6 +214,16 @@ function pobierz_(od, kto) {
     });
   });
   return { wiersze: wiersze, ukryte: ukryte, kursor: kursor, zakres: niewidoczne.sort().join() };
+}
+
+/** Najnowszy plik, który panel z paragonami zapisał na Dysku właściciela. Starsze trafiają do kosza. */
+function most_(kto) {
+  if (!kto.admin) throw new Error('Paragony z panelu widzi tylko właściciel.');
+  // Tylko własne pliki: ktoś inny mógłby udostępnić plik o tej samej nazwie.
+  const pliki = [], p = DriveApp.searchFiles("title = 'finanse-domowe-most.json' and 'me' in owners and trashed = false");
+  while (p.hasNext()) pliki.push(p.next());
+  pliki.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(1).forEach(f => f.setTrashed(true));
+  return { tresc: pliki.length ? pliki[0].getBlob().getDataAsString('UTF-8') : null };
 }
 
 /** zmiany: [{ tabela, id, pola }]. Łączy same zmienione pola, więc dwie osoby nie nadpiszą sobie całego wpisu. */
