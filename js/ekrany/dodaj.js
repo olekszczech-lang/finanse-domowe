@@ -1,12 +1,14 @@
 // Formularz wpisu: dodawanie z klawiaturą kwoty i edycja.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne } from '../dane.js';
-import { FILARY, filar, grosze, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
+import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
 import { podpowiedz, czeste } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
+import { splata, poEdycji } from '../odroczone.js';
+import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, typWpisu, kategorieDla, podkategorie, dodajWpisy, ustawStatus, druga } from './wpisy.js';
 
 const pusty = () => ({ rodzaj: 'wydatek', kwota: '', kwota_na: '', nazwa: '', data: '', kategoria_id: null, reczna: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
 let s = pusty(), edytowany = null, skad = '#start';
@@ -34,18 +36,36 @@ const pasek = (id, html) => `<div class="pasek" id="${id}">${html}</div>`;
 function konta(akcja, wybrane, opis) {
   const lista = kontaAktywne(), obecne = znajdz('KONTA', wybrane);
   if (obecne && !lista.includes(obecne)) lista.push(obecne);
-  return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa]), wybrane, { akcja }, opis));
+  return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa, klasaKonta(k)]), wybrane, { akcja }, opis));
 }
 
 /** Kategorie rysują się osobno, bo zmieniają się podczas pisania nazwy. */
 function kategorie() {
   const id = kategoria(), k = znajdz('KATEGORIE', id), glowna = k?.rodzic_id || id;
-  const lista = kategorieDla(s.rodzaj), obecna = znajdz('KATEGORIE', glowna);
-  if (obecna && !lista.includes(obecna)) lista.push(obecna);
-  const pod = glowna ? podkategorie(glowna) : [];
-  return `<div class="kafle" id="d-kafle" role="group" aria-label="Kategoria">${lista.map(x => `<button type="button" aria-pressed="${x.id === glowna}" class="k-${esc(x.grupa)}" data-akcja="kategoria" data-id="${esc(x.id)}">${ikona(x.ikona, 24)}<span>${esc(x.nazwa)}</span></button>`).join('')}</div>
+  const g = znajdz('KATEGORIE', glowna), pod = g ? podkategorie(glowna) : [];
+  return `<button type="button" class="d-wybrana${g ? ' k-' + esc(g.grupa) : ''}" data-akcja="wybierz"><i>${ikona(g?.ikona, 32)}</i><span><b>${esc(g?.nazwa || 'Wybierz kategorię')}</b><small>${g ? 'Dotknij, żeby zmienić kategorię' : 'Teraz wpis jest bez kategorii'}</small></span>${ikona('dol', 20)}</button>
     ${pod.length ? pasek('d-pod', wybor(pod.map(p => [p.id, p.nazwa]), id, { akcja: 'podkategoria', id: glowna }, 'Podkategoria')) : ''}`;
 }
+// Okno jest poza #widok, więc przerysowanie ekranu go nie zamyka.
+const okno = document.getElementById('kategorie');
+function wybierzKategorie() {
+  const id = kategoria();
+  okno.innerHTML = `<div class="naglowek"><h2 id="kat-tytul">Wybierz kategorię</h2><button type="button" class="ciemny" data-zamknij>Zamknij</button></div>
+    <div class="i-tresc">${kafle(kategorieDla(s.rodzaj), znajdz('KATEGORIE', id)?.rodzic_id || id, 'kategoria')}${id ? przycisk('Bez kategorii', { wartosc: '' }) : ''}</div>`;
+  okno.showModal();
+}
+okno.addEventListener('click', z => {
+  const el = z.target.closest('[data-wartosc]');
+  if (el) {
+    const nowa = el.dataset.wartosc || null, obecna = kategoria();
+    // Ta sama kategoria główna nie kasuje wybranej podkategorii.
+    s.kategoria_id = nowa && znajdz('KATEGORIE', obecna)?.rodzic_id === nowa ? obecna : nowa;
+    s.reczna = true;
+  } else if (z.target !== okno && !z.target.closest('[data-zamknij]')) return;
+  okno.close();
+  dispatchEvent(new Event('odrysuj'));
+});
+addEventListener('hashchange', () => okno.close());
 function podsumowanie() {
   const z = znajdz('KONTA', zKonta())?.nazwa || 'brak konta';
   if (s.rodzaj === 'przelew') return `${z} → ${znajdz('KONTA', s.na_id)?.nazwa || 'wybierz konto'}`;
@@ -82,10 +102,10 @@ addEventListener('hashchange', z => {
 const zamknij = () => location.replace(skad === '#dodaj' ? '#start' : skad);
 
 /** Przy edycji zapisujemy tylko to, co się zmieniło. */
-async function popraw(pary) {
+async function popraw(pary, inne = [], uwaga = '') {
   const zmiany = pary.map(([t, nowe]) => ({ tabela: 'TRANSAKCJE', id: t.id, pola: Object.fromEntries(Object.entries(nowe).filter(([k, v]) => (t[k] ?? null) !== (v ?? null))) }))
-    .filter(z => Object.keys(z.pola).length);
-  if (zmiany.length) komunikat('Zapisano zmiany', (await zapisz(zmiany)).cofnij);
+    .filter(z => Object.keys(z.pola).length).concat(inne);
+  if (zmiany.length) komunikat('Zapisano zmiany' + (uwaga && '. ' + uwaga), (await zapisz(zmiany)).cofnij);
 }
 
 export const ekran = {
@@ -103,6 +123,7 @@ export const ekran = {
       ${wydatek && !edytowany ? pasek('d-czeste', wybor(czeste(wiersze('TRANSAKCJE'), dzien(-90)).map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'sklep' }, 'Częste zakupy')) : ''}
       ${przelewam ? '' : `<div id="d-kategorie">${kategorie()}</div>`}
       ${przelewam ? '<span class="etykieta">Z konta</span>' : ''}${konta('konto', zKonta(), przelewam ? 'Z konta' : 'Konto')}
+      ${wydatek && !edytowany && znajdz('KONTA', zKonta())?.splata_z ? `<small>Spłata trafi do Planowanych na ${dataTxt(new Date(Date.parse(s.data || dzien()) + 30 * 864e5).toISOString().slice(0, 10))}. Raty, inny termin i konto spłaty ustawisz w Pożyczkach.</small>` : ''}
       ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : edytowany?.t.typ === 'pozyczka-udzielona' ? '<small>To zakup dziecka z pieniędzy rodzica: obniża saldo dziecka i czeka na oddanie, a do budżetu nie wchodzi.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
       ${!przelewam && osoby.length ? pasek('d-osoby', wybor(osoby.map(o => [o.id, wydatek ? dlaKogo(o) : 'Oddaje: ' + o.nazwa]), s.osoba_id, { akcja: 'osoba' }, wydatek ? 'Zakup za kogoś' : 'Zwrot pożyczki')) : ''}
@@ -125,7 +146,7 @@ export const ekran = {
       s.reczna = false;
       s.konto_id = kontaAktywne().some(k => k.id === c.konto_id) ? c.konto_id : null;
     },
-    kategoria(el) { const juz = kategoria() === el.dataset.id; s.kategoria_id = juz ? null : el.dataset.id; s.reczna = true; },
+    wybierz: wybierzKategorie,
     podkategoria(el) { s.kategoria_id = kategoria() === el.dataset.wartosc ? el.dataset.id : el.dataset.wartosc; s.reczna = true; },
     konto(el) { s.konto_id = el.dataset.wartosc; },
     na(el) { s.na_id = el.dataset.wartosc; },
@@ -145,7 +166,10 @@ export const ekran = {
         const strony = przelew({ z: konto_id, na: s.na_id, kwota, kwotaNa, data, nazwa: s.nazwa.trim() || undefined });
         if (s.filar || edytowany?.t.filar) strony[0].filar = s.filar;
         if (edytowany) await popraw(strony.map(({ id, id_pary, status, typ, ...pola }, i) => [i ? edytowany.d : edytowany.t, pola]));
-        else await dodajWpisy(strony);
+        else if (znajdz('KONTA', s.na_id)?.splata_z && !dwieWaluty()) {
+          const { wpisy, inne } = splata({ z: konto_id, na: s.na_id, kwota, data, nazwa: strony[0].nazwa }, splatyOdroczone(s.na_id));
+          await dodajWpisy(wpisy, inne, `Zapisano spłatę: ${kwotaTxt(kwota)}`);
+        } else await dodajWpisy(strony);
       } else {
         const kategoria_id = kategoria(), { rodzaj, osoba_id } = s, t = edytowany?.t;
         // Wpis z importu może mieć typ, którego ten formularz nie nadaje. Zostaje, dopóki nie zmienisz rodzaju ani osoby.
@@ -153,7 +177,10 @@ export const ekran = {
         // Wyjątek zapisujemy tylko wtedy, gdy różni się od grupy kategorii.
         const wyjatek = typ === 'wydatek' && s.filar !== filar({ typ, kategoria_id }, mapa('KATEGORIE')) ? s.filar : null;
         const pola = { typ, kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || nazwaZastepcza(rodzaj, osoba_id, kategoria_id), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}) };
-        if (t) await popraw([[t, pola]]);
+        if (t) {
+          const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });
+          await popraw([[t, e.pola]], e.inne, e.uwaga);
+        }
         else await dodajWpisy([pola]);
       }
       zamknij();

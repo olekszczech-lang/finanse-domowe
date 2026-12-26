@@ -7,6 +7,8 @@ import { ikona } from '../ikony.js';
 import { osobyRozliczen, kontoDomyslne, dodajWpisy } from './wpisy.js';
 import { dataTxt } from './planowane.js';
 import { edytuj } from './dodaj.js';
+import { kartyOdroczonych, dodajOdroczone, akcjeOdroczonych } from './odroczone.js';
+import { kartaKredytow, formularzKredytu, akcjeKredytow } from './kredyty.js';
 
 const RODZAJE = { 'pozyczka-udzielona': 'Pożyczasz komuś', 'splata-otrzymana': 'Ktoś oddaje Tobie', 'pozyczka-otrzymana': 'Ktoś pożycza Tobie', 'splata-oddana': 'Oddajesz komuś' };
 let s = null; // otwarty formularz; id: poprawiany zwrot, wybrane: id zakupów, reczna: kwota wpisana ręcznie
@@ -106,10 +108,12 @@ export const ekran = {
   tytul: 'Pożyczki',
   render() {
     const osoby = [...osobyRozliczen(), ...dzieci()].map(osoba), rozliczone = osoby.flatMap(o => o.rozliczone).filter(Boolean), lista = (tytul, w, pusto) => `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div>${w.filter(Boolean).join('') || `<p class="pusto">${pusto}</p>`}</section>`;
-    return `${s ? formularz() : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}
-    <div class="siatka">${lista('Inni oddają Tobie', osoby.map(o => o.oddaje), 'Nikt nie jest Ci nic winien.')}${lista('Ty oddajesz', osoby.map(o => o.oddajesz), 'Nie masz pożyczek do oddania.')}${rozliczone.length ? lista('Rozliczone', rozliczone) : ''}</div>`;
+    return `${s ? formularz() : ''}<div class="obok">${s ? '' : przycisk('Dodaj pożyczkę albo zwrot', { akcja: 'nowa' }, 'glowny')}${formularzKredytu()}${dodajOdroczone()}</div>
+    <div class="siatka">${kartyOdroczonych()}${kartaKredytow()}${lista('Inni oddają Tobie', osoby.map(o => o.oddaje), 'Nikt nie jest Ci nic winien.')}${lista('Ty oddajesz', osoby.map(o => o.oddajesz), 'Nie masz pożyczek do oddania.')}${rozliczone.length ? lista('Rozliczone', rozliczone) : ''}</div>`;
   },
   akcje: {
+    ...akcjeOdroczonych,
+    ...akcjeKredytow,
     otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; zakup = null; historia = false; },
     zakup(el) { zakup = zakup === el.dataset.id ? null : el.dataset.id; },
     historia() { historia = !historia; },
