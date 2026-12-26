@@ -35,7 +35,9 @@ export function uruchom() {
       const { rodzaj, nazwa, ...w } = wpis();
       if (!(w.kwota > 0)) throw new Error('Dopisz kwotę, na przykład: biedronka 84,20.');
       if (!w.konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-      await dodajWpisy([{ ...w, typ: typWpisu(rodzaj, w.osoba_id), data: dzien(), nazwa: nazwa || nazwaZastepcza(rodzaj, w.osoba_id, w.kategoria_id) }]);
+      const typ = typWpisu(rodzaj, w.osoba_id);
+      if (typ === 'pozyczka-udzielona' && !w.kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
+      await dodajWpisy([{ ...w, typ, data: dzien(), nazwa: nazwa || nazwaZastepcza(rodzaj, w.osoba_id, w.kategoria_id) }]);
       pole.value = '';
       rysuj();
       pole.focus();
