@@ -95,7 +95,8 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 ## Paragony i mama z panelu
 
 - Zdjęcia czyta osobny, prywatny panel. Zapisuje na Dysku właściciela plik `finanse-domowe-most.json` z całym stanem, a `Kod.gs` oddaje najnowszy. Aplikacja niczego do panelu nie odsyła, a plik pobiera przy starcie i po każdym powrocie na ekran.
-- Plik: `{ format: 'finanse-domowe-most', wersja: 1, panel, czas, paragony: [{ id, data, sklep, kwota, konto?, czesci: [{ co: 'dom'|'auto'|'mama'|'dziecko'|'reszta', kat, kwota, opis }] }], mama: [{ miesiac, stan: 'otwarte'|'wyslane'|'rozliczone', raty: [{ nazwa, kwota, ile }], vat, zakupy }] }`. Kwoty w groszach, części dają kwotę paragonu. `konto` to `id` z `KONTA`: panel rozpoznaje je po 4 ostatnich cyfrach karty. Przy `dziecko` pole `kat` to `id` z `OSOBY`, a zatwierdzenie używa `zakupDziecka`.
+- Plik: `{ format: 'finanse-domowe-most', wersja: 1, panel, czas, paragony: [{ id, data, sklep, kwota, konto?, czesci: [{ co: 'dom'|'auto'|'mama'|'dziecko'|'reszta', kat, kwota, opis }] }], mama: [{ miesiac, stan: 'otwarte'|'wyslane'|'rozliczone', raty: [{ nazwa, kwota, ile }], vat, zakupy }], wpisy?: [{ id, data, nazwa, kwota, typ, kategoria_id?, konto?, osoba_id?, osoba?, filar?, cel_id?, tagi?, notatka? }] }`. Kwoty w groszach, części dają kwotę paragonu. `konto` to `id` z `KONTA`: panel rozpoznaje je po 4 ostatnich cyfrach karty. Przy `dziecko` pole `kat` to `id` z `OSOBY`, a zatwierdzenie używa `zakupDziecka`.
+- `wpisy` to ręczne dodawanie w panelu, z polami jak w `TRANSAKCJE`. `osoba` to imię kogoś, kogo nie ma w `OSOBY`: zatwierdzenie zakłada wiersz z rolą `rozliczenia`. Panel czyta konta, kategorie i osoby sam z Arkusza.
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
 - Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
 
