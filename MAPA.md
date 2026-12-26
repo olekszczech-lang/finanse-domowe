@@ -37,6 +37,8 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
+| `js/cele.js` | `stanCelu(cel, transakcje, dane)`: odłożone, wydane, ile zostało, procent, wpisy | `pieniadze`, `budzet`, bez DOM |
+| `js/ekrany/cele.js` | `ekran`: cele oszczędnościowe | `cele`, `wpisy`, `planowane`, `dodaj` |
 | `js/krypto.js` | `portfel(operacje, ceny)`, `stanKonta(operacje, konto_id)`, `podatek(operacje)` (lata do PIT-38), `zOkx(t, konto_id, idMonety)`, `dziennikCsv`, `liczba(tekst)`, `RODZAJE` | nic, bez DOM |
 | `js/instrukcje.js` | `INSTRUKCJE`: treść instrukcji, klucz to nazwa ekranu | nic, bez DOM |
 | `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
@@ -73,6 +75,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 | `KRYPTO_ALERTY` | `moneta_id`, `rodzaj` (`powyzej`, `ponizej`), `prog` (USD), `status` (`aktywny`, `wyslany`, `anulowana`), `wyslano` |
 | `ZGLOSZENIA` | `rodzaj` (`problem`, `pomysl`), `ekran` (id z `MENU`, `dodaj` albo puste), `tresc`, `status` (`nowe`, `zrobione`, `anulowana`), `osoba_id`, `wersja`, `urzadzenie`, `dodano` (czas ISO), `odpowiedz` (zdanie od Claude, który odznacza zgłoszenia prosto w Arkuszu) |
 | `SKRZYNKA` | `id` = `platnosc_id` pozycji z panelu, `status` (`pominieta`) |
+| `CELE` | `nazwa`, `ikona`, `kwota_celu`, `termin` (dzień albo `null`), `status` (`aktywny`, `anulowana` = zakończony). Wpis należy do celu przez `cel_id` w `TRANSAKCJE`, przy przelewie tylko na wypływie |
 
 Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_termin` sięga kwoty. Import albo inny moduł zamyka zaległość, wpisując te dwa pola do transakcji.
 
@@ -102,6 +105,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Mniejsza kwota do zwrotu dzieli zakup: pożyczka zostaje w swoim wierszu, a reszta to `wydatek` o id `wlasne:<id pożyczki>`. Zwrot bez `rozlicza` pokrywa najstarsze zakupy. Długi dzieci to te same wpisy z `osoba_id` dziecka, więc Pożyczki i Kieszonkowe pokazują jedną kwotę.
 - Zwrot za zakup to `przychod` z kategorią wydatku: zmniejsza wydatki w budżecie, nie powiększa dochodu.
 - Do 50/30/20 wchodzą wydatki, raty pożyczek z planu (`splata-oddana` z `planowana_id`, zawsze potrzeby) i przelewy z `filar: majatek`. Ruchy na koncie dziecka są poza budżetem, bo kieszonkowe liczy się raz, przy wypłacie.
+- Odłożone na cel to wpisy z `cel_id`, które `zalicz()` daje do Majątku, więc cel i budżet pokazują tę samą kwotę. Przelew na cel musi mieć `filar: majatek`. Zwykły wpływ nie jest odłożony, bo późniejszy przelew policzyłby go drugi raz.
 - Kieszonkowe to seria w `PLANOWANE` z `konto_dziecka_id`. Wypłata to dwa wpisy z tym samym `id_pary`: `wydatek` rodzica (z `planowana_id`) i `przychod` na koncie dziecka (bez niego, bo termin byłby opłacony dwa razy). Anulowanie i edycja obejmują oba.
 - Zakup dziecka z pieniędzy rodzica to też para z `id_pary`: `pozyczka-udzielona` rodzica (`osoba_id` dziecka) i `wydatek` na koncie dziecka. Oba są poza budżetem. `platnosc_id` z paragonu ma tylko strona rodzica. Zwrot to sama `splata-otrzymana` na dowolnym koncie rodzica (`osoba_id` dziecka, bez `id_pary`), bo saldo dziecka obniżył już zakup.
 - Saldo liczy tylko ruchy **po** `data_salda`. Dzięki temu import starszej historii nie zmienia salda.
