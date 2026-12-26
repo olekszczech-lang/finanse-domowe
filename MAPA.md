@@ -35,6 +35,8 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
 | `js/krypto.js` | `portfel(operacje, ceny)`, `stanKonta(operacje, konto_id)`, `podatek(operacje)` (lata do PIT-38), `zOkx(t, konto_id, idMonety)`, `dziennikCsv`, `liczba(tekst)`, `RODZAJE` | nic, bez DOM |
+| `js/instrukcje.js` | `INSTRUKCJE`: treść instrukcji, klucz to nazwa ekranu | nic, bez DOM |
+| `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
 | `js/ekrany/krypto.js` | `ekran`, `kartaKrypto()` (Start), `wczytajCeny()` | `krypto`, `api`, `db`, `wpisy` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx`; alerty co 15 minut | `Kod.gs` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
@@ -43,7 +45,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 ## Jak dodać ekran
 
 1. `js/ekrany/nazwa.js` eksportuje `ekran = { tytul, render(), akcje }`. `render()` zwraca HTML.
-2. W `js/app.js` dopisz go do `TRASY` i `MENU`. Dopisz plik do `PLIKI` w `sw.js`.
+2. W `js/app.js` dopisz go do `TRASY` i `MENU`. Dopisz plik do `PLIKI` w `sw.js`, a instrukcję ekranu do `js/instrukcje.js` (pilnuje tego test). Zmieniasz działanie ekranu? Popraw też jego instrukcję.
 3. `<button data-akcja="x" data-id="…">`, `<form data-akcja="x">` i `<input data-zmiana="x">` wywołują `akcje.x(element)`. Potem ekran rysuje się od nowa. `throw new Error('…')` pokazuje dymek, a wpisany tekst zostaje.
 4. Pola formularza muszą mieć `name` jedyne na ekranie. Po udanym zapisie wywołaj `form.reset()`.
 
