@@ -53,7 +53,7 @@ export const INSTRUKCJE = {
     ['Koło kategorii', 'Dotknij kawałka koła albo kategorii na liście. Zobaczysz jej wykres, podkategorie i wpisy. Wpis otworzysz do edycji dotknięciem.'],
     ['Słupki', 'Dotknij słupka, żeby zobaczyć kwoty. W otwartej kategorii zostaną wtedy tylko wpisy z tego okresu. „Pokaż tabelę” wypisuje te same liczby.'],
     ['Cashflow', 'Przybyło albo ubyło to wpływy minus wydatki i odłożone, plus pożyczki i zwroty. Przelewy między własnymi kontami nic nie zmieniają.'],
-    ['Co się liczy', 'To samo co w Budżecie. Zakupów za kogoś nie ma w wydatkach. Ich suma jest podana osobno pod kwotami.'],
+    ['Co się liczy', 'To samo co w Budżecie. Zakupów za kogoś nie ma w wydatkach. Ich suma jest podana osobno pod kwotami. Zakup przez Allegro Pay jest wydatkiem w dniu zakupu, a jego spłata jest w „Planie”.'],
     ['Ile musi być na koncie', 'W „Planie” wybierz „Konta”. Przy każdym koncie jest suma płatności, obecny stan i to, ile dołożyć oraz kiedy zabraknie. Dotknij konta, żeby zobaczyć płatności.'],
     ['Stan kont według planu', 'Pokazuje, ile zostanie po zaplanowanych wpływach i płatnościach oraz kiedy będzie najmniej. Codziennych zakupów tu nie ma, więc naprawdę zostanie mniej.'],
   ] },
