@@ -1,12 +1,13 @@
 // Przy każdej zmianie plików podbij WERSJA, inaczej telefon zostanie przy starych.
-const WERSJA = '0.2.0';
+const WERSJA = '0.3.0';
 const PLIKI = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
   'icons/ikona-192.png', 'icons/ikona-512.png',
-  'js/app.js', 'js/api.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/pieniadze.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js',
+  'js/app.js', 'js/api.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/pieniadze.js', 'js/planowane.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js',
   'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js', 'js/ekrany/wkrotce.js',
   'js/ekrany/wpisy.js', 'js/ekrany/dodaj.js', 'js/ekrany/szybkie.js', 'js/ekrany/transakcje.js',
+  'js/ekrany/planowane.js', 'js/ekrany/pozyczki.js',
 ];
 // Przedrostek jest własny: pod tym samym adresem github.io mogą działać inne aplikacje.
 const PRZEDROSTEK = 'finanse-domowe-';

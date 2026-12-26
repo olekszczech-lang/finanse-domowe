@@ -31,10 +31,10 @@ export function wpis(t, dane, wybrany) {
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 
-/** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. */
-export async function dodajWpisy(pola) {
+/** Zapisuje nowe wpisy razem i pokazuje dymek z Cofnij. inne: zmiany w innych tabelach, zapisane i cofane razem z wpisem. */
+export async function dodajWpisy(pola, inne = []) {
   const dodano = new Date().toISOString();
-  const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })));
+  const { cofnij } = await zapisz(pola.map(({ id, ...p }) => ({ tabela: 'TRANSAKCJE', id, pola: { ...p, status: 'zapisana', dodano }, gdyCofniete: { status: 'anulowana' } })).concat(inne));
   const [p] = pola, k = znajdz('KONTA', p.konto_id);
   komunikat(`Zapisano: ${p.nazwa}, ${kwotaTxt(p.kwota, k?.waluta)}${k?.data_salda && p.data <= k.data_salda ? '. Ten dzień jest już ujęty w saldzie konta, więc saldo się nie zmieni.' : ''}`, cofnij);
 }

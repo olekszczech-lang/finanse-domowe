@@ -10,6 +10,8 @@ import { ekran as kategorie } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
 import { ekran as transakcje } from './ekrany/transakcje.js';
 import { ekran as dodaj } from './ekrany/dodaj.js';
+import { ekran as planowane, ileZaleglych } from './ekrany/planowane.js';
+import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
 import { wkrotce } from './ekrany/wkrotce.js';
 
@@ -19,10 +21,8 @@ import { wkrotce } from './ekrany/wkrotce.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, transakcje, dodaj, konta, kategorie, ustawienia,
-  planowane: wkrotce('Planowane'),
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia,
   budzet: wkrotce('Budżet'),
-  pozyczki: wkrotce('Pożyczki i cele'),
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -32,7 +32,7 @@ const MENU = [
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
-  ['pozyczki', 'Pożyczki i cele', 'cel', 'Kto komu ile i na co odkładasz'],
+  ['pozyczki', 'Pożyczki', 'dlon', 'Kto komu ile oddaje'],
   ['ustawienia', 'Ustawienia', 'suwaki', 'Podział, osoby, Arkusz, kopia danych'],
 ];
 const podWiecej = MENU.slice(3).map(m => m[0]);
@@ -67,6 +67,16 @@ function nawigacja() {
   document.getElementById('dolne').innerHTML = MENU.slice(0, 2).map(m => link(m)).join('')
     + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(t) || t === 'wiecej');
   stanSynchronizacji();
+  plakietka();
+}
+
+/** Liczba zaległych przy „Planowane” w menu. */
+function plakietka() {
+  const ile = ileZaleglych();
+  for (const a of document.querySelectorAll('nav [href="#planowane"]')) {
+    a.querySelector('.plakietka')?.remove();
+    if (ile) a.insertAdjacentHTML('beforeend', `<b class="plakietka" aria-label="zaległe: ${ile}">${ile}</b>`);
+  }
 }
 
 function stanSynchronizacji() {
@@ -102,7 +112,7 @@ try {
   nawigacja();
   rysuj();
   uruchom();
-  gdyZmiana(rysuj);
+  gdyZmiana(() => { rysuj(); plakietka(); });
   sync.gdyStan(stanSynchronizacji);
   await sync.start();
   rysuj();

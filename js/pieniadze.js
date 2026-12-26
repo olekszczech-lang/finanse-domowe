@@ -47,6 +47,13 @@ export function saldo(konto, transakcje) {
   return s;
 }
 
+/** Pożyczki z jedną osobą: ile ona oddaje Tobie i ile Ty jej. Raty bez zapisanej pożyczki nie robią z niej dłużnika. */
+export function rozliczenie(osoba_id, transakcje) {
+  const s = Object.fromEntries(TYPY.map(t => [t, 0]));
+  for (const t of transakcje) if (t.osoba_id === osoba_id && czyLiczySie(t)) s[t.typ] += t.kwota;
+  return { oddaje: Math.max(0, s['pozyczka-udzielona'] - s['splata-otrzymana']), oddajesz: Math.max(0, s['pozyczka-otrzymana'] - s['splata-oddana']) };
+}
+
 /** Filar 50/30/20 wydatku albo null, gdy wpis jest poza budżetem (przelew, pożyczka, przychód). */
 export function filar(t, kategorie) {
   if (!czyLiczySie(t) || t.typ !== 'wydatek') return null;
