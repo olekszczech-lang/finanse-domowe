@@ -16,6 +16,7 @@ import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
+import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
 
 /*
  * Ekran: { tytul, render(): html, akcje: { nazwa(element) } }.
@@ -23,7 +24,7 @@ import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, konta, kategorie, ustawienia, budzet, skrzynka, krypto, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
@@ -32,6 +33,7 @@ const MENU = [
   ['transakcje', 'Transakcje', 'lista'],
   ['budzet', 'Budżet', 'budzet', 'Limity i ile zostało z podziału'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
+  ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
   ['import', 'Import', 'wczytaj', 'Wyciągi z Erste i Revoluta'],
   ['konta', 'Konta', 'portfel', 'Salda, nowe konto, poprawa salda'],
   ['kategorie', 'Kategorie', 'metka', 'Grupy, podkategorie, ukrywanie'],
@@ -103,6 +105,8 @@ widok.addEventListener('change', z => { if (z.target.dataset.zmiana) wykonaj(z.t
 
 addEventListener('hashchange', () => { nawigacja(); widok.innerHTML = ''; rysuj(); scrollTo(0, 0); });
 
+addEventListener('odrysuj', rysuj); // ekran prosi o to, gdy skończy pobierać coś w tle
+
 if ('serviceWorker' in navigator) {
   const byla = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (byla) komunikat('Jest nowa wersja aplikacji.', () => location.reload(), 'Odśwież'); });
@@ -112,6 +116,7 @@ navigator.storage?.persist?.();
 
 try {
   await wczytaj();
+  await wczytajCeny();
   nawigacja();
   rysuj();
   uruchom();

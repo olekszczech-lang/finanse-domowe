@@ -130,6 +130,21 @@ progress::-moz-progress-bar{background:currentColor;border-radius:6px}
 .czesc small{grid-column:1/-1}
 a.glowny{display:inline-flex;align-items:center;gap:8px;border-radius:14px;text-decoration:none}
 
+.kr-stan{align-items:center}
+.kr-stan small a{display:inline}
+.kr-cena{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.kr-moneta{display:flex;flex-direction:column;gap:4px;padding-bottom:12px}
+.iskra{flex:none}
+.rzad[aria-expanded=true]>svg.iskra{transform:none}
+.rzad>svg.iskra.k-majatek{color:var(--majatek)}.rzad>svg.iskra.uwaga{color:var(--uwaga)}
+.kr-dane{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kr-dane dt{color:var(--cichy);font-size:13px}
+.kr-dane dd{margin:0;font-size:15px;font-weight:700}
+.kr-wykres,.kr-czeka{min-height:196px}
+.kr-wykres svg{display:block;width:100%;height:150px;margin:6px 0;touch-action:pan-y}
+.kr-wykres polyline{stroke-width:2}
+.kr-wykres line{stroke:var(--cichy);stroke-width:1}
+
 #boczne,#szybkie{display:none}
 #dolne{position:fixed;inset:auto 0 0;display:flex;align-items:center;padding:6px 8px calc(10px + env(safe-area-inset-bottom));background:var(--menu)}
 #dolne a{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--cichy);text-decoration:none;position:relative}

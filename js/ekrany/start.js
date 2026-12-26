@@ -7,6 +7,7 @@ import { edytuj } from './dodaj.js';
 import { stanWydatkow, kartaZaleglych, akcjePlatnosci, dataTxt } from './planowane.js';
 import { kartaBudzetu } from './budzet.js';
 import { kartaSkrzynki } from './skrzynka.js';
+import { kartaKrypto } from './krypto.js';
 
 export const ekran = {
   tytul: 'Start',
@@ -18,7 +19,7 @@ export const ekran = {
     <div class="siatka">${wiersze('PLANOWANE').length ? kartaZaleglych(3) : ''}${kartaSkrzynki()}${ostatnie.length ? `<section class="karta lista"><div class="naglowek"><h2>Ostatnie</h2><a href="#transakcje">Wszystkie</a></div>${ostatnie.map((t, i) => (t.data === ostatnie[i - 1]?.data ? '' : `<span class="etykieta dzien">${esc(nazwaDnia(t.data))}</span>`) + wpis(t, { akcja: 'edytuj' })).join('')}</section>` : ''}
     <section class="karta lista"><div class="naglowek"><h2>Konta</h2><b>${kwotaTxt(razem())}</b></div>
     ${konta.map(k => `<div class="rzad"><span class="opis"><b>${esc(k.nazwa)}</b></span><strong>${kwotaTxt(saldoKonta(k), k.waluta)}</strong></div>`).join('')
-      || '<p class="pusto">Zacznij od <a href="#ustawienia">wczytania pliku startowego</a> albo <a href="#konta">dodania konta</a>.</p>'}</section>${kartaBudzetu()}</div>`;
+      || '<p class="pusto">Zacznij od <a href="#ustawienia">wczytania pliku startowego</a> albo <a href="#konta">dodania konta</a>.</p>'}</section>${kartaBudzetu()}${kartaKrypto()}</div>`;
   },
   akcje: { ...akcjePlatnosci, edytuj(el) { edytuj(el.dataset.id); } },
 };
