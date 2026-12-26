@@ -141,6 +141,7 @@ progress::-moz-progress-bar{background:currentColor;border-radius:6px}
 :disabled{opacity:.4;cursor:default}
 .dwa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 8px}
 .dwa>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dwa>div>input{flex:none}
 
 .operacja{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0}
 .operacja .opis{flex:1 1 200px}
