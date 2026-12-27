@@ -1,7 +1,7 @@
 // Formularz wpisu i planowanej płatności: dodawanie z klawiaturą kwoty i edycja.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
-import { podpowiedz, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi } from '../transakcje.js';
+import { podpowiedz, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi, resztaPlatnosci } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { dodajDni } from '../planowane.js';
@@ -11,7 +11,7 @@ import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeria
 import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt } from './wpisy.js';
 
 // Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
 const POZYCZKI = { pozyczyl: { wydatek: 'pozyczka-udzielona', przychod: 'splata-otrzymana' }, winien: { wydatek: 'splata-oddana', przychod: 'pozyczka-otrzymana' } };
@@ -230,6 +230,7 @@ export const ekran = {
       ${wydatek && !plan && !edytowany && typ() !== 'splata-oddana' && znajdz('KONTA', zKonta())?.splata_z ? `<small>Spłata trafi do Planowanych na ${dataTxt(new Date(Date.parse(s.data || dzien()) + 30 * 864e5).toISOString().slice(0, 10))}. Raty, inny termin i konto spłaty ustawisz w Pożyczkach.</small>` : ''}
       ${przelewam ? `<span class="etykieta">Na konto</span>${konta('na', s.na_id, 'Na konto')}${edytowany?.t.typ === 'wydatek' ? '<small>To kieszonkowe: w budżecie liczy się raz, jako Twój wydatek.</small>' : edytowany?.t.typ === 'pozyczka-udzielona' ? '<small>To zakup dziecka z pieniędzy rodzica: obniża saldo dziecka i czeka na oddanie, a do budżetu nie wchodzi.</small>' : `<small>Przelew między swoimi kontami, także zasilenie karty krypto, nie jest wydatkiem.</small>${przelacznik('To oszczędności, licz jako odłożone', s.filar === 'majatek', { akcja: 'odkladam' })}`}` : ''}
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
+      ${edytowany && !edytowany.d && !edytowany.t.splata_id && czescTxt(edytowany.t) ? `<small>To ${esc(czescTxt(edytowany.t))}, jednej płatności. Zmiana konta albo daty obejmie wszystkie jej części.</small>` : ''}
       ${wiecej()}
       ${edytowany ? przycisk(anulowany ? 'Przywróć wpis' : 'Anuluj wpis', { akcja: 'status' }) : ''}
       ${edytowany && !anulowany && !edytowany.d && !edytowany.t.planowana_id && waluta(edytowany.t.konto_id) === 'PLN' ? przycisk('Podziel na części', { akcja: 'podziel' }) : ''}
@@ -308,7 +309,7 @@ export const ekran = {
         const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...(naNastepny() || t?.nastepny_miesiac ? { nastepny_miesiac: naNastepny() || null } : {}), ...dodatki(t) };
         if (t) {
           const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });
-          await popraw([[t, e.pola]], [...e.inne, ...inne], e.uwaga);
+          await popraw([[t, e.pola], ...resztaPlatnosci(t, pola, wiersze('TRANSAKCJE'))], [...e.inne, ...inne], e.uwaga);
         }
         else await dodajWpisy([pola], inne);
       }

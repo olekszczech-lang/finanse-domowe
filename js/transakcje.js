@@ -117,3 +117,13 @@ export function transakcjeCsv(lista, { nazwa, waluta, para, rodzaj }) {
   const wiersze = lista.map(t => [t.data, rodzaj(t), t.nazwa, (kierunek(t.typ) * t.kwota / 100).toFixed(2).replace('.', ','), waluta(t), nazwa('KONTA', t.konto_id), nazwa('KONTA', para(t)?.konto_id), nazwa('KATEGORIE', t.kategoria_id), nazwa('OSOBY', t.osoba_id), t.tagi, t.opis]);
   return '\ufeff' + [['Data', 'Rodzaj', 'Nazwa', 'Kwota', 'Waluta', 'Konto', 'Drugie konto', 'Kategoria', 'Osoba', 'Tagi', 'Notatka'], ...wiersze].map(w => w.map(pole).join(';')).join('\r\n');
 }
+
+/** Wpisy z tej samej płatności, razem z `t`. Bank pokazuje je jako jedną operację, więc import porównuje ich sumę. */
+export const czesciPlatnosci = (t, transakcje) => t.platnosc_id && czyLiczySie(t) ? transakcje.filter(x => x.platnosc_id === t.platnosc_id && x.konto_id === t.konto_id && czyLiczySie(x)) : [];
+
+/** Pary [wpis, pola] dla pozostałych części: idą za kontem i datą, bo inaczej ich suma nie zgodziłaby się z bankiem i import dodałby ją drugi raz. */
+export function resztaPlatnosci(t, { konto_id, data }, transakcje) {
+  if (t.splata_id) return []; // zakup odroczony ma własną spłatę w planie
+  return czesciPlatnosci(t, transakcje).filter(x => x.id !== t.id)
+    .flatMap(x => [[x, { konto_id, data }], ...transakcje.filter(d => x.id_pary && d.id_pary === x.id_pary && d.id !== x.id).map(d => [d, { data }])]);
+}

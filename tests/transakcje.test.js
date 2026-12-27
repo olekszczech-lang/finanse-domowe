@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei } from '../js/transakcje.js';
+import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci } from '../js/transakcje.js';
 
 const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
 const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
@@ -52,4 +52,12 @@ test('tagi', () => {
   assert.equal(czytajTagi(' Wakacje, #praca,, wakacje , nad  morzem'), 'wakacje,praca,nad morzem');
   assert.equal(czytajTagi(' , #'), null);
   assert.deepEqual(uzywaneTagi([w('1', { tagi: 'a,b' }), w('2', { tagi: 'b' }), w('3', { tagi: 'c', status: 'anulowana' })]), ['b', 'a']);
+});
+
+test('zmiana konta i daty obejmuje pozostałe żywe części płatności i ich drugie strony', () => {
+  const w = (id, x) => ({ id, typ: 'wydatek', status: 'zapisana', konto_id: 'a', platnosc_id: 'p', kwota: 100, ...x });
+  const l = [w('1'), w('2', { id_pary: 'z' }), w('3', { id_pary: 'z', konto_id: 'dziecko', platnosc_id: undefined }), w('4', { status: 'anulowana' }), w('5', { platnosc_id: 'q' }), w('6', { platnosc_id: undefined })];
+  const reszta = i => resztaPlatnosci(l[i], { konto_id: 'b', data: '2026-01-02' }, l).map(([t, p]) => [t.id, p]);
+  assert.deepEqual(reszta(0), [['2', { konto_id: 'b', data: '2026-01-02' }], ['3', { data: '2026-01-02' }]]);
+  assert.deepEqual([reszta(3), reszta(5)], [[], []]);
 });

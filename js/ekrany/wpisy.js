@@ -4,7 +4,7 @@ import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
 import { zeSplatami, poStatusie } from '../odroczone.js';
-import { powtorka } from '../transakcje.js';
+import { powtorka, czesciPlatnosci } from '../transakcje.js';
 import { dodajDni } from '../planowane.js';
 import { kluczKonta } from './ustawienia.js';
 
@@ -15,6 +15,12 @@ export const typWpisu = (rodzaj, osoba_id) => !osoba_id ? rodzaj : rodzaj === 'w
 export const kategorieDla = rodzaj => wiersze('KATEGORIE').filter(k => !k.rodzic_id && !k.ukryta && (k.grupa === 'przychod') === (rodzaj === 'przychod'));
 export const podkategorie = id => wiersze('KATEGORIE').filter(k => k.rodzic_id === id && !k.ukryta);
 export const druga = t => wiersze('TRANSAKCJE').find(x => x.id_pary === t.id_pary && x.id !== t.id);
+
+/** „część z 48,95 zł” albo pusty tekst, gdy płatność nie jest podzielona. */
+export function czescTxt(t) {
+  const l = czesciPlatnosci(t, wiersze('TRANSAKCJE'));
+  return l.length > 1 ? 'część z ' + kwotaTxt(Math.abs(l.reduce((s, x) => s + kierunek(x.typ) * x.kwota, 0)), znajdz('KONTA', t.konto_id)?.waluta) : '';
+}
 
 export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
   .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
@@ -40,10 +46,11 @@ export function wpis(t, dane, wybrany) {
   const strony = [nazwaKonta, para ? znajdz('KONTA', para.konto_id)?.nazwa : 'inne konto'];
   const opis = przelew ? (plus ? strony.reverse() : strony).join(' → ')
     : { 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od', 'splata-otrzymana': 'Oddaje', 'splata-oddana': 'Oddane' }[t.typ]?.concat(' ', osoba?.nazwa || '').trim() || k?.nazwa;
+  const czesc = czescTxt(t);
   const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
   return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
-    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}${t.tagi ? ' ' + esc(tagiTxt(t)) : ''}</small></span>
+    <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}${czesc && ', ' + esc(czesc)}${t.tagi ? ' ' + esc(tagiTxt(t)) : ''}</small></span>
     <strong${plus && !przelew ? ' class="k-majatek"' : ''}>${przelew ? '' : plus ? '+' : '−'}${kwotaTxt(t.kwota, konto?.waluta)}</strong></button>`;
 }
 
