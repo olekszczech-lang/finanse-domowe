@@ -275,6 +275,7 @@ body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top)
   .tylko-telefon,#dolne{display:none}
   #boczne{display:flex;flex-direction:column;gap:4px;width:260px;flex:none;padding:28px 14px;background:var(--menu);position:sticky;top:0;height:100dvh;overflow-y:auto}
   .marka{font-size:19px;font-weight:800;padding:0 14px 18px}
+  .marka span{display:block;font-size:15px;font-weight:600;color:var(--etykieta)}
   #boczne a{min-height:48px;padding:0 14px;border-radius:14px;display:flex;align-items:center;gap:12px;font-weight:600;color:var(--cichy);text-decoration:none}
   #boczne a[aria-current]{background:#1F2B2A;color:var(--akcent)}
   #boczne .plakietka{margin-left:auto}

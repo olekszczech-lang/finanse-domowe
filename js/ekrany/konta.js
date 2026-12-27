@@ -17,13 +17,13 @@ function wlasciciele() {
 
 function konto(k) {
   const on = otwarte === k.id, w = k.waluta || 'PLN';
-  const opis = nazwaOsoby(k.wlasciciel_id) + (k.do_wydania ? '' : ', poza kwotą do wydania');
+  const opis = nazwaOsoby(k.wlasciciel_id) + (k.oszczednosci ? ', oszczędności' : '') + (k.do_wydania ? '' : ', poza kwotą do wydania');
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(k.id)}">
     <span class="opis"><b>${kropka(k)}${esc(k.nazwa)}</b><small>${esc(opis)}</small></span><strong>${kwotaTxt(saldoKonta(k), w)}</strong>${ikona('dol', 20)}</button>
   ${on ? `<div class="szczegoly">
     <form data-akcja="nazwa" data-id="${esc(k.id)}"><label for="kn">Nazwa</label><div class="obok"><input id="kn" name="nazwa" maxlength="60" required value="${esc(k.nazwa)}"><button class="ciemny">Zmień</button></div></form>
     <form data-akcja="popraw" data-id="${esc(k.id)}"><label for="ks">Saldo się nie zgadza?</label><div class="obok"><input id="ks" name="saldo" inputmode="decimal" autocomplete="off" placeholder="Prawdziwe saldo" required><button class="ciemny">Popraw saldo</button></div></form>
-    ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' })}
+    ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' }) + przelacznik('Konto oszczędnościowe, poza sumą w Planowanych', k.oszczednosci, { akcja: 'przelacz', id: k.id, pole: 'oszczednosci' })}
     <span class="etykieta">Kolor</span><div class="kolory" role="group" aria-label="Kolor konta">${[['', 'Automatyczny'], ...Object.entries(KOLORY)].map(([w, n]) => `<button type="button" class="kol-${w || 'brak'}" aria-pressed="${(k.kolor || '') === w}" aria-label="${n}" title="${n}" data-akcja="kolor" data-id="${esc(k.id)}" data-wartosc="${w}">${(k.kolor || '') === w ? ikona('ptaszek', 20) : w ? '' : 'A'}</button>`).join('')}</div>
     <span class="etykieta">Czyje konto</span>${wybor(wlasciciele(), k.wlasciciel_id, { akcja: 'wlasciciel', id: k.id }, 'Czyje konto')}
     ${przelacznik('Ukryj konto, którego już nie używasz', k.ukryte, { akcja: 'przelacz', id: k.id, pole: 'ukryte' })}
@@ -86,8 +86,9 @@ export const ekran = {
       komunikat(`Saldo ${k.nazwa} poprawione na ${kwotaTxt(cel, k.waluta)}`, cofnij);
     },
     async przelacz(el) {
-      const { id, pole } = el.dataset;
-      await zapisz([{ tabela: 'KONTA', id, pola: { [pole]: !znajdz('KONTA', id)[pole] } }]);
+      const { id, pole } = el.dataset, wlacz = !znajdz('KONTA', id)[pole];
+      // Oszczędności nie są też pieniędzmi do wydania.
+      await zapisz([{ tabela: 'KONTA', id, pola: { [pole]: wlacz, ...(pole === 'oszczednosci' && wlacz ? { do_wydania: false } : {}) } }]);
     },
     async kolor(el) { await zapisz([{ tabela: 'KONTA', id: el.dataset.id, pola: { kolor: el.dataset.wartosc || null } }]); },
     async wlasciciel(el) { await zapisz([{ tabela: 'KONTA', id: el.dataset.id, pola: { wlasciciel_id: el.dataset.wartosc } }]); },
