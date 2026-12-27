@@ -3,6 +3,7 @@ import { wczytaj, gdyZmiana } from './dane.js';
 import * as sync from './sync.js';
 import { polaczenie } from './api.js';
 import { komunikat, dzien } from './util.js';
+import { kwotaTxt } from './pieniadze.js';
 import { ikona } from './ikony.js';
 import { ekran as start } from './ekrany/start.js';
 import { ekran as konta, odswiezKursy } from './ekrany/konta.js';
@@ -10,7 +11,7 @@ import { ekran as kategorie } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
 import { ekran as transakcje } from './ekrany/transakcje.js';
 import { ekran as dodaj } from './ekrany/dodaj.js';
-import { ekran as planowane, ileZaleglych } from './ekrany/planowane.js';
+import { ekran as planowane, ileZaleglych, pieniadzePodReka } from './ekrany/planowane.js';
 import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
 import { ekran as importuj } from './ekrany/import.js';
@@ -86,15 +87,17 @@ function rysuj() {
 function nawigacja() {
   const t = trasa();
   const link = ([id, n, i], tu = id === wMenu(t)) => `<a href="#${id}"${tu ? ' aria-current="page"' : ''}>${ikona(i)}<span>${n}</span></a>`;
-  document.getElementById('boczne').innerHTML = '<b class="marka">Finanse</b>' + MENU.map(m => link(m)).join('') + '<p id="stan" role="status"></p>';
+  document.getElementById('boczne').innerHTML = '<b class="marka">Finanse<span id="suma"></span></b>' + MENU.map(m => link(m)).join('') + '<p id="stan" role="status"></p>';
   document.getElementById('dolne').innerHTML = MENU.slice(0, 2).map(m => link(m)).join('')
     + `<a class="dodaj" href="#dodaj" aria-label="Dodaj transakcję">${ikona('plus', 28)}</a>` + link(MENU[2]) + link(['wiecej', 'Więcej', 'wiecej'], podWiecej.includes(wMenu(t)) || t === 'wiecej');
   stanSynchronizacji();
   plakietka();
 }
 
-/** Liczba zaległych przy „Planowane” w menu. */
+/** Liczba zaległych przy „Planowane” w menu i suma pieniędzy przy „Finanse”. */
 function plakietka() {
+  const { konta, razem } = pieniadzePodReka();
+  document.getElementById('suma').textContent = konta.length ? kwotaTxt(razem) : '';
   const ile = ileZaleglych();
   for (const a of document.querySelectorAll('nav [href="#planowane"]')) {
     a.querySelector('.plakietka')?.remove();

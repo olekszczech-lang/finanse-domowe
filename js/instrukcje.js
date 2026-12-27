@@ -28,6 +28,7 @@ export const INSTRUKCJE = {
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
   ] },
   planowane: { tytul: 'Planowane', kroki: [
+    ['Masz teraz', 'Suma i salda kont w tej chwili, bez kont dzieci, kont oszczędnościowych, Allegro Pay i pieniędzy odłożonych na cele. Tę samą sumę na laptopie widać pod napisem „Finanse”. Konto oszczędnościowe oznaczysz w zakładce Konta: dotknij konta i włącz „Konto oszczędnościowe”.'],
     ['Co tu wpisać', 'Rachunki, raty, subskrypcje i wypłatę. Dotknij „Dodaj planowaną”, a otworzy się to samo okno co przy dodawaniu transakcji. Podaj kwotę, termin i powtarzanie. Przy ratach wybierz koniec „Po liczbie razy”.'],
     ['Zakres dat', '„Najbliższe” dzieli płatności na te przed wypłatą i późniejsze. „Ten miesiąc”, „Ten i następny”, „Następny kwartał” oraz „Od–do” pokazują sumę i listę z wybranych dni. Zaległe widać zawsze.'],
     ['Zapłacone', 'Tworzy wpis z dzisiejszą datą i zamyka termin. Inną datę, kwotę albo konto ustawisz pod „Część lub inna kwota”.'],

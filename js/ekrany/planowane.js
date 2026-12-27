@@ -1,12 +1,13 @@
 // Zaległe i nadchodzące płatności. Wiersz płatności z akcjami pokazuje też Start.
-import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kontaAktywne, doWydania, kursy, kto } from '../dane.js';
+import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kontaAktywne, saldoKonta, doWydania, kursy, kto } from '../dane.js';
 import { grosze, kwotaTxt, kieszonkowe, przelew, wZlotych } from '../pieniadze.js';
 import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from '../planowane.js';
 import { DALEKO, odstepTxt, skonczona, zakresPlanu } from '../serie.js';
 import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
+import { podReka } from '../majatek.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, dodajWpisy, nazwaMiesiaca, zakresTxt } from './wpisy.js';
+import { kontoDomyslne, dodajWpisy, kropka, nazwaMiesiaca, zakresTxt } from './wpisy.js';
 
 const WIDAC_DNI = 62;
 const wszystkie = (doDnia, lista = wiersze('PLANOWANE')) => wystapienia(lista, wiersze('PLANOWANE_WYJATKI'), wiersze('TRANSAKCJE'), doDnia);
@@ -34,6 +35,15 @@ export function doOdlozenia() {
 export function stanWydatkow() {
   const od = ustawienie('fundusz_od', null), naRzadkie = od ? policzFundusz(od).odlozone : 0, naOdlozenie = doOdlozenia().zostalo;
   return { ...bezpiecznie(doWydania() - naRzadkie - naOdlozenie, otwarte(), mapa('KONTA'), dzien()), naRzadkie, naOdlozenie };
+}
+
+/** Suma i salda bez kieszonkowych i oszczędności: góra Planowanych i napis „Finanse” w menu. */
+export const pieniadzePodReka = () => podReka({ konta: kontaAktywne().map(k => ({ ...k, saldo: saldoKonta(k) })), transakcje: wiersze('TRANSAKCJE'), cele: wiersze('CELE'), dane: { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() } });
+function kartaPieniedzy() {
+  const { konta, razem, naCele, bezKursu } = pieniadzePodReka();
+  if (!konta.length) return '';
+  return `<section class="karta"><div class="duza"><span class="etykieta">Masz teraz</span><strong>${kwotaTxt(razem)}</strong><small>Bez kieszonkowych i oszczędności${naCele ? `, w tym ${kwotaTxt(naCele)} odłożonych na cele` : ''}.${bezKursu.length ? ' Bez kursu, poza sumą: ' + esc(bezKursu.map(id => znajdz('KONTA', id).nazwa).join(', ')) + '.' : ''}</small></div>
+    <div class="kafelki">${konta.map(({ k, naCele, kwota }) => `<div><small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}</div>`).join('')}</div></section>`;
 }
 
 export const dataTxt = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', ...(Math.abs(ileDni(dzien(), d)) < 180 ? {} : { year: 'numeric' }) });
@@ -188,8 +198,8 @@ export const ekran = {
   render() {
     // Serie, w których jest jeszcze coś otwartego.
     const serie = [...new Set(wszystkie(dzien(DALEKO)).filter(w => w.otwarte).map(w => w.p))].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
-    if (!serie.length) return `<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
-    return `${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
+    if (!serie.length) return `${kartaPieniedzy()}<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
+    return `${kartaPieniedzy()}${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
     ${wybor(OKRESY, okres, { akcja: 'okres' }, 'Zakres dat')}
     ${okres === 'wlasny' ? `<form class="karta waska" data-akcja="wlasny" novalidate><div class="dwa"><div><label for="p-od">Od</label><input id="p-od" name="p_od" type="date" value="${wlasny.od}"></div><div><label for="p-do">Do</label><input id="p-do" name="p_do" type="date" value="${wlasny.doDnia}"></div></div><div class="obok"><button class="glowny">Pokaż</button></div></form>` : ''}
     <div class="siatka">${okres ? zZakresu() : kartaZaleglych() + najblizsze()}${kartaFunduszu()}${kartaSubskrypcji(serie)}
