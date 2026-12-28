@@ -20,7 +20,7 @@ function dopasujDoKonta(konto_id) {
 function grupy() {
   const m = new Map();
   for (const p of s.pozycje) {
-    const k = [uprosc(p.nazwa), p.znak, p.zwrot, p.co].join('|');
+    const k = [uprosc(p.nazwa), p.znak, p.zwrot, p.co, p.podobny?.id].join('|');
     m.set(k, [...(m.get(k) || []), p]);
   }
   return [...m.values()];
@@ -29,7 +29,10 @@ function grupy() {
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
 function opcje([p]) {
   const [rodzaj, id] = p.co.split(/:(.*)/s), minus = p.znak < 0, bez = znajdz('TRANSAKCJE', id);
-  const szczegolna = rodzaj === 'wpis' ? opcja(p.co, `Już dodane: ${bez.nazwa}, ${dataTxt(bez.data)}`, p.co)
+  // Bez wyboru nie da się zapisać, bo pomyłka to drugi raz ten sam wydatek.
+  const t = p.podobny, zamien = t && opcja('zamien:' + t.id, `Ten sam zakup: ${t.nazwa}, ${dataTxt(t.data)}, ${kwotaTxt(Math.abs(t.suma), s.wyciag.waluta)}, ${znajdz('KONTA', t.konto_id)?.nazwa}`, p.co);
+  if (p.co === 'pytaj') return `${opcja('pytaj', 'Wybierz: ten sam zakup czy nowy?', p.co)}${zamien}${opcja(p.propozycja, 'Nowa płatność', p.co)}${opcja('pomin', 'Pomiń', p.co)}`;
+  const szczegolna = t ? zamien : rodzaj === 'wpis' ? opcja(p.co, `Już dodane: ${bez.nazwa}, ${dataTxt(bez.data)}`, p.co)
     : rodzaj === 'para' ? opcja(p.co, `Przelew, druga strona: ${znajdz('KONTA', bez.konto_id)?.nazwa}`, p.co)
     : rodzaj === 'plan' ? opcja(p.co, 'Zaplanowane: ' + znajdz('PLANOWANE', id.slice(0, id.lastIndexOf(':')))?.nazwa, p.co) : '';
   return `${szczegolna}${opcja('', 'Bez kategorii', p.co)}${opcja('pomin', 'Pomiń', p.co)}
@@ -46,28 +49,30 @@ function operacja(g) {
     <select data-zmiana="co" name="co_${esc(p.odcisk)}" data-id="${esc(p.odcisk)}" aria-label="Co to jest: ${esc(p.nazwa)}, ${kiedy}">${opcje(g)}</select></div>`;
 }
 const karta = (tytul, opis, lista) => lista.length ? `<section class="karta lista"><div class="naglowek"><h2>${tytul}</h2></div><p class="cichy">${opis}</p>${lista.map(operacja).join('')}</section>` : '';
-const nowe = () => s.pozycje.filter(p => p.co !== 'pomin' && !p.co.startsWith('wpis:'));
+const nowe = () => s.pozycje.filter(p => !/^(pomin$|pytaj$|wpis:|zamien:)/.test(p.co));
 
 /** Saldo konta po imporcie obok salda z wyciągu: najprostszy sprawdzian, czy niczego nie brakuje i nic się nie powtarza. */
 function porownanie(zmiany) {
   const { saldo: zBanku, doDnia, waluta } = s.wyciag, konto = znajdz('KONTA', s.konto_id);
   if (zBanku === null || konto.data_salda > doDnia) return '';
-  const po = saldo(konto, [...wiersze('TRANSAKCJE'), ...zmiany.filter(z => z.pola.typ).map(z => z.pola)].filter(t => t.data <= doDnia));
+  const zmienione = new Map(zmiany.filter(z => z.tabela === 'TRANSAKCJE' && !z.pola.typ).map(z => [z.id, z.pola]));
+  const po = saldo(konto, [...wiersze('TRANSAKCJE').map(t => ({ ...t, ...zmienione.get(t.id) })), ...zmiany.filter(z => z.pola.typ).map(z => z.pola)].filter(t => t.data <= doDnia));
   return po === zBanku ? `<p>Po imporcie saldo na ${dataTxt(doDnia)} zgadza się z wyciągiem: <b>${kwotaTxt(po, waluta)}</b>.</p>`
     : `<p class="uwaga">Saldo na ${dataTxt(doDnia)} nie zgadza się z wyciągiem. W aplikacji po imporcie: ${kwotaTxt(po, waluta)}, w banku: ${kwotaTxt(zBanku, waluta)}. Szukaj wpisu dodanego dwa razy albo z inną kwotą.</p>`;
 }
 
 function podglad() {
   const { wyciag, konto_id, pozycje, juz, historia, historiaDo } = s, konta = pasujaceKonta(), wszystkie = grupy(), n = nowe().length;
-  const sprawdz = g => ['', 'konto:'].includes(g[0].co), zApki = g => /^(wpis|para|plan):/.test(g[0].co);
+  const sprawdz = g => ['', 'konto:'].includes(g[0].co), zApki = g => /^(wpis|para|plan|zamien):/.test(g[0].co), pytaj = g => g[0].co === 'pytaj';
   const info = [juz && `Już zaimportowane wcześniej: ${juz}.`, historia && `Pominięte, bo do ${dataTxt(historiaDo)} masz historię z Cashew: ${historia}.`].filter(Boolean).join(' ');
   return `<section class="karta"><h2>${wyciag.bank}, wyciąg do ${dataTxt(wyciag.doDnia)}</h2>
       <label for="i-konto">Konto w aplikacji</label><select id="i-konto" name="i_konto" data-zmiana="konto"><option value="">Wybierz konto</option>${konta.map(k => opcja(k.id, k.nazwa, konto_id)).join('')}</select>
-      ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}</p>${porownanie(doZapisu(pozycje, konto_id, otwarte()))}` : ''}
+      ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}</p>${porownanie(doZapisu(pozycje, konto_id, otwarte(), mapa('TRANSAKCJE')))}` : ''}
       <div class="obok">${konto_id && pozycje.length ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
+    ${karta('Możliwe duplikaty', 'Masz już podobny zakup z innego konta albo z trochę inną kwotą. „Ten sam zakup” przeniesie go na to konto i wpisze kwotę z banku.', wszystkie.filter(pytaj))}
     ${karta('Do sprawdzenia', 'Tych operacji nie rozpoznaję. Wybór zapamiętam na następny raz. Bez wyboru też się zapiszą i znajdziesz je w Transakcjach.', wszystkie.filter(sprawdz))}
     ${karta('Połączone z tym, co już masz', 'Te operacje nie powstaną drugi raz albo zamkną zaplanowaną płatność.', wszystkie.filter(zApki))}
-    ${karta('Rozpoznane', 'Popraw tylko to, co się nie zgadza.', wszystkie.filter(g => !sprawdz(g) && !zApki(g)))}`;
+    ${karta('Rozpoznane', 'Popraw tylko to, co się nie zgadza.', wszystkie.filter(g => !sprawdz(g) && !zApki(g) && !pytaj(g)))}`;
 }
 
 export const ekran = {
@@ -98,7 +103,8 @@ export const ekran = {
         dopasujDoKonta(s.konto_id);
         throw new Error('Dane zmieniły się w międzyczasie. Podgląd jest odświeżony, sprawdź go jeszcze raz.');
       }
-      const n = nowe().length, { cofnij } = await zapisz(doZapisu(s.pozycje, s.konto_id, terminy));
+      if (s.pozycje.some(p => p.co === 'pytaj')) throw new Error('Najpierw wybierz przy możliwych duplikatach, czy to ten sam zakup.');
+      const n = nowe().length, { cofnij } = await zapisz(doZapisu(s.pozycje, s.konto_id, terminy, mapa('TRANSAKCJE')));
       s = null;
       komunikat(n ? 'Zaimportowane wpisy: ' + n : 'Zapisano połączenia', cofnij);
     },
