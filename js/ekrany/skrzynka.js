@@ -7,7 +7,7 @@ import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle, uwagaWyciagu } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
 import { zeSplatami } from '../odroczone.js';
 import { nowaSeriaDoZapisu, odstepTxt } from '../serie.js';
@@ -154,7 +154,7 @@ function formularz() {
       ${s.druga ? `<label for="sk-druga">Kwota drugiej płatności</label><input id="sk-druga" name="sk_druga" inputmode="decimal" value="${esc(s.druga.kwota)}">
         ${wyborPlatnosci('sk-cel2', 'Druga płatność', s.druga.cel, wpisyNa(druga, s.cel))}` : ''}
       ${s.klucz.startsWith('mama:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
-      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">` : ''}`}
+      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${[s.cel, s.druga?.cel].filter(c => c?.startsWith('konto:')).map(c => uwagaWyciagu({ platnosc_id: s.klucz, konto_id: c.slice(6), data: s.data })).join('')}` : ''}`}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
 }

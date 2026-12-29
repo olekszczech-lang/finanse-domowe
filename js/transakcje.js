@@ -1,6 +1,6 @@
 // Rozpoznawanie wpisu i porządek na liście. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
 import { czyLiczySie, kierunek } from './pieniadze.js';
-import { ileDni } from './planowane.js';
+import { ileDni, dodajDni } from './planowane.js';
 
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
@@ -116,4 +116,21 @@ export function transakcjeCsv(lista, { nazwa, waluta, para, rodzaj }) {
   const pole = p => { const t = String(p ?? ''); return `"${(/^[=+@\t\r]|^-(?![\d,]+$)/.test(t) ? "'" + t : t).replaceAll('"', '""')}"`; }; // Excel uruchomiłby tekst zaczynający się od =
   const wiersze = lista.map(t => [t.data, rodzaj(t), t.nazwa, (kierunek(t.typ) * t.kwota / 100).toFixed(2).replace('.', ','), waluta(t), nazwa('KONTA', t.konto_id), nazwa('KONTA', para(t)?.konto_id), nazwa('KATEGORIE', t.kategoria_id), nazwa('OSOBY', t.osoba_id), t.tagi, t.opis]);
   return '\ufeff' + [['Data', 'Rodzaj', 'Nazwa', 'Kwota', 'Waluta', 'Konto', 'Drugie konto', 'Kategoria', 'Osoba', 'Tagi', 'Notatka'], ...wiersze].map(w => w.map(pole).join(';')).join('\r\n');
+}
+
+/** Wpisy z tej samej płatności, razem z `t`. Bank pokazuje je jako jedną operację, więc import porównuje ich sumę. */
+export const czesciPlatnosci = (t, transakcje) => t.platnosc_id && czyLiczySie(t) ? transakcje.filter(x => x.platnosc_id === t.platnosc_id && x.konto_id === t.konto_id && czyLiczySie(x)) : [];
+
+/** Pary [wpis, pola] dla pozostałych części: idą za kontem i datą, bo inaczej ich suma nie zgodziłaby się z bankiem i import dodałby ją drugi raz. */
+export function resztaPlatnosci(t, { konto_id, data }, transakcje) {
+  if (t.splata_id) return []; // zakup odroczony ma własną spłatę w planie
+  return czesciPlatnosci(t, transakcje).filter(x => x.id !== t.id)
+    .flatMap(x => [[x, { konto_id, data }], ...transakcje.filter(d => x.id_pary && d.id_pary === x.id_pary && d.id !== x.id).map(d => [d, { data }])]);
+}
+
+/** Czy wczytany wyciąg obejmuje dzień wpisu z paragonu, a mimo to nie ma w nim takiej operacji. Bank księguje do 3 dni później, więc wyciąg musi sięgać dalej. */
+export function pozaWyciagiem(t, transakcje) {
+  if (!t.platnosc_id?.startsWith('paragon:') || t.odcisk || !czyLiczySie(t)) return false;
+  const jest = (od, do_) => transakcje.some(x => x.odcisk && x.konto_id === t.konto_id && x.data >= dodajDni(t.data, od) && x.data <= dodajDni(t.data, do_));
+  return jest(-7, 0) && jest(3, 10);
 }
