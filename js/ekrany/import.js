@@ -61,7 +61,7 @@ function podglad() {
   const { wyciag, konto_id, pozycje, juz, historia, historiaDo } = s, konta = pasujaceKonta(), wszystkie = grupy(), n = nowe().length;
   const sprawdz = g => ['', 'konto:'].includes(g[0].co), zApki = g => /^(wpis|para|plan):/.test(g[0].co);
   const info = [juz && `Już zaimportowane wcześniej: ${juz}.`, historia && `Pominięte, bo do ${dataTxt(historiaDo)} masz historię z Cashew: ${historia}.`].filter(Boolean).join(' ');
-  return `<section class="karta"><h2>${wyciag.bank}, wyciąg do ${dataTxt(wyciag.doDnia)}</h2>
+  return `<section class="karta"><h2>${wyciag.bank}, wyciąg do ${dataTxt(wyciag.doDnia)}</h2>${wyciag.nierozliczone ? `<p class="cichy">Bank jeszcze nie rozliczył: ${wyciag.nierozliczone}. Te operacje wczytasz z następnym wyciągiem.</p>` : ''}
       <label for="i-konto">Konto w aplikacji</label><select id="i-konto" name="i_konto" data-zmiana="konto"><option value="">Wybierz konto</option>${konta.map(k => opcja(k.id, k.nazwa, konto_id)).join('')}</select>
       ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}</p>${porownanie(doZapisu(pozycje, konto_id, otwarte()))}` : ''}
       <div class="obok">${konto_id && pozycje.length ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
@@ -73,7 +73,7 @@ function podglad() {
 export const ekran = {
   tytul: 'Import wyciągu',
   render: () => `${s ? podglad() : `<section class="karta waska"><h2>Wybierz wyciąg</h2>
-    <p>Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF.</p>
+    <p>Erste: lista operacji w CSV. Revolut: wyciąg z konta albo skonsolidowany w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF.</p>
     <label class="link">Wybierz plik<input type="file" data-zmiana="plik" class="tylko-czytnik"></label>
     <p class="cichy">Najpierw zobaczysz podgląd. Okresy mogą się nakładać, bo zapisane operacje nie dodadzą się drugi raz. Plik zostaje na tym urządzeniu.</p></section>`}`,
   akcje: {

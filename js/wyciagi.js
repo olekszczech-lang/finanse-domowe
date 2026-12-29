@@ -60,21 +60,38 @@ function zeSlow(tekst) {
   if (nr < 0) throw new Error(`Nie rozumiem daty „${tekst}”. Pobierz wyciąg po polsku.`);
   return `${r}-${String(nr + 1).padStart(2, '0')}-${d.padStart(2, '0')}`;
 }
+function wierszRevoluta(opis, reszta) {
+  const nazwa = opis.replace(/^(To|Przelew (od|do):|Płatność od) /, ''), zKarty = /\{xPay\}|(Apple|Google) Pay/.test(opis);
+  return { ...reszta, opis, nazwa: zKarty ? 'Zasilenie z karty' : nazwa !== opis ? krotko(nazwa) : nazwa.replace(/^https?:\/\//, ''), wlasny: reszta.wlasny || zKarty };
+}
+// Przekładanie do kieszeni i z powrotem zostaje w obrębie tego samego konta.
+const bezKieszeni = wiersze => wiersze.filter(x => !/\{from\}|Pocket|kiesze[nń]/i.test(x.opis)).reverse();
+/** Wyciąg z samego konta („account-statement”). Data zrealizowania i saldo są takie same jak w skonsolidowanym, więc odciski też. */
+function revolutKonto([, ...w]) {
+  const zlote = w.filter(r => r[1] === 'Bieżące' && r[7] === 'PLN'), wykonane = zlote.filter(r => r[9]);
+  if (!wykonane.length) throw new Error('W tym wyciągu nie ma operacji konta osobistego w PLN.');
+  const wszystkie = wykonane.map(([rodzaj, , start, koniec, opis, kwota, oplata, , , saldo]) => {
+    const gdzie = start + ' ' + opis;
+    if (![start, koniec].every(d => /^\d{4}-\d\d-\d\d /.test(d))) throw new Error(`Nie rozumiem daty operacji „${gdzie}”. Nic nie zostało zapisane.`);
+    return wierszRevoluta(opis, { data: start.slice(0, 10), zaksiegowano: koniec.slice(0, 10), kwota: kwotaZ(kwota, gdzie) - kwotaZ(oplata, gdzie), saldo: kwotaZ(saldo, gdzie),
+      wlasny: rodzaj === 'Wymiana', zwrot: /^Zwrot|_REFUND$/.test(rodzaj), sklep: /^(Płatność kartą|Zwrot|OTP_PAYMENT)/.test(rodzaj) });
+  });
+  const [pierwszy] = wszystkie, ostatni = wszystkie.at(-1);
+  if (pierwszy.saldo - pierwszy.kwota + wszystkie.reduce((s, x) => s + x.kwota, 0) !== ostatni.saldo) throw new Error('Suma operacji nie zgadza się z saldem na końcu wyciągu. Pobierz wyciąg jeszcze raz.');
+  return { bank: 'Revolut', waluta: 'PLN', doDnia: ostatni.zaksiegowano, saldo: ostatni.saldo, nierozliczone: zlote.length - wykonane.length, wiersze: bezKieszeni(wszystkie) };
+}
 // shortcut: tylko konto osobiste w PLN; EUR dojdzie, gdy powstanie na nie konto w aplikacji.
 function revolut(w) {
   const start = w.findIndex((r, i) => r[0] === 'Konto osobiste (PLN)' && w[i + 1]?.[0] === 'Wyciąg z transakcjami');
   const koniec = w.findIndex((r, i) => i > start && r[0] === 'Razem');
   if (start < 0 || koniec < 0) throw new Error('W tym wyciągu nie ma operacji konta osobistego w PLN.');
   const wszystkie = w.slice(start + 3, koniec).map(([data, opis, rodzaj, kwota, saldo]) => {
-    const nazwa = opis.replace(/^(To|Przelew (od|do):|Płatność od) /, ''), osoba = nazwa !== opis;
-    return { data: zeSlow(data), kwota: kwotaZ(kwota, data + ' ' + opis), saldo: kwotaZ(saldo, data + ' ' + opis), opis,
-      nazwa: opis.includes('{xPay}') ? 'Zasilenie z karty' : osoba ? krotko(nazwa) : nazwa.replace(/^https?:\/\//, ''),
-      wlasny: rodzaj === 'Wymień' || opis.includes('{xPay}'), zwrot: rodzaj === 'Zwrot', sklep: rodzaj === 'Usługodawca' || rodzaj === 'Zwrot' };
+    return wierszRevoluta(opis, { data: zeSlow(data), kwota: kwotaZ(kwota, data + ' ' + opis), saldo: kwotaZ(saldo, data + ' ' + opis),
+      wlasny: rodzaj === 'Wymień', zwrot: rodzaj === 'Zwrot', sklep: rodzaj === 'Usługodawca' || rodzaj === 'Zwrot' });
   });
   if (wszystkie.reduce((s, x) => s + x.kwota, 0) !== kwotaZ(w[koniec][3], 'Razem')) throw new Error('Suma operacji nie zgadza się z wierszem „Razem”. Pobierz wyciąg jeszcze raz.');
   const ostatni = wszystkie.at(-1);
-  // Przekładanie do kieszeni i z powrotem zostaje w obrębie tego samego konta.
-  return { bank: 'Revolut', waluta: 'PLN', doDnia: ostatni?.data, saldo: ostatni?.saldo ?? null, wiersze: wszystkie.filter(x => !/\{from\}|Pockets/.test(x.opis)).reverse() };
+  return { bank: 'Revolut', waluta: 'PLN', doDnia: ostatni?.data, saldo: ostatni?.saldo ?? null, wiersze: bezKieszeni(wszystkie) };
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -105,10 +122,13 @@ function okx(linie) {
 /** Tekst pliku (PDF jako linie) → { bank, waluta, doDnia, saldo, wiersze } od najnowszych. Rzuca błąd, gdy czegoś nie rozumie, żeby operacja nie zginęła po cichu. */
 export function wczytajWyciag(tekst) {
   if (tekst.startsWith('OKX Card Statement')) return okx(tekst.split('\n'));
+  // Revolut daje plik zakodowany w UTF-8 dwa razy. Z „ą” na końcu pola ucina przy tym drugi bajt, stąd zamiana.
+  if (/[\x80-\x9f]/.test(tekst) && !/[^\0-\xff]/.test(tekst)) tekst = new TextDecoder().decode(Uint8Array.from(tekst, z => z.charCodeAt(0))).replaceAll('\ufffd', 'ą');
   const w = csv(tekst.replace(/^\ufeff/, '')), [n] = w;
   const wynik = /^\d{4}-\d\d-\d\d$/.test(n?.[0]) && /^\d\d-\d\d-\d{4}$/.test(n[1]) && n.length >= 8 ? erste(w)
-    : n?.[0].startsWith('Rachunki bieżące') ? revolut(w) : null;
-  if (!wynik) throw new Error('Nie rozpoznaję tego pliku. Teraz działają wyciągi CSV z Erste, skonsolidowany wyciąg CSV z Revoluta po polsku i miesięczny wyciąg PDF karty OKX.');
+    : n?.[0].startsWith('Rachunki bieżące') ? revolut(w)
+    : n?.slice(0, 3).join() === 'Rodzaj,Produkt,Data rozpoczęcia' && n[9] === 'Saldo' ? revolutKonto(w) : null;
+  if (!wynik) throw new Error('Nie rozpoznaję tego pliku. Teraz działają wyciągi CSV z Erste, wyciąg CSV z Revoluta po polsku (z konta albo skonsolidowany) i miesięczny wyciąg PDF karty OKX.');
   const ile = new Map();
   // Od najstarszych: gdy dwie operacje wyglądają tak samo, numer nie zmieni się w dłuższym wyciągu.
   for (const x of [...wynik.wiersze].reverse()) {

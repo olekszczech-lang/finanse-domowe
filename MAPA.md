@@ -29,7 +29,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE` | `wpisy`, `transakcje`, `planowane`, `serie` |
