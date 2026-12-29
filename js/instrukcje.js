@@ -17,6 +17,7 @@ export const INSTRUKCJE = {
   ] },
   dodaj: { tytul: 'Dodawanie transakcji', kroki: [
     ['Najszybciej na telefonie', 'Wpisz kwotę, dotknij jednego z częstych zakupów i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
+    ['Ikony na ekranie telefonu', 'Na Androidzie przytrzymaj ikonę Finanse. Pojawią się „Wydatek”, „Przeksięguj” i „Przychód”. Dotknij, żeby od razu wpisać kwotę, albo przeciągnij wybrany na ekran główny, żeby mieć osobną ikonę. Telefon dodaje skróty sam, zwykle w ciągu dnia lub dwóch, gdy aplikacja jest zamknięta, a telefon ładuje się i ma Wi-Fi.'],
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],

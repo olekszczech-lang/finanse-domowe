@@ -186,13 +186,21 @@ document.addEventListener('input', z => {
   if (z.target.name === 'd_nazwa' && zKategoria()) document.getElementById('d-kategorie').innerHTML = kategorie();
   document.getElementById('d-razem').textContent = podsumowanie();
 });
+/** Skróty z ikony aplikacji (manifest): #nowy-wydatek, #nowy-przychod i #nowy-przelew otwierają czysty formularz. */
+const SKROT = /^#nowy-(wydatek|przychod|przelew)$/;
+function zeSkrotu() {
+  const rodzaj = SKROT.exec(location.hash)?.[1];
+  if (rodzaj) { s = { ...pusty(), rodzaj }; location.replace('#dodaj'); }
+}
 addEventListener('hashchange', z => {
   if (location.hash === '#dodaj') {
-    skad = new URL(z.oldURL).hash || '#start';
+    const stad = new URL(z.oldURL).hash;
+    skad = !stad || SKROT.test(stad) ? '#start' : stad;
     document.getElementById('komunikat').hidden = true; // zasłaniałby przyciski formularza
   }
-  else { s = pusty(); edytowany = seria = null; }
+  else { s = pusty(); edytowany = seria = null; zeSkrotu(); }
 });
+zeSkrotu();
 const zamknij = () => location.replace(skad === '#dodaj' ? '#start' : skad);
 
 /** Przy edycji zapisujemy tylko to, co się zmieniło. */

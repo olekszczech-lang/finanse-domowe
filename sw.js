@@ -3,7 +3,7 @@ const WERSJA = '0.34.0';
 const PLIKI = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',
-  'icons/ikona-192.png', 'icons/ikona-512.png',
+  'icons/ikona-192.png', 'icons/ikona-512.png', 'icons/skrot-wydatek.png', 'icons/skrot-przelew.png', 'icons/skrot-przychod.png',
   'js/app.js', 'js/api.js', 'js/budzet.js', 'js/dane.js', 'js/db.js', 'js/ikony.js', 'js/instrukcje.js', 'js/krypto.js', 'js/pdf.js', 'js/pieniadze.js', 'js/planowane.js', 'js/serie.js', 'js/skrzynka.js', 'js/sync.js', 'js/transakcje.js', 'js/util.js', 'js/wyciagi.js', 'js/pozyczki.js', 'js/analiza.js', 'js/odroczone.js', 'js/kredyty.js', 'js/odkladanie.js', 'js/majatek.js',
   'js/ekrany/start.js', 'js/ekrany/konta.js', 'js/ekrany/kategorie.js', 'js/ekrany/ustawienia.js',
   'js/cele.js', 'js/ekrany/cele.js',
