@@ -45,7 +45,7 @@ export const INSTRUKCJE = {
     ['Pobierz do Excela', 'Zapisuje plik z wpisami, które pasują do ustawionych filtrów. Wydatki mają kwotę z minusem.'],
     ['Poprawianie', 'Dotknij wpisu, żeby zmienić kwotę, datę, konto albo kategorię. Tam też ustawisz inną grupę budżetu tylko dla tego jednego wpisu.'],
     ['Kilka naraz', 'Dotknij „Zaznacz kilka”, wybierz wpisy i zmień im kategorię albo je anuluj.'],
-    ['Podział płatności', 'Otwórz wpis i wybierz „Podziel na części”. Jeden przelew może być na przykład częściowo wypłatą, a częściowo zwrotem. Suma części musi się zgadzać z kwotą wpisu.'],
+    ['Podział płatności', 'Otwórz wpis i wybierz „Podziel na części”. Jeden przelew może być na przykład częściowo wypłatą, a częściowo zwrotem. Suma części musi się zgadzać z kwotą wpisu. Na liście każda część ma dopisek, na przykład „część z 48,00 zł”, a zmiana konta albo daty jednej obejmuje wszystkie.'],
     ['Anulowane', 'Wpisów się nie kasuje. Anulowane nie liczą się nigdzie. Znajdziesz je pod filtrem „Anulowane” i tam przywrócisz.'],
   ] },
   budzet: { tytul: 'Budżet', kroki: [
@@ -75,7 +75,7 @@ export const INSTRUKCJE = {
   skrzynka: { tytul: 'Paragony', kroki: [
     ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude. Panel czyta je w tle, a po sprawdzeniu i zapisaniu tam paragon trafia tutaj. Trafiają tu też wpisy dodane w panelu ręcznie: wydatki, przychody i pożyczki. Nowe dokumenty pojawiają się same, gdy wrócisz do aplikacji. Tu zatwierdzasz, co ma wejść do finansów.'],
     ['Zatwierdzanie', 'Dotknij paragonu, sprawdź części, kategorie i płatność, a potem wybierz „Zatwierdź”. Dotknij kategorii, żeby zmienić ją na kafelkach.'],
-    ['Konto', 'Podstawia się samo, gdy panel rozpoznał je na paragonie. Gdy na paragonie jest karta bez numeru, panel podpowiada konto wybrane ostatnio przy takiej płatności. Możesz je zmienić w polu „Płatność”.'],
+    ['Konto', 'Podstawia się samo, gdy panel rozpoznał je na paragonie. Gdy na paragonie jest karta bez numeru, panel podpowiada konto wybrane ostatnio przy takiej płatności. Możesz je zmienić w polu „Płatność”. Gdy wyciąg z wybranego konta jest już wczytany, a nie ma w nim tej płatności, zobaczysz ostrzeżenie. To samo ostrzeżenie jest przy zapisanym wpisie w Transakcjach.'],
     ['Czy wydatek się nie podwoi', 'Nie, jeśli w polu „Płatność” wybierzesz pozycję z grupy „Już zapisana”. Aplikacja proponuje ją sama, gdy zgadza się kwota, a daty dzielą najwyżej 3 dni. „Nowy wpis z konta” wybierz tylko wtedy, gdy tej płatności jeszcze nie ma.'],
     ['Kilka rzeczy na jednym paragonie', 'Każda część może mieć inną kategorię, osobę albo zaplanowaną płatność. Suma części musi dać kwotę paragonu.'],
     ['Zakup dla dziecka', 'Wybierz dziecko w części „Rozliczenia”. Zakup obniży saldo dziecka i będzie czekał na oddanie. Dziecko musi mieć konto w Kieszonkowem.'],
@@ -117,7 +117,7 @@ export const INSTRUKCJE = {
   import: { tytul: 'Import wyciągu', kroki: [
     ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF, z kontem OKX w aplikacji. Nagród i cashbacku z karty aplikacja nie dodaje. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
     ['Najpierw podgląd', 'Nic się nie zapisze, dopóki nie wybierzesz „Zapisz wpisy”. Sprawdź, czy konto jest dobre, i przejrzyj część „Do sprawdzenia”.'],
-    ['Powtórki', 'Okresy mogą się nakładać. Operacje już wczytane są pomijane, a dodane ręcznie łączą się z wyciągiem, gdy zgadza się kwota, a data jest bliska.'],
+    ['Powtórki', 'Okresy mogą się nakładać. Operacje już wczytane są pomijane, a dodane ręcznie łączą się z wyciągiem, gdy zgadza się kwota, a data jest bliska. Płatność podzielona na części porównuje się z bankiem jako jedna suma, więc nie doda się drugi raz. Warunek: części razem dają kwotę z banku.'],
     ['Rachunki z planu', 'Operacja, która pasuje do zaplanowanej płatności, zamyka jej termin.'],
     ['Spłata Allegro Pay', 'To przelew, a nie nowy wydatek. Jedna wpłata może zamknąć kilka spłat, od najstarszej. Gdy bank podaje tylko „Allegro”, sprawdź, czy spłata nie trafiła do wydatków, i wybierz „Spłata: Allegro Pay”.'],
     ['Czy wszystko się zgadza', 'Aplikacja porównuje saldo po imporcie z saldem z wyciągu. Gdy się różnią, szukaj wpisu dodanego dwa razy albo z inną kwotą.'],
