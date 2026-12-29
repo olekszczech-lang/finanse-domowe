@@ -102,7 +102,8 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   if (!most) return [];
   const gotowe = new Set(transakcje.filter(czyLiczySie).map(t => t.platnosc_id).filter(Boolean)), nowe = k => !gotowe.has(k) && !pominiete.has(k);
   const mama = osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa) === 'mama');
-  const paragony = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)).map(p => {
+  const czekajace = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)), wybrane = new Map(czekajace.filter(p => p.transakcja).map(p => [p.transakcja, 'paragon:' + p.id]));
+  const paragony = czekajace.map(p => {
     const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
     const co = c => planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
     return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
@@ -140,14 +141,15 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
     const vat = r.stan === 'rozliczone' ? 0 : r.vat || 0, termin = otwarte.find(x => x.termin.startsWith(r.miesiac) && r.raty.some(n => uprosc(x.p.nazwa).includes(uprosc(n.nazwa))))?.kiedy || r.miesiac + '-28';
     return { klucz: 'mama:' + r.miesiac, rodzaj: 'mama', nazwa: 'Rozliczenie z mamą', miesiac: r.miesiac, wToku: r.stan === 'otwarte', vat, termin, data: null, konto_id, kwota: sumaCzesci(czesci), czesci, brak };
   });
-  return [...rozliczenia, ...[...wpisy, ...paragony].sort((a, b) => b.data.localeCompare(a.data))];
+  // Każda pozycja zna wszystkie połączenia, żeby nie zabrać płatności wybranej dla innego paragonu.
+  return [...rozliczenia, ...[...wpisy, ...paragony].sort((a, b) => b.data.localeCompare(a.data))].map(p => ({ ...p, wybrane }));
 }
 
-/** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw konto rozpoznane na paragonie, potem podobna nazwa. */
+/** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw połączona w panelu (`wybrane`: id transakcji → klucz paragonu), potem konto rozpoznane na paragonie, potem podobna nazwa. */
 export function pasujacePlatnosci(p, transakcje, dzis) {
-  const blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
-  const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (p.konto_id && t.konto_id !== p.konto_id ? 100 : 0) + (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
-  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && blisko(t))
+  const wPanelu = t => p.wybrane?.get(t.id), blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
+  const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (wPanelu(t) ? -1000 : 0) + (p.konto_id && t.konto_id !== p.konto_id ? 100 : 0) + (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
+  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && (wPanelu(t) ? wPanelu(t) === p.klucz : blisko(t)))
     .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
 }
 

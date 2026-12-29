@@ -82,6 +82,17 @@ test('produkt dziecka: para wpisów, a bank i ponowny import widzą tylko kwotę
   }
 });
 
+test('płatność połączona w panelu jest pierwsza, a inne paragony jej nie dostają', () => {
+  const par = (id, r) => ({ id, data: '2026-01-19', sklep: 'Lidl', kwota: 1000, czesci: [{ co: 'dom', kat: 'dairy', kwota: 1000, opis: '' }], ...r });
+  const t = (id, data, r) => ({ id, typ: 'wydatek', status: 'zapisana', kwota: 1000, konto_id: 'e', data, nazwa: 'Lidl', ...r });
+  const dwa = [t('blizej', '2026-01-19'), t('wybrana', '2026-01-25', { konto_id: 'r', nazwa: 'Karta' })];
+  const wynik = (paragony, tr) => Object.fromEntries(doZatwierdzenia(wczytajMost(plik({ paragony })), dane(tr)).map(p => [p.klucz, pasujacePlatnosci(p, tr, '2026-02-01').map(x => x.id)]));
+  assert.deepEqual(wynik([par('a', { transakcja: 'wybrana', konto: 'r' }), par('b')], dwa), { 'paragon:a': ['wybrana', 'blizej'], 'paragon:b': ['blizej'] });
+  assert.deepEqual(wynik([par('a', { transakcja: 'blizej' }), par('b')], dwa), { 'paragon:a': ['blizej'], 'paragon:b': [] });
+  // Zajęta, anulowana albo z inną kwotą: jak bez połączenia.
+  for (const r of [{ platnosc_id: 'paragon:x' }, { status: 'anulowana' }, { kwota: 999 }]) assert.deepEqual(wynik([par('a', { transakcja: 'wybrana' })], [dwa[0], { ...dwa[1], ...r }]), { 'paragon:a': ['blizej'] });
+});
+
 test('mama: raty z planu minus VAT i zakupy, jeden przelew zamyka obie raty', () => {
   const seria = (id, nazwa, typ, kwota, r) => ({ id, nazwa, typ, kwota, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e', ...r });
   const plan = [seria('a', 'Rata AUTO', 'wydatek', 80000, { kategoria_id: 'raty' }), seria('b', 'Rata remont', 'splata-oddana', 50000, { osoba_id: 'o-mama' })];
