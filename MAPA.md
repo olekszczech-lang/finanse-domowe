@@ -22,6 +22,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/budzet.js` | `budzet(miesiac, dane)`: wpływy, podstawa, wydane i limit każdego filaru; `sasiedni(miesiac, o)`; `zalicz(t, dane)` (gdzie wpis trafia w budżecie i analizie); `miesiacBudzetu(t)`; `naZlote(kwota, t, konta, kursy)` | `pieniadze`, bez DOM |
 | `js/odkladanie.js` | `fundusz(otwarte, dane)` (ile powinno czekać na rzadkie wydatki), `odlozoneW(miesiac, transakcje, dane)`, `czySubskrypcja(p)`, `rocznie(p)` | `budzet`, `planowane`, bez DOM |
 | `js/majatek.js` | `majatek(dane)`: konta, krypto, pożyczone, długi i razem; `podReka(dane)`: salda i suma bez dzieci, oszczędności i celów | `pieniadze`, `budzet`, `cele`, bez DOM |
+| `js/subkonta.js` | `wydziel(konto, nazwa, dane)`: konto staje się subkontem, a nad nim powstaje nowe konto główne | nic, bez DOM |
 | `js/analiza.js` | `analiza(okres, dane)` i `analizaPlanu(otwarte, dane)` (sumy i słupki wykresów), `potrzebyKont(otwarte, dane)` (ile musi być na każdym koncie), `poprzedni(okres)`, `odcinki(okres, krok)`, `podzialka(min, max)` | `budzet`, `planowane`, `transakcje`, bez DOM |
 | `js/util.js` | `esc`, `dzien(przesuniecie)`, `komunikat(tekst, cofnij)`, `przycisk`, `wybor`, `przelacznik` | nic |
 | `js/ikony.js` | `ikona(nazwa, rozmiar)` | nic |
@@ -31,8 +32,8 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte, transakcje)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
-| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE` | `wpisy`, `transakcje`, `planowane`, `serie` |
+| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `subkonta(konto)`, `wciecie(konto)`, `razemZSubkontem(konto)`, `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE`. `#nowy-wydatek`, `#nowy-przychod` i `#nowy-przelew` to skróty z `manifest.webmanifest` | `wpisy`, `transakcje`, `planowane`, `serie` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
 | `js/ekrany/planowane.js` | `ekran`, `platnosc(w)` (wiersz z przyciskami) i `akcjePlatnosci` (trzeba dodać do akcji ekranu), `kartaZaleglych(ile)`, `stanWydatkow()`, `pieniadzePodReka()`, `doOdlozenia()`, `ileZaleglych()`, `otwarte(doDnia)` (niezapłacone terminy), `otwarteDlaParagonow()`, `otwarteDlaImportu()`, `splatyOdroczone(konto_id)`, `wszystkieTerminy(serie, doDnia)`, `wplata(w)` (wpisy zamykające termin), `wierszSerii(p)`, `dataTxt(data)`. Edycję otwiera w `dodaj.js` przez `import()`, bo tamten plik importuje ten | `wpisy`, `planowane`, `serie` |
 | `js/ekrany/transakcje.js` | `ekran`, `pokaz(filtry)` (otwiera listę z filtrami); podaje dalej `nazwaMiesiaca`, `zakresTxt` z `wpisy.js` | `wpisy`, `transakcje` |
@@ -73,7 +74,7 @@ Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powsta
 
 | Tabela | Pola |
 |---|---|
-| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `oszczednosci` (konto oszczędnościowe, poza sumą w Planowanych), `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`; puste to kolor automatyczny); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
+| `KONTA` | `nazwa`, `waluta`, `saldo_startowe`, `data_salda`, `wlasciciel_id` (`osoby.id` albo `wspolne`), `do_wydania`, `nadrzedne_id` (subkonto: `id` konta głównego, ta sama waluta), `oszczednosci` (konto oszczędnościowe, poza sumą w Planowanych), `ukryte`, `kolejnosc`, `kolor` (klucz z `KOLORY` w `wpisy.js`; puste to kolor automatyczny); konto dziecka także `cel_nazwa`, `kwota_celu`; konto odroczone (Allegro Pay) ma `splata_z`: id konta, z którego idą spłaty |
 | `KATEGORIE` | `nazwa`, `grupa` (`potrzeby`, `zachcianki`, `majatek`, `przychod`), `ikona`, `ukryta`, `kolejnosc`, `kwota_limitu` (na miesiąc, tylko kategoria główna); podkategoria ma `rodzic_id` zamiast grupy |
 | `OSOBY` | `nazwa`, `rola` (`domownik`, `dziecko`, `rozliczenia`); `osoba-1` to właściciel, `osoba-2` druga osoba |
 | `USTAWIENIA` | `wartosc` (JSON); klucze: `podzial`, `budzet_dochod` (stała podstawa w groszach albo `null`), `partner_widzi_wszystko`, `konto_domyslne:<osoba>`, `przypomnienia` (`zalegle`, `przed`, `dzis`, `tydzien`, `wplywy`), `kursy` (`{ data, EUR, USD }`), `fundusz_od` (dzień włączenia albo `null`), `odkladanie` (grosze na miesiąc), `telegram` (zapisuje serwer po połączeniu bota), `krypto_nietypowe`, `krypto_konto_okx` |
@@ -107,6 +108,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - `wpisy` to ręczne dodawanie w panelu, z polami jak w `TRANSAKCJE`. `osoba` to imię kogoś, kogo nie ma w `OSOBY`: zatwierdzenie zakłada wiersz z rolą `rozliczenia`. Panel czyta konta, kategorie i osoby sam z Arkusza.
 - `serie?: [{ id, nazwa, typ, kwota, termin, powtarzanie?, co_ile?, liczba_rat?, koniec?, subskrypcja?, kategoria_id?, konto?, filar?, cel_id?, tagi?, notatka? }]` to planowane płatności dodane ręcznie w panelu, z polami jak w `PLANOWANE`. Zatwierdzona seria ma `panel_id`, po którym znika z listy.
 - `plan?: [{ id, nazwa, kwota, termin, szacunek? }]` to koszty auta z Garażu. Zatwierdzony koszt to jednorazowa seria w `PLANOWANE` z `garaz_id` (auto, czynność i data ostatniego wykonania) i `garaz_stan` („kwota|termin” ostatnio uzgodnione z Garażem). Panel czyta te serie i wpłaty prosto z Arkusza. Część paragonu z `plan` zamyka pasujący koszt.
+- `mama[].vat` widać w Planowanych jako wpływ (`ustawZwrotyVat`), dopóki rozliczenie miesiąca nie jest zatwierdzone, pominięte albo zamknięte w panelu. To tylko widok: nie ma wiersza w `PLANOWANE`, a zapis robi zatwierdzenie rozliczenia.
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
 - Paragon zapłacony kartą i gotówką to wpisy z tym samym `platnosc_id` na dwóch kontach. Import liczy sumę osobno dla każdego konta.
 - Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
@@ -121,6 +123,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Reguły, które łatwo zepsuć
 
+- Subkonto to osobne konto z własnym saldem. Saldo konta głównego go nie zawiera, więc każda suma kont liczy je raz.
 - Waluty: kwota wpisu jest w walucie konta. Sumy w złotych liczy `wZlotych()` po ostatnim kursie, a `null` znaczy, że nie ma kursu, i nie wolno go traktować jak zera.
 - Analiza liczy wpływ w dniu, w którym przyszedł, a Budżet w `miesiacBudzetu()`, więc wpływy obu mogą się różnić o wypłatę z `nastepny_miesiac`.
 - Fundusz i „Najpierw odłóż” tylko zmniejszają „Bezpiecznie do wydania”. Nie tworzą wpisów, a doliczanie ich do salda policzyłoby pieniądze dwa razy.

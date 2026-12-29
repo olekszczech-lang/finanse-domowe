@@ -176,7 +176,7 @@ function kartaOkx() {
     ${okx.pominiete.length ? `<p class="uwaga">Pominięte transakcje: ${okx.pominiete.length}. ${esc([...new Set(okx.pominiete)].join('; '))}</p>` : ''}`}
     <form data-akcja="okx"><label for="kr-okx">Konto w aplikacji</label><select id="kr-okx" name="kr_okx" data-zmiana="kontoOkx">${opcje(kontaGield().map(k => [k.id, k.nazwa]), kontoOkx(), 'Wybierz')}</select><div class="obok"><button class="ciemny">Pobierz z OKX</button><a class="ciemny" href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></div></form></section>`;
 }
-const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa))?.id || '';
+export const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa))?.id || '';
 
 const celUdzialu = id => znajdz('KRYPTO_MONETY', id)?.cel_udzial || 0;
 const saCele = () => monety().some(m => m.cel_udzial);
@@ -252,7 +252,7 @@ function kontrolaPit(lata, bezPary, kartaWRoku) {
     : `<b>${esc(RODZAJE[b.operacja.rodzaj])} ${esc(symbol(b.operacja.moneta_id))}</b>, ${esc(nazwaDnia(b.operacja.data))}: brakuje kwoty albo kursu. Anuluj ten wpis i dodaj go od nowa.`),
   ...lata.filter(x => !x.rozliczony && x.dochod && kartaWRoku.get(x.rok) > 0).map(x => `<b>${x.rok}</b>: przychód jest większy od kosztów, a część to zakupy kartą. Sprawdź, czy w Portfelu jest kupno monet, którymi płaci karta (np. USDG). Bez niego podatek wychodzi za wysoki.`),
   ...(bezPary.length ? [`Ręczne wpisy „Płatność kartą”, których nie ma wśród zakupów z tego konta: ${bezPary.length}. Jeśli to te same zakupy z inną kwotą, anuluj je w Portfelu, żeby nie liczyły się dwa razy.`] : []),
-  ...konta.filter(k => kartaKonta(k) && !uzyte.has(k.id)).map(k => `<b>${esc(k.nazwa)}</b>: nie ma tu żadnej operacji. Jeśli były tam zakupy monet, dopisz je.`)];
+  ...konta.filter(k => kartaKonta(k) && !k.nadrzedne_id && !uzyte.has(k.id)).map(k => `<b>${esc(k.nazwa)}</b>: nie ma tu żadnej operacji. Jeśli były tam zakupy monet, dopisz je.`)];
   return `<section class="karta"><h2>Kontrola przed PIT-38</h2>${uwagi.length ? uwagi.map(u => `<p class="uwaga">${u}</p>`).join('') : '<p class="k-majatek">Nie widzę braków w zapisanych operacjach.</p>'}
     <p class="cichy">Koszty wykazuje się w PIT-38 za rok, w którym je poniesiono, także gdy nic nie sprzedano. Aplikacja nie wie o operacjach, których tu nie ma, więc porównaj liczbę wpisów z historią giełdy.</p></section>`;
 }

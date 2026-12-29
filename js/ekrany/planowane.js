@@ -181,15 +181,21 @@ export const wierszSerii = p => `<button type="button" class="rzad" data-akcja="
 const OKRESY = [['', 'Najbliższe'], ['miesiac', 'Ten miesiąc'], ['dwa', 'Ten i następny'], ['kwartal', 'Następny kwartał'], ['wlasny', 'Od–do']];
 let okres = '', wlasny = null; // wlasny: { od, doDnia }
 const zakres = () => okres === 'wlasny' ? wlasny : zakresPlanu(okres, dzien());
-const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(platnosc).join('')}</section>` : '';
+const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(x => x.miesiac ? wierszVat(x) : platnosc(x)).join('')}</section>` : '';
+// Podaje je skrzynka.js. Import w tę stronę zrobiłby pętlę między ekranami.
+let zwrotyVat = () => [];
+export const ustawZwrotyVat = f => { zwrotyVat = f; };
+/** Zwrot VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia z mamą. */
+const wierszVat = w => `<a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}`)}</small></span><strong class="k-majatek">+${kwotaTxt(w.zostalo)}</strong>${ikona('prawo', 20)}</a>`;
+const poTerminie = (a, b) => a.kiedy.localeCompare(b.kiedy);
 function najblizsze() {
   const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
-  return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Wpływy', lista.filter(w => czyWplyw(w.p.typ)))}`;
+  return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Wpływy', [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat()].sort(poTerminie))}`;
 }
 /** Płatności z wybranego zakresu, osobno na każdy miesiąc. Zaległe mają swoją kartę. */
 function zZakresu() {
-  const o = zakres(), lista = otwarte(o.doDnia).filter(w => w.kiedy >= o.od && !zalega(w)), wydatki = lista.filter(w => !czyWplyw(w.p.typ)), wplywy = lista.filter(w => czyWplyw(w.p.typ));
-  return `<section class="karta"><div class="naglowek"><h2>${esc(zakresTxt(o))}</h2></div><div class="kafelki"><div><small>Do zapłaty</small><strong>${sumaTxt(wydatki)}</strong></div><div><small>Wpływy</small><strong>${sumaTxt(wplywy)}</strong></div></div>${lista.length ? '' : '<p class="pusto">W tym okresie nic nie czeka.</p>'}</section>${kartaZaleglych()}
+  const o = zakres(), lista = otwarte(o.doDnia).filter(w => w.kiedy >= o.od && !zalega(w)), wydatki = lista.filter(w => !czyWplyw(w.p.typ)), wplywy = [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat().filter(w => w.kiedy >= o.od && w.kiedy <= o.doDnia)].sort(poTerminie);
+  return `<section class="karta"><div class="naglowek"><h2>${esc(zakresTxt(o))}</h2></div><div class="kafelki"><div><small>Do zapłaty</small><strong>${sumaTxt(wydatki)}</strong></div><div><small>Wpływy</small><strong>${sumaTxt(wplywy)}</strong></div></div>${wydatki.length || wplywy.length ? '' : '<p class="pusto">W tym okresie nic nie czeka.</p>'}</section>${kartaZaleglych()}
     ${[...new Set(wydatki.map(w => w.kiedy.slice(0, 7)))].map(m => sekcja('Do zapłaty: ' + nazwaMiesiaca(m), wydatki.filter(w => w.kiedy.startsWith(m)))).join('')}${sekcja('Wpływy', wplywy)}`;
 }
 

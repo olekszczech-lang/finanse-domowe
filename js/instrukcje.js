@@ -17,6 +17,7 @@ export const INSTRUKCJE = {
   ] },
   dodaj: { tytul: 'Dodawanie transakcji', kroki: [
     ['Najszybciej na telefonie', 'Wpisz kwotę, dotknij jednego z częstych zakupów i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
+    ['Ikony na ekranie telefonu', 'Na Androidzie przytrzymaj ikonę Finanse. Pojawią się „Wydatek”, „Przeksięguj” i „Przychód”. Dotknij, żeby od razu wpisać kwotę, albo przeciągnij wybrany na ekran główny, żeby mieć osobną ikonę. Telefon dodaje skróty sam, zwykle w ciągu dnia lub dwóch, gdy aplikacja jest zamknięta, a telefon ładuje się i ma Wi-Fi.'],
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],
@@ -38,6 +39,7 @@ export const INSTRUKCJE = {
     ['Subskrypcje', 'Karta pokazuje, ile kosztują miesięcznie i rocznie. Płatność dodasz do niej, wybierając w oknie edycji rodzaj „Subskrypcja”. Te z kategorii subskrypcji są tam same.'],
     ['Edycja', 'Dotknij płatności i wybierz „Edytuj albo usuń” albo dotknij pozycji w części „Cały plan”. Zmienisz wszystko, co przy dodawaniu: kwotę, kategorię, konto, termin i powtarzanie. Gdy coś z tej serii jest już zapłacone, zmiana działa od następnego terminu, a wcześniejsze zostają.'],
     ['Koniec płatności', 'Oba przyciski są w oknie edycji. „Zakończ powtarzanie” usuwa kolejne terminy, ale zostawia zaległe. „Usuń z planu” usuwa wszystkie niezapłacone. Zapłacone wpisy zostają zawsze.'],
+    ['Zwrot VAT od mamy', 'Pojawia się sam we „Wpływach”, z kwotą z faktur w panelu, i zmienia się razem z nimi. To nie jest osobny przelew: obniża kwotę, którą przelewasz mamie. Znika, gdy zatwierdzisz rozliczenie miesiąca w Paragonach.'],
     ['Przypomnienia', 'Po połączeniu bota przychodzą na Telegram około 8:00. Wybierzesz je w Ustawieniach.'],
   ] },
   transakcje: { tytul: 'Transakcje', kroki: [
@@ -129,6 +131,7 @@ export const INSTRUKCJE = {
     ['Nowe konto', 'Podaj nazwę, saldo na dziś i walutę.'],
     ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Najpierw sprawdź, czy nie brakuje wpisu, bo ta poprawka nie tworzy transakcji.'],
     ['Licz do „bezpiecznie do wydania”', 'Wyłącz dla oszczędności, giełd i innych pieniędzy, których nie chcesz ruszać.'],
+    ['Subkonto', 'Dotknij konta, na przykład OKX, wpisz „Pay” i wybierz „Wydziel”. Dotychczasowe wpisy i saldo zostaną przy OKX Pay, a OKX zacznie od zera jako konto na resztę. Pieniądze między nimi przenosisz zwykłym przelewem. Wydatki kartą dodawaj na OKX Pay.'],
     ['Kolor', 'Każde konto dostaje kolor samo. Dotknij konta, żeby wybrać inny. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
     ['Czyje konto', 'Od tego zależy, kto je widzi. Konta wspólne widzą obie osoby. Twoje własne druga osoba zobaczy dopiero, gdy właściciel pozwoli na to w Ustawieniach.'],
     ['Nieużywane konto', 'Konta się nie usuwa, tylko ukrywa. Jego wpisy zostają.'],
