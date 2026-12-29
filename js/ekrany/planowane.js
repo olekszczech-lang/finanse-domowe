@@ -186,7 +186,7 @@ const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class
 let zwrotyVat = () => [];
 export const ustawZwrotyVat = f => { zwrotyVat = f; };
 /** Zwrot VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia z mamą. */
-const wierszVat = w => `<a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Rozliczenie za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', kwota jeszcze się zmienia' : ''}. Obniża przelew do mamy.`)}</small></span><strong class="k-majatek">+${kwotaTxt(w.zostalo)}</strong>${ikona('prawo', 20)}</a>`;
+const wierszVat = w => `<a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}`)}</small></span><strong class="k-majatek">+${kwotaTxt(w.zostalo)}</strong>${ikona('prawo', 20)}</a>`;
 const poTerminie = (a, b) => a.kiedy.localeCompare(b.kiedy);
 function najblizsze() {
   const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
