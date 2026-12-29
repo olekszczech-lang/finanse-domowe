@@ -17,7 +17,7 @@ export const INSTRUKCJE = {
   ] },
   dodaj: { tytul: 'Dodawanie transakcji', kroki: [
     ['Najszybciej na telefonie', 'Wpisz kwotę, dotknij jednego z częstych zakupów i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
-    ['Ikony na ekranie telefonu', 'Na Androidzie przytrzymaj ikonę Finanse. Pojawią się „Wydatek”, „Przeksięguj” i „Przychód”. Dotknij, żeby od razu wpisać kwotę, albo przeciągnij wybrany na ekran główny, żeby mieć osobną ikonę. Po aktualizacji aplikacji skróty mogą pojawić się dopiero po dniu lub dwóch.'],
+    ['Ikony na ekranie telefonu', 'Na Androidzie przytrzymaj ikonę Finanse. Pojawią się „Wydatek”, „Przeksięguj” i „Przychód”. Dotknij, żeby od razu wpisać kwotę, albo przeciągnij wybrany na ekran główny, żeby mieć osobną ikonę. Telefon dodaje skróty sam, zwykle w ciągu dnia lub dwóch, gdy aplikacja jest zamknięta, a telefon ładuje się i ma Wi-Fi.'],
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],
     ['Przelew', 'Przelew między swoimi kontami nie jest wydatkiem, także zasilenie karty krypto. Włącz „To oszczędności”, jeśli ma się liczyć jako odłożone.'],
@@ -117,7 +117,7 @@ export const INSTRUKCJE = {
     ['Wspólne cele', 'Cele widzą obie osoby. Druga osoba nie widzi wpisów z Twoich prywatnych kont, więc jej pasek może pokazywać mniej.'],
   ] },
   import: { tytul: 'Import wyciągu', kroki: [
-    ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: skonsolidowany wyciąg w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF, z kontem OKX w aplikacji. Nagród i cashbacku z karty aplikacja nie dodaje. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
+    ['Jaki plik', 'Erste: lista operacji w CSV. Revolut: wyciąg z konta albo skonsolidowany w CSV, po polsku; te same operacje z obu plików nie dodadzą się dwa razy. Płatności, których bank jeszcze nie rozliczył, wczytasz z następnym wyciągiem. Karta OKX: miesięczny wyciąg w PDF, z kontem OKX w aplikacji. Nagród i cashbacku z karty aplikacja nie dodaje. Plik nie opuszcza urządzenia, do Arkusza trafiają tylko zapisane wpisy.'],
     ['Najpierw podgląd', 'Nic się nie zapisze, dopóki nie wybierzesz „Zapisz wpisy”. Sprawdź, czy konto jest dobre, i przejrzyj część „Do sprawdzenia”.'],
     ['Powtórki', 'Okresy mogą się nakładać. Operacje już wczytane są pomijane, a dodane ręcznie łączą się z wyciągiem, gdy zgadza się kwota, a data jest bliska. Płatność podzielona na części porównuje się z bankiem jako jedna suma, więc nie doda się drugi raz. Warunek: części razem dają kwotę z banku.'],
     ['Możliwe duplikaty', 'Aplikacja pyta, gdy masz już zakup z tą samą kwotą na innym koncie albo paragon z tego samego sklepu z trochę inną kwotą, np. przez kaucję. „Ten sam zakup” przeniesie go na konto z wyciągu i wpisze kwotę z banku. Bez wyboru wyciąg się nie zapisze.'],
