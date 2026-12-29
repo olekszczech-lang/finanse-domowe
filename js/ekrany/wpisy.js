@@ -23,7 +23,7 @@ export function czescTxt(t) {
 }
 
 /** Uwaga przy paragonie, którego nie ma w wyciągu z jego konta, albo pusty tekst. */
-export const uwagaWyciagu = t => pozaWyciagiem(t, wiersze('TRANSAKCJE')) ? `<p class="uwaga">Kwota pochodzi z paragonu albo faktury z panelu. W wyciągu z konta ${esc(znajdz('KONTA', t.konto_id)?.nazwa)} nie ma takiej płatności. Wybierz inne konto, a jeśli to nie Twój zakup, ${t.id ? 'anuluj wpis' : 'pomiń go'}.</p>` : '';
+export const uwagaWyciagu = t => pozaWyciagiem(t, wiersze('TRANSAKCJE')) ? `<p class="uwaga">Kwota pochodzi z paragonu albo faktury z panelu. W wyciągu z konta ${esc(znajdz('KONTA', t.konto_id)?.nazwa)} nie ma takiej płatności. Wybierz inne konto, a jeśli to nie Twój zakup, ${t.id ? 'anuluj wpis i pomiń go potem w Paragonach' : 'pomiń go'}.</p>` : '';
 
 export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
   .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
