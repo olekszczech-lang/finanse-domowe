@@ -179,3 +179,28 @@ export function rozpisz({ klucz, nazwa, czesci }, { wpis, konto_id, data }, otwa
   });
   return zmiany;
 }
+
+/**
+ * Jedna pozycja zapłacona z kilku kont, np. kartą i gotówką. cele: [{ kwota (ze znakiem), wpis, konto_id, data }], razem na kwotę pozycji.
+ * Części wypełniają kolejne płatności, a na granicy dzielą się na dwie. Zwraca zmiany osobno dla każdej płatności.
+ */
+export function rozpiszNaKonta(p, cele, otwarte, dzieci) {
+  if (cele.reduce((s, c) => s + c.kwota, 0) !== sumaCzesci(p.czesci)) throw new Error('Suma płatności nie zgadza się z kwotą paragonu.');
+  const znak = Math.sign(sumaCzesci(p.czesci)), zostalo = p.czesci.filter(c => c.znak === znak).map(c => ({ ...c })), odwrotne = p.czesci.filter(c => c.znak !== znak);
+  const wynik = cele.map(({ kwota, ...cel }, i) => {
+    const czesci = i ? [] : [...odwrotne];
+    for (let brak = Math.abs(kwota) + czesci.reduce((s, c) => s + c.kwota, 0); brak > 0;) {
+      const c = zostalo[0], ile = Math.min(brak, c.kwota);
+      czesci.push({ ...c, kwota: ile });
+      brak -= ile;
+      if (!(c.kwota -= ile)) zostalo.shift();
+    }
+    const zmiany = rozpisz({ ...p, czesci }, cel, otwarte, dzieci);
+    // Druga płatność tego samego kosztu z planu dolicza się do pierwszej.
+    otwarte = otwarte.map(w => ({ ...w, zaplacono: w.zaplacono + czesci.filter(c => c.co === 'plan:' + w.klucz).reduce((s, c) => s + c.kwota, 0) }));
+    return zmiany;
+  });
+  // Termin z planu zmienia się raz, z kwotą po ostatniej płatności.
+  const ostatnia = new Map(wynik.flat().filter(z => z.tabela === 'PLANOWANE_WYJATKI').map(z => [z.id, z]));
+  return wynik.map(l => l.filter(z => z.tabela !== 'PLANOWANE_WYJATKI' || ostatnia.get(z.id) === z));
+}

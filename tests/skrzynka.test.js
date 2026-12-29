@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
@@ -156,4 +156,34 @@ test('serwer oddaje właścicielowi najnowszy plik z panelu, a starsze wyrzuca',
   assert.equal(s.wywolaj(s.tokeny.partner, 'most').ok, false);
   assert.equal(s.wywolaj(s.tokeny.wlasciciel, 'most').tresc, 'nowy');
   assert.deepEqual(s.dysk.map(f => !!f.kosz), [true, false]);
+});
+
+test('jeden paragon kartą i gotówką: każde konto ma swoją część, a import karty nic nie dubluje', () => {
+  const m = JSON.parse(plik());
+  m.paragony[0].kwota = 1400;
+  m.paragony[0].czesci.push({ co: 'mama', kat: 'other', kwota: 400, opis: 'Kawa' });
+  const [p] = doZatwierdzenia(wczytajMost(JSON.stringify(m)), dane()), stan = (t, k) => suma(t.filter(x => x.konto_id === k));
+  const gotowka = { kwota: -400, konto_id: 'g', data: p.data };
+  // Paragon przed wyciągiem i po nim, gdy część z karty jest już zapisana.
+  const nowe = zapisane(rozpiszNaKonta(p, [{ kwota: -1000, konto_id: 'e', data: p.data }, gotowka], []).flat());
+  const bank = zapisane(doZapisu(importuj([]).pozycje, 'e', []));
+  const zBanku = zapisane(rozpiszNaKonta(p, [{ kwota: -1000, wpis: bank[0] }, gotowka], []).flat(), bank);
+  for (const t of [nowe, zBanku]) {
+    const i = importuj(t), po = zapisane(doZapisu(i.pozycje, 'e', []), t);
+    assert.ok(i.pozycje.every(x => x.co.startsWith('wpis:')));
+    assert.deepEqual([stan(po, 'e'), stan(po, 'g'), new Set(po.map(x => x.platnosc_id)).size], [-1000, -400, 1]);
+    assert.equal(rozliczenie('o-mama', po).oddaje, 800);
+    assert.equal(doZatwierdzenia(wczytajMost(JSON.stringify(m)), dane(po)).length, 0);
+  }
+  assert.throws(() => rozpiszNaKonta(p, [{ kwota: -1000, konto_id: 'e' }], []), /Suma/);
+});
+
+test('koszt z planu z dwóch kont zamyka termin raz, a rabat nie zmienia kwot na kontach', () => {
+  const plan = [{ id: 'a', nazwa: 'Przegląd', typ: 'wydatek', kwota: 1500, termin: '2026-01-19', konto_id: 'e', kategoria_id: 'raty' }];
+  const p = { klucz: 'paragon:x', nazwa: 'Stacja', czesci: [{ co: 'plan:a:2026-01-19', znak: -1, kwota: 1500, opis: '' }, { co: 'kat-spozywcze', znak: 1, kwota: 100, opis: 'Rabat' }] };
+  const otwarte = wystapienia(plan, [], [], '2026-02-28').filter(w => w.otwarte), z = rozpiszNaKonta(p, [{ kwota: -900, konto_id: 'e', data: '2026-01-19' }, { kwota: -500, konto_id: 'g', data: '2026-01-19' }], otwarte).flat(), t = zapisane(z);
+  assert.deepEqual(['e', 'g'].map(k => suma(t.filter(x => x.konto_id === k))), [-900, -500]);
+  const wyjatki = z.filter(x => x.tabela === 'PLANOWANE_WYJATKI');
+  assert.ok(wyjatki.length <= 1);
+  assert.equal(wystapienia(plan, wyjatki.map(x => ({ id: x.id, ...x.pola })), t, '2026-02-28').filter(w => w.otwarte).length, 0);
 });

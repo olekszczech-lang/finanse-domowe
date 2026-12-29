@@ -1,7 +1,7 @@
 // Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
@@ -83,6 +83,8 @@ document.addEventListener('input', z => {
   const c = s.czesci.find(x => z.target.name === 'sk_kwota_' + x.nr);
   if (c) { c.kwota = z.target.value; document.getElementById('sk-suma').textContent = stanSumy(); }
   if (z.target.name === 'sk_data') s.data = z.target.value;
+  // Od razu przy pisaniu, bo przerysowanie po wyjściu z pola gubiłoby dotknięcie „Zatwierdź”.
+  if (z.target.name === 'sk_druga') { s.druga.kwota = z.target.value; dobierz(); dispatchEvent(new Event('odrysuj')); }
 });
 addEventListener('hashchange', () => { if (location.hash !== '#skrzynka') s = null; });
 
@@ -118,19 +120,41 @@ function opisCzesci({ co, opis }) {
   return `<small>${esc(tekst)}</small>`;
 }
 
+/** Kwoty ze znakiem: pierwsza płatność i druga, gdy paragon zapłacono z dwóch kont. */
+function naPlatnosci() {
+  const druga = s.druga ? Math.sign(s.kwota) * (grosze(s.druga.kwota) || 0) : 0;
+  return [s.kwota - druga, druga];
+}
+/** Po zmianie kwot wybiera zapisane już płatności, które do nich pasują, a gdy przestają pasować, wraca do nowego wpisu z konta. */
+function dobierz() {
+  const [pierwsza, druga] = naPlatnosci();
+  for (const [o, kwota, poza] of [[s, pierwsza], ...(s.druga ? [[s.druga, druga, s]] : [])]) {
+    const l = wpisyNa(kwota, poza?.cel);
+    if (l.some(t => 'wpis:' + t.id === o.cel)) continue;
+    o.nowy = o.cel.startsWith('konto:') ? o.cel : o.nowy || 'konto:' + znajdz('TRANSAKCJE', o.cel.slice(5)).konto_id;
+    o.cel = l[0] ? 'wpis:' + l[0].id : o.nowy;
+  }
+}
+const wpisyNa = (kwota, poza) => kwota ? pasujacePlatnosci({ ...s, kwota }, wiersze('TRANSAKCJE'), dzien()).filter(t => 'wpis:' + t.id !== poza) : [];
+function wyborPlatnosci(nazwa, etykieta, cel, pasujace) {
+  return `<label for="${nazwa}">${etykieta}</label><select id="${nazwa}" name="${nazwa}" data-zmiana="${nazwa === 'sk-cel' ? 'cel' : 'celDrugiej'}">
+      ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : ''}
+      <optgroup label="Nowy wpis z konta">${zlotowki().map(k => opcja('konto:' + k.id, k.nazwa, cel)).join('')}</optgroup></select>`;
+}
+
 function formularz() {
-  const pasujace = s.wpis ? [] : pasujacePlatnosci(s, wiersze('TRANSAKCJE'), dzien()), konta = zlotowki();
-  const nowy = s.cel.startsWith('konto:');
+  const [pierwsza, druga] = naPlatnosci(), nowy = [s.cel, s.druga?.cel].some(c => c?.startsWith('konto:'));
   return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">
     ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
     ${s.czesci.map(c => `<div class="czesc">${naCo(c)}
       ${opisCzesci(c)}<span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">
       <button type="button" class="kwadrat" data-akcja="usunCzesc" data-id="${c.nr}" aria-label="Usuń część"${s.czesci.length > 1 ? '' : ' disabled'}>${ikona('krzyzyk', 20)}</button>${s.wybor === c.nr ? przeznaczenie(c) : ''}</div>`).join('')}
     <div class="obok">${przycisk('Dodaj część', { akcja: 'dodajCzesc' })}</div>
-    ${s.wpis ? '' : `<label for="sk-cel">Płatność</label><select id="sk-cel" name="sk_cel" data-zmiana="cel">
-      ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, s.cel)).join('')}</optgroup>` : ''}
-      <optgroup label="Nowy wpis z konta">${konta.map(k => opcja('konto:' + k.id, k.nazwa, s.cel)).join('')}</optgroup></select>
-      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${uwagaWyciagu({ platnosc_id: s.klucz, konto_id: s.cel.slice(6), data: s.data })}` : ''}`}
+    ${s.wpis ? '' : `${wyborPlatnosci('sk-cel', s.druga ? `Pierwsza płatność: ${kwotaTxt(Math.abs(pierwsza))}` : 'Płatność', s.cel, wpisyNa(pierwsza, s.druga?.cel))}
+      ${s.druga ? `<label for="sk-druga">Kwota drugiej płatności</label><input id="sk-druga" name="sk_druga" inputmode="decimal" value="${esc(s.druga.kwota)}">
+        ${wyborPlatnosci('sk-cel2', 'Druga płatność', s.druga.cel, wpisyNa(druga, s.cel))}` : ''}
+      ${s.klucz.startsWith('mama:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
+      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${[s.cel, s.druga?.cel].filter(c => c?.startsWith('konto:')).map(c => uwagaWyciagu({ platnosc_id: s.klucz, konto_id: c.slice(6), data: s.data })).join('')}` : ''}`}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
 }
@@ -254,6 +278,13 @@ export const ekran = {
       if (c.co && (k?.rodzic_id || !podkategorie(co).length)) s.wybor = null;
     },
     cel(el) { s.cel = el.value; },
+    celDrugiej(el) { s.druga.cel = el.value; },
+    dwaKonta() {
+      const inne = zlotowki().filter(k => 'konto:' + k.id !== s.cel), drugie = inne.find(k => /portfel|gotowk/.test(uprosc(k.nazwa))) || inne[0];
+      if (!drugie) throw new Error('Najpierw dodaj drugie konto w zakładce Konta.');
+      s.druga = s.druga ? null : { kwota: '', cel: 'konto:' + drugie.id };
+      dobierz();
+    },
     dodajCzesc() {
       const reszta = zostalo(), znak = Math.sign(s.kwota) || -1;
       s.wybor = ++nr;
@@ -266,10 +297,18 @@ export const ekran = {
       if (!s.klucz.startsWith('mama:') && zostalo()) throw new Error(stanSumy());
       if (s.wpis && lista.length < 2) throw new Error('Dodaj drugą część.');
       const wpis = s.wpis || (rodzaj === 'wpis' ? znajdz('TRANSAKCJE', id) : null);
+      const [kwota, kwotaDrugiej] = naPlatnosci(), znakP = Math.sign(s.kwota);
+      if (s.druga && !(kwota * znakP > 0 && kwotaDrugiej * znakP > 0)) throw new Error('Kwota drugiej płatności musi być większa od zera i mniejsza niż cały paragon.');
+      if (s.druga?.cel === s.cel) throw new Error('Wybierz dwie różne płatności albo dwa różne konta.');
+      const zDrugiej = s.druga?.cel.startsWith('wpis:') ? znajdz('TRANSAKCJE', s.druga.cel.slice(5)) : null;
       if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-      if (!wpis && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
-      const zmiany = rozpisz({ ...s, czesci: lista }, { wpis, konto_id: id, data: s.data }, otwarte(), kontaDzieci(lista)).map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
-      const { cofnij } = await zapisz(wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA')));
+      if ((!wpis || (s.druga && !zDrugiej)) && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
+      const cele = [{ wpis, konto_id: id, data: s.data }, ...(s.druga ? [{ wpis: zDrugiej, konto_id: s.druga.cel.slice(6), data: s.data }] : [])];
+      const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: lista }, cele[0], otwarte(), kontaDzieci(lista))];
+      const { cofnij } = await zapisz(platnosci.flatMap((l, i) => {
+        const zmiany = l.map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
+        return cele[i].wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA'));
+      }));
       komunikat(s.wpis ? 'Podzielono: ' + s.nazwa : 'Zatwierdzono: ' + s.nazwa, cofnij);
       const powrot = s.wpis;
       s = null;

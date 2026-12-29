@@ -122,7 +122,8 @@ export function wczytajWyciag(tekst) {
 /**
  * Co zrobić z każdą operacją. `co` to id kategorii albo:
  * '' bez kategorii, 'konto:<id>' przelew własny (bez id: konto spoza aplikacji), 'osoba:<id>' pożyczka lub zwrot, 'plan:<klucz>' zaplanowana płatność,
- * 'wpis:<id>' jest już dodane ręcznie, 'para:<id>' druga strona zapisanego przelewu, 'pomin'.
+ * 'wpis:<id>' jest już dodane ręcznie, 'para:<id>' druga strona zapisanego przelewu, 'pomin',
+ * 'pytaj' może być duplikatem wpisu `podobny`: wybór to 'zamien:<id>' (ten sam zakup) albo `propozycja` (nowa płatność).
  * otwarte: niezapłacone terminy z planu. Zwraca też liczbę operacji już zaimportowanych i objętych historią z Cashew.
  */
 export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, otwarte, kto }) {
@@ -131,9 +132,12 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   const zajete = new Set(), waluta = id => konta.find(k => k.id === id)?.waluta || 'PLN';
   const wolne = transakcje.filter(t => czyLiczySie(t) && !t.odcisk);
   // Wpisy z jednej płatności (`platnosc_id`) bank pokazuje jako jedną operację na ich sumę.
-  const razem = new Map();
-  for (const t of wolne) if (t.konto_id === konto.id && t.import_id !== 'cashew') razem.set(t.platnosc_id || t.id, [...(razem.get(t.platnosc_id || t.id) || []), t]);
-  const reczne = [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
+  const platnosci = lista => {
+    const razem = new Map();
+    for (const t of lista) if (t.import_id !== 'cashew') { const k = t.konto_id + '|' + (t.platnosc_id || t.id); razem.set(k, [...(razem.get(k) || []), t]); }
+    return [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
+  };
+  const reczne = platnosci(wolne.filter(t => t.konto_id === konto.id));
   const strony = transakcje.filter(t => czyLiczySie(t) && t.konto_id !== konto.id && t.typ.startsWith('przelew') && !t.id_pary && waluta(t.konto_id) === waluta(konto.id));
   const domownicy = osoby.filter(o => o.rola === 'domownik').map(o => uprosc(o.nazwa)).filter(Boolean);
   const gotowka = konta.find(k => !k.ukryte && k.wlasciciel_id === kto && /portfel|gotowk/.test(uprosc(k.nazwa)));
@@ -163,7 +167,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     // Zakup sprzed dnia salda, zaksięgowany po nim, nie jest jeszcze w saldzie konta.
     const data = r.zaksiegowano > konto.data_salda && r.data <= konto.data_salda ? r.zaksiegowano : r.data;
     const blisko = d => d ? Math.min(Math.abs(ileDni(d, r.data)), Math.abs(ileDni(d, data))) : Infinity;
-    const p = { ...r, data, kwota, znak };
+    const p = { ...r, data, kupiono: r.data, kwota, znak };
     const kategoria = () => {
       const rodzaj = znak < 0 || r.zwrot ? 'wydatek' : 'przychod', z = zHistorii.get(klucz(r.nazwa, r.zwrot ? -1 : znak))?.t;
       // Te słowa z tytułów przelewów trafiałyby w kategorie telefonu, zakupów i hipoteki.
@@ -196,6 +200,15 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     p.wpisy = wpis?.wpisy;
     pozycje.push(p);
   }
+  // Paragon mógł dostać złe konto albo kwotę bez kaucji. Dopiero teraz, żeby nie zabrać wpisu operacji, do której pasuje dokładnie.
+  const inne = platnosci(wolne.filter(t => !t.typ.startsWith('przelew') && !t.splata_id && (!t.id_pary || t.platnosc_id) && waluta(t.konto_id) === waluta(konto.id)));
+  const slowo = t => uprosc(t.nazwa).split(/\s+/)[0], tenSklep = (a, b) => slowo(a).length > 2 && slowo(a) === slowo(b);
+  for (const p of pozycje) {
+    if (/^(wpis|para|plan|konto):/.test(p.co)) continue;
+    const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
+    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 : 0) + (tenSklep(t, p) ? 0 : 0.5));
+    if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
+  }
   return { pozycje, juz, historia, historiaDo };
 }
 
@@ -212,17 +225,22 @@ export function rodzajWpisu(co, znak, otwarte) {
     inne: [{ tabela: 'PLANOWANE_WYJATKI', id, pola: { planowana_id: p.id, termin, konto_id: p.konto_id, kwota }, gdyCofniete: { kwota: null } }] };
 }
 
-/** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. */
-export function doZapisu(pozycje, konto_id, otwarte) {
+/** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. transakcje: Map po id. */
+export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
   const import_id = crypto.randomUUID(), teraz = Date.now(), zmiany = [];
   // Kopia, bo splata() odejmuje od terminów. Wskazane wprost nie są do wzięcia przez inne operacje.
   const wskazane = new Set(pozycje.map(p => p.co)), terminy = otwarte.map(w => ({ ...w })), wolne = terminy.filter(w => !wskazane.has('plan:' + w.klucz));
   const nowy = ({ id, ...pola }) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola: { status: 'zapisana', import_id, ...pola }, gdyCofniete: { status: 'anulowana', odcisk: null } });
   const popraw = (id, pola) => zmiany.push({ tabela: 'TRANSAKCJE', id, pola });
   pozycje.forEach((p, i) => {
-    if (p.co === 'pomin') return;
+    if (p.co === 'pomin' || p.co === 'pytaj') return;
     const [rodzaj, id] = p.co.includes(':') ? [p.co.slice(0, p.co.indexOf(':')), p.co.slice(p.co.indexOf(':') + 1)] : ['kategoria', p.co];
     if (rodzaj === 'wpis') return (p.wpisy || [id]).forEach(w => popraw(w, { odcisk: p.odcisk }));
+    if (rodzaj === 'zamien') {
+      // Różnicę dostaje największa część, reszta podziału zostaje. Zakup dziecka na końcu, bo ma drugi wpis z tą samą kwotą.
+      const { wpisy, suma } = p.podobny, roznica = p.kwota - Math.abs(suma), czesci = wpisy.map(w => transakcje.get(w)).filter(t => kierunek(t.typ) === p.znak).sort((a, b) => !!a.id_pary - !!b.id_pary || b.kwota - a.kwota);
+      return wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, ...(roznica && w === czesci[0].id ? { kwota: czesci[0].kwota + roznica } : {}) }));
+    }
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
     const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };
     const raty = !minus && rodzaj === 'konto' ? [] : rodzaj === 'konto' ? wolne.filter(w => w.p.konto_do_id === id) : rodzaj === 'plan' ? terminy.filter(w => w.klucz === id && w.p.konto_do_id) : [];

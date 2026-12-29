@@ -29,7 +29,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte, transakcje)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE` | `wpisy`, `transakcje`, `planowane`, `serie` |
@@ -44,7 +44,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/majatek.js` | `ekran`, `zapiszMigawke()` (raz dziennie z `app.js`) | `majatek`, `pozyczki`, `krypto`, `analiza` |
 | `js/ekrany/konta.js` | `ekran`, `odswiezKursy()` (raz dziennie z `app.js`) | `dane`, `api` |
 | `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `pdf`, `wpisy`, `planowane` |
-| `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
+| `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów), `rozpiszNaKonta(pozycja, cele, otwarte)` (jeden paragon zapłacony z kilku kont) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
 | `js/cele.js` | `stanCelu(cel, transakcje, dane)`: odłożone, wydane, ile zostało, procent, wpisy | `pieniadze`, `budzet`, bez DOM |
@@ -97,6 +97,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Gdy bank podaje numer operacji, `odcisk` ustaw od razu. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
+- Ręczny wpis z tą samą kwotą na innym koncie albo paragon z tego samego sklepu z kwotą różną do 10% to możliwy duplikat (`co: 'pytaj'`). Bez decyzji import się nie zapisze.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
 
 ## Paragony i mama z panelu
@@ -107,6 +108,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - `serie?: [{ id, nazwa, typ, kwota, termin, powtarzanie?, co_ile?, liczba_rat?, koniec?, subskrypcja?, kategoria_id?, konto?, filar?, cel_id?, tagi?, notatka? }]` to planowane płatności dodane ręcznie w panelu, z polami jak w `PLANOWANE`. Zatwierdzona seria ma `panel_id`, po którym znika z listy.
 - `plan?: [{ id, nazwa, kwota, termin, szacunek? }]` to koszty auta z Garażu. Zatwierdzony koszt to jednorazowa seria w `PLANOWANE` z `garaz_id` (auto, czynność i data ostatniego wykonania) i `garaz_stan` („kwota|termin” ostatnio uzgodnione z Garażem). Panel czyta te serie i wpłaty prosto z Arkusza. Część paragonu z `plan` zamyka pasujący koszt.
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
+- Paragon zapłacony kartą i gotówką to wpisy z tym samym `platnosc_id` na dwóch kontach. Import liczy sumę osobno dla każdego konta.
 - Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
 
 ## Krypto
