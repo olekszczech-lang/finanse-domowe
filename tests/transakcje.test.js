@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci } from '../js/transakcje.js';
+import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci, pozaWyciagiem } from '../js/transakcje.js';
 
 const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
 const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
@@ -60,4 +60,13 @@ test('zmiana konta i daty obejmuje pozostałe żywe części płatności i ich d
   const reszta = i => resztaPlatnosci(l[i], { konto_id: 'b', data: '2026-01-02' }, l).map(([t, p]) => [t.id, p]);
   assert.deepEqual(reszta(0), [['2', { konto_id: 'b', data: '2026-01-02' }], ['3', { data: '2026-01-02' }]]);
   assert.deepEqual([reszta(3), reszta(5)], [[], []]);
+});
+
+test('paragon poza wyciągiem: tylko gdy wyciąg z tego konta sięga za jego dzień', () => {
+  const bank = (data, konto_id = 'a') => ({ id: data, data, konto_id, odcisk: 'x' }), t = { platnosc_id: 'paragon:1', konto_id: 'a', data: '2026-01-10' };
+  const l = [bank('2026-01-08'), bank('2026-01-14')];
+  assert.equal(pozaWyciagiem(t, l), true);
+  assert.equal(pozaWyciagiem(t, [l[0], bank('2026-01-12')]), false);
+  assert.equal(pozaWyciagiem(t, [l[0], bank('2026-01-14', 'b')]), false);
+  for (const x of [{ odcisk: 'y' }, { platnosc_id: 'podzial:1' }, { status: 'anulowana' }]) assert.equal(pozaWyciagiem({ ...t, ...x }, l), false);
 });

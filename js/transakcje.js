@@ -1,6 +1,6 @@
 // Rozpoznawanie wpisu i porządek na liście. Bez DOM i bez bazy, żeby dało się to sprawdzić testem.
 import { czyLiczySie, kierunek } from './pieniadze.js';
-import { ileDni } from './planowane.js';
+import { ileDni, dodajDni } from './planowane.js';
 
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
@@ -126,4 +126,11 @@ export function resztaPlatnosci(t, { konto_id, data }, transakcje) {
   if (t.splata_id) return []; // zakup odroczony ma własną spłatę w planie
   return czesciPlatnosci(t, transakcje).filter(x => x.id !== t.id)
     .flatMap(x => [[x, { konto_id, data }], ...transakcje.filter(d => x.id_pary && d.id_pary === x.id_pary && d.id !== x.id).map(d => [d, { data }])]);
+}
+
+/** Czy wczytany wyciąg obejmuje dzień wpisu z paragonu, a mimo to nie ma w nim takiej operacji. Bank księguje do 3 dni później, więc wyciąg musi sięgać dalej. */
+export function pozaWyciagiem(t, transakcje) {
+  if (!t.platnosc_id?.startsWith('paragon:') || t.odcisk || !czyLiczySie(t)) return false;
+  const jest = (od, do_) => transakcje.some(x => x.odcisk && x.konto_id === t.konto_id && x.data >= dodajDni(t.data, od) && x.data <= dodajDni(t.data, do_));
+  return jest(-7, 0) && jest(3, 10);
 }

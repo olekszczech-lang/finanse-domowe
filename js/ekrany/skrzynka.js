@@ -7,7 +7,7 @@ import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle, uwagaWyciagu } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
 import { zeSplatami } from '../odroczone.js';
 import { nowaSeriaDoZapisu, odstepTxt } from '../serie.js';
@@ -130,7 +130,7 @@ function formularz() {
     ${s.wpis ? '' : `<label for="sk-cel">Płatność</label><select id="sk-cel" name="sk_cel" data-zmiana="cel">
       ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, s.cel)).join('')}</optgroup>` : ''}
       <optgroup label="Nowy wpis z konta">${konta.map(k => opcja('konto:' + k.id, k.nazwa, s.cel)).join('')}</optgroup></select>
-      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">` : ''}`}
+      ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${uwagaWyciagu({ platnosc_id: s.klucz, konto_id: s.cel.slice(6), data: s.data })}` : ''}`}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
 }

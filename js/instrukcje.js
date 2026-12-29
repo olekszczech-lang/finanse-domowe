@@ -28,6 +28,7 @@ export const INSTRUKCJE = {
     ['Zwrot za zakup w sklepie', 'Wczytaj go z wyciągu i wybierz kategorię z grupy „Zwrot za zakup”. Zmniejszy wydatki, zamiast powiększać dochód.'],
   ] },
   planowane: { tytul: 'Planowane', kroki: [
+    ['Masz teraz', 'Suma i salda kont w tej chwili, bez kont dzieci, kont oszczędnościowych, Allegro Pay i pieniędzy odłożonych na cele. Tę samą sumę na laptopie widać pod napisem „Finanse”. Konto oszczędnościowe oznaczysz w zakładce Konta: dotknij konta i włącz „Konto oszczędnościowe”.'],
     ['Co tu wpisać', 'Rachunki, raty, subskrypcje i wypłatę. Dotknij „Dodaj planowaną”, a otworzy się to samo okno co przy dodawaniu transakcji. Podaj kwotę, termin i powtarzanie. Przy ratach wybierz koniec „Po liczbie razy”.'],
     ['Zakres dat', '„Najbliższe” dzieli płatności na te przed wypłatą i późniejsze. „Ten miesiąc”, „Ten i następny”, „Następny kwartał” oraz „Od–do” pokazują sumę i listę z wybranych dni. Zaległe widać zawsze.'],
     ['Zapłacone', 'Tworzy wpis z dzisiejszą datą i zamyka termin. Inną datę, kwotę albo konto ustawisz pod „Część lub inna kwota”.'],
@@ -74,7 +75,7 @@ export const INSTRUKCJE = {
   skrzynka: { tytul: 'Paragony', kroki: [
     ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude. Panel czyta je w tle, a po sprawdzeniu i zapisaniu tam paragon trafia tutaj. Trafiają tu też wpisy dodane w panelu ręcznie: wydatki, przychody i pożyczki. Nowe dokumenty pojawiają się same, gdy wrócisz do aplikacji. Tu zatwierdzasz, co ma wejść do finansów.'],
     ['Zatwierdzanie', 'Dotknij paragonu, sprawdź części, kategorie i płatność, a potem wybierz „Zatwierdź”. Dotknij kategorii, żeby zmienić ją na kafelkach.'],
-    ['Konto', 'Podstawia się samo, gdy panel rozpoznał je na paragonie. Gdy na paragonie jest karta bez numeru, panel podpowiada konto wybrane ostatnio przy takiej płatności. Możesz je zmienić w polu „Płatność”.'],
+    ['Konto', 'Podstawia się samo, gdy panel rozpoznał je na paragonie. Gdy na paragonie jest karta bez numeru, panel podpowiada konto wybrane ostatnio przy takiej płatności. Możesz je zmienić w polu „Płatność”. Gdy wyciąg z wybranego konta jest już wczytany, a nie ma w nim tej płatności, zobaczysz ostrzeżenie. To samo ostrzeżenie jest przy zapisanym wpisie w Transakcjach.'],
     ['Czy wydatek się nie podwoi', 'Nie, jeśli w polu „Płatność” wybierzesz pozycję z grupy „Już zapisana”. Aplikacja proponuje ją sama, gdy zgadza się kwota, a daty dzielą najwyżej 3 dni. „Nowy wpis z konta” wybierz tylko wtedy, gdy tej płatności jeszcze nie ma.'],
     ['Kilka rzeczy na jednym paragonie', 'Każda część może mieć inną kategorię, osobę albo zaplanowaną płatność. Suma części musi dać kwotę paragonu.'],
     ['Zakup dla dziecka', 'Wybierz dziecko w części „Rozliczenia”. Zakup obniży saldo dziecka i będzie czekał na oddanie. Dziecko musi mieć konto w Kieszonkowem.'],

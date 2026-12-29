@@ -4,7 +4,7 @@ import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
 import { zeSplatami, poStatusie } from '../odroczone.js';
-import { powtorka, czesciPlatnosci } from '../transakcje.js';
+import { powtorka, czesciPlatnosci, pozaWyciagiem } from '../transakcje.js';
 import { dodajDni } from '../planowane.js';
 import { kluczKonta } from './ustawienia.js';
 
@@ -21,6 +21,9 @@ export function czescTxt(t) {
   const l = czesciPlatnosci(t, wiersze('TRANSAKCJE'));
   return l.length > 1 ? 'część z ' + kwotaTxt(Math.abs(l.reduce((s, x) => s + kierunek(x.typ) * x.kwota, 0)), znajdz('KONTA', t.konto_id)?.waluta) : '';
 }
+
+/** Uwaga przy paragonie, którego nie ma w wyciągu z jego konta, albo pusty tekst. */
+export const uwagaWyciagu = t => pozaWyciagiem(t, wiersze('TRANSAKCJE')) ? `<p class="uwaga">Kwota pochodzi z paragonu albo faktury z panelu. W wyciągu z konta ${esc(znajdz('KONTA', t.konto_id)?.nazwa)} nie ma takiej płatności. Wybierz inne konto, a jeśli to nie Twój zakup, ${t.id ? 'anuluj wpis' : 'pomiń go'}.</p>` : '';
 
 export const opcjeKategorii = (glowne, wybrana) => glowne.flatMap(k => [k, ...podkategorie(k.id)])
   .map(k => `<option value="${esc(k.id)}"${k.id === wybrana ? ' selected' : ''}>${k.rodzic_id ? '\u00a0\u00a0\u00a0' : ''}${esc(k.nazwa)}</option>`).join('');
