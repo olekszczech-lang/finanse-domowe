@@ -12,7 +12,7 @@ import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe
 import { zeSplatami } from '../odroczone.js';
 import { nowaSeriaDoZapisu, odstepTxt } from '../serie.js';
 import { czyWplyw } from '../planowane.js';
-import { otwarteDlaParagonow, wszystkieTerminy, dataTxt } from './planowane.js';
+import { otwarteDlaParagonow, wszystkieTerminy, dataTxt, ustawZwrotyVat } from './planowane.js';
 import { nazwaMiesiaca } from './transakcje.js';
 
 const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#6-paragony-i-mama-z-panelu';
@@ -52,6 +52,8 @@ document.addEventListener('visibilitychange', async () => {
 export const adresPanelu = () => most?.panel;
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
 export const doDecyzji = () => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: pominiete(), otwarte: otwarte() });
+/** Zwrot VAT z niezatwierdzonych rozliczeń z mamą, w kształcie terminu z planu. Kwota jest zawsze z panelu, więc nic się tu nie zapisuje. */
+ustawZwrotyVat(() => doDecyzji().filter(p => p.vat).map(p => ({ klucz: p.klucz, miesiac: p.miesiac, wToku: p.wToku, kiedy: p.termin, zostalo: p.vat, p: { konto_id: null } })));
 const auta = () => kosztyAuta(most, { planowane: wiersze('PLANOWANE'), terminy: autaWPlanie(), pominiete: pominiete() });
 const serie = () => serieZPanelu(most, { planowane: wiersze('PLANOWANE'), kategorie: mapa('KATEGORIE'), pominiete: pominiete() });
 export function kartaSkrzynki() {

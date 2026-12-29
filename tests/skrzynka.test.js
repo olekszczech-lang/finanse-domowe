@@ -99,6 +99,15 @@ test('mama: raty z planu minus VAT i zakupy, jeden przelew zamyka obie raty', ()
   assert.deepEqual(doZatwierdzenia(most, dane([], []))[0].brak, ['Auto', 'Auto', 'Remont', 'Remont'], 'raty już zapłacone');
 });
 
+test('mama: zwrot VAT ma termin raty ze swojego miesiąca i znika po rozliczeniu', () => {
+  const plan = [{ id: 'a', nazwa: 'Rata auto', typ: 'wydatek', kwota: 80000, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e' }], otwarte = wystapienia(plan, [], [], '2026-02-28').filter(w => w.otwarte);
+  const m = (miesiac, stan, vat) => ({ miesiac, stan, raty: [{ nazwa: 'Auto', kwota: 80000, ile: 1 }], vat, zakupy: 0 });
+  const zwroty = (vat, d) => doZatwierdzenia(wczytajMost(plik({ paragony: [], mama: [m('2025-12', 'rozliczone', 500), m('2026-02', 'otwarte', vat), m('2026-03', 'otwarte', 700)] })), d).filter(p => p.vat).map(p => [p.miesiac, p.vat, p.termin]);
+  assert.deepEqual(zwroty(3000, dane([], otwarte)), [['2026-02', 3000, '2026-02-15'], ['2026-03', 700, '2026-03-28']]);
+  assert.equal(zwroty(3500, dane([], otwarte))[0][1], 3500, 'zmiana w panelu zmienia kwotę');
+  assert.deepEqual(zwroty(3000, dane([{ id: 't', status: 'zapisana', platnosc_id: 'mama:2026-02' }], otwarte)).map(z => z[0]), ['2026-03'], 'zatwierdzone już nie czeka');
+});
+
 test('ręczne wpisy z panelu: typ, tagi, budżet i nowa osoba trafiają do transakcji', () => {
   const w = (id, typ, r) => ({ id, typ, data: '2026-02-03', nazwa: 'Wpis ' + id, kwota: 1000, konto: 'e', ...r });
   const most = r => wczytajMost(plik({ paragony: [], mama: [], wpisy: r }));

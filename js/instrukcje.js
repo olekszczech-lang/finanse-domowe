@@ -38,6 +38,7 @@ export const INSTRUKCJE = {
     ['Subskrypcje', 'Karta pokazuje, ile kosztują miesięcznie i rocznie. Płatność dodasz do niej, wybierając w oknie edycji rodzaj „Subskrypcja”. Te z kategorii subskrypcji są tam same.'],
     ['Edycja', 'Dotknij płatności i wybierz „Edytuj albo usuń” albo dotknij pozycji w części „Cały plan”. Zmienisz wszystko, co przy dodawaniu: kwotę, kategorię, konto, termin i powtarzanie. Gdy coś z tej serii jest już zapłacone, zmiana działa od następnego terminu, a wcześniejsze zostają.'],
     ['Koniec płatności', 'Oba przyciski są w oknie edycji. „Zakończ powtarzanie” usuwa kolejne terminy, ale zostawia zaległe. „Usuń z planu” usuwa wszystkie niezapłacone. Zapłacone wpisy zostają zawsze.'],
+    ['Zwrot VAT od mamy', 'Pojawia się sam we „Wpływach”, z kwotą z faktur w panelu, i zmienia się razem z nimi. To nie jest osobny przelew: obniża kwotę, którą przelewasz mamie. Znika, gdy zatwierdzisz rozliczenie miesiąca w Paragonach.'],
     ['Przypomnienia', 'Po połączeniu bota przychodzą na Telegram około 8:00. Wybierzesz je w Ustawieniach.'],
   ] },
   transakcje: { tytul: 'Transakcje', kroki: [

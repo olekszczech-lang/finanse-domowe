@@ -136,7 +136,9 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
     // Zwrot VAT zmniejsza koszt rat, więc ma ich kategorię.
     if (r.vat) czesci.push({ co: kategoria, znak: 1, kwota: r.vat, opis: 'VAT z faktur' });
     if (r.zakupy) czesci.push({ co: mama ? 'osoba:' + mama.id : '', znak: 1, kwota: r.zakupy, opis: 'Zakupy dla mamy' });
-    return { klucz: 'mama:' + r.miesiac, rodzaj: 'mama', nazwa: 'Rozliczenie z mamą', miesiac: r.miesiac, wToku: r.stan === 'otwarte', data: null, konto_id, kwota: sumaCzesci(czesci), czesci, brak };
+    // Miesiąc zamknięty w panelu nie czeka już na zwrot. Termin to rata z tego miesiąca, a bez niej jego koniec.
+    const vat = r.stan === 'rozliczone' ? 0 : r.vat || 0, termin = otwarte.find(x => x.termin.startsWith(r.miesiac) && r.raty.some(n => uprosc(x.p.nazwa).includes(uprosc(n.nazwa))))?.kiedy || r.miesiac + '-28';
+    return { klucz: 'mama:' + r.miesiac, rodzaj: 'mama', nazwa: 'Rozliczenie z mamą', miesiac: r.miesiac, wToku: r.stan === 'otwarte', vat, termin, data: null, konto_id, kwota: sumaCzesci(czesci), czesci, brak };
   });
   return [...rozliczenia, ...[...wpisy, ...paragony].sort((a, b) => b.data.localeCompare(a.data))];
 }
