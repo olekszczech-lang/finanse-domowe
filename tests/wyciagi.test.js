@@ -119,6 +119,24 @@ test('karta OKX: PDF z polskimi znakami, przełom stron i roku, zwrot', async ()
   assert.throws(() => wczytajWyciag('OKX Card Statement\nMay 1, 2026 - May 31, 2026\nTRANSACTIONS\nMay 2\n1000000000\nSKLEP\n-1.00 EUR\nPERIOD SUMMARY'), /Nie rozumiem operacji/);
 });
 
+test('Revolut, wyciąg z konta: te same odciski co w skonsolidowanym, podwójne kodowanie, operacja nierozliczona', () => {
+  const plik = (...w) => ['Rodzaj,Produkt,Data rozpoczęcia,Data zrealizowania,Opis,Kwota,Opłata,Waluta,State,Saldo', ...w].join('\n');
+  const w = plik('Wymiana,Bieżące,2026-01-02 9:00:00,2026-01-02 9:00:00,Wymiana na EUR,11.5,0,EUR,ZAKOŃCZONO,11.5',
+    'Przelew,Bieżące,2026-01-02 8:00:00,2026-01-02 8:00:01,Przelew od: JAN PRZYKŁAD,1000,0,PLN,ZAKOŃCZONO,1000',
+    'Płatność kartą,Bieżące,2026-01-03 19:00:00,2026-01-04 6:00:00,Żabka,-7.5,0,PLN,ZAKOŃCZONO,992.5',
+    'Płatność kartą,Bieżące,2026-01-05 19:00:00,,Allegro,-20,0,PLN,OCZEKUJE,',
+    'OTP_PAYMENT_REFUND,Bieżące,2026-01-05 9:00:00,2026-01-05 9:00:00,sklep.pl,10,0,PLN,ZAKOŃCZONO,1002.5',
+    'Wymiana,Bieżące,2026-01-06 9:00:00,2026-01-06 9:00:00,Wymiana na EUR,-50,0.5,PLN,ZAKOŃCZONO,952');
+  const x = wczytajWyciag(w);
+  assert.deepEqual([x.bank, x.doDnia, x.saldo, x.nierozliczone], ['Revolut', '2026-01-06', 95200, 1]);
+  assert.deepEqual(x.wiersze.map(r => [r.data, r.nazwa, r.kwota, r.wlasny, r.zwrot, r.sklep]), [['2026-01-06', 'Wymiana na EUR', -5050, true, false, false],
+    ['2026-01-05', 'sklep.pl', 1000, false, true, true], ['2026-01-03', 'Żabka', -750, false, false, true], ['2026-01-02', 'Jan Przykład', 100000, false, false, false]]);
+  assert.equal(x.wiersze[2].odcisk, 'revolut|2026-01-04|-750|99250', 'dzień zrealizowania, jak w skonsolidowanym');
+  // Tak wygląda prawdziwy plik: polskie znaki zakodowane dwa razy, a „ą” na końcu pola ucięte.
+  assert.deepEqual(wczytajWyciag(Buffer.from(w).toString('latin1').replaceAll('\x85,', ',')), x);
+  assert.throws(() => wczytajWyciag(w.replace('-7.5,', '-8.5,')), /Suma operacji/);
+});
+
 test('możliwy duplikat: zakup z innego konta i paragon bez kaucji czekają na decyzję', () => {
   const w = [wierszeErste[0], wierszeErste[5]], reczny = r => ({ typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', ...r });
   const t = [reczny({ id: 'a', konto_id: 'r', kwota: 2500, data: '2026-01-09', nazwa: 'Sklep osiedlowy' }),
