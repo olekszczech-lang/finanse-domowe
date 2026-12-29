@@ -1,5 +1,5 @@
 // Wspólne dla ekranów, które pokazują albo zapisują transakcje.
-import { wiersze, znajdz, mapa, zapisz, kontaAktywne, ustawienie } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, saldoKonta, ustawienie } from '../dane.js';
 import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -38,6 +38,13 @@ const automatyczny = k => Object.keys(KOLORY)[wiersze('KONTA').findIndex(x => x.
 export const klasaKonta = k => k ? 'kol kol-' + (Object.hasOwn(KOLORY, k.kolor ?? '') ? k.kolor : automatyczny(k)) : '';
 /** Kropka w kolorze konta przed jego nazwą. */
 export const kropka = k => klasaKonta(k) && `<i class="kropka ${klasaKonta(k)}" aria-hidden="true"></i>`;
+
+/** Aktywne subkonta konta. */
+export const subkonta = k => kontaAktywne().filter(x => x.nadrzedne_id === k.id);
+/** Klasa wcięcia, gdy konto główne jest na tej samej liście. */
+export const wciecie = k => kontaAktywne().some(x => x.id === k.nadrzedne_id) ? ' subkonto' : '';
+/** „Razem z subkontem 120,00 zł” albo pusty tekst. Subkonto ma walutę konta głównego. */
+export const razemZSubkontem = k => { const l = subkonta(k); return l.length ? 'Razem z subkontem ' + kwotaTxt([k, ...l].reduce((s, x) => s + saldoKonta(x), 0), k.waluta) : ''; };
 
 export const tagiTxt = t => t.tagi ? t.tagi.split(',').map(n => '#' + n).join(' ') : '';
 

@@ -91,7 +91,8 @@ export const ekran = {
       if (new TextDecoder().decode(bajty.slice(0, 5)) === '%PDF-') tekst = (await liniePdf(new Uint8Array(bajty))).join('\n');
       else try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(bajty); } catch { tekst = new TextDecoder('windows-1250').decode(bajty); }
       s = { wyciag: wczytajWyciag(tekst) };
-      dopasujDoKonta(pasujaceKonta().find(k => uprosc(k.nazwa).includes(uprosc(s.wyciag.bank)))?.id || '');
+      const konta = pasujaceKonta().filter(k => uprosc(k.nazwa).includes(uprosc(s.wyciag.bank)));
+      dopasujDoKonta((konta.find(k => k.nadrzedne_id) || konta[0])?.id || ''); // wyciąg karty OKX dotyczy subkonta Pay
     },
     konto(el) { dopasujDoKonta(el.value); },
     co(el) { for (const p of grupy().find(g => g[0].odcisk === el.dataset.id)) p.co = el.value; },
