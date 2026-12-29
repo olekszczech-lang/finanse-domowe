@@ -136,3 +136,17 @@ test('Revolut, wyciąg z konta: te same odciski co w skonsolidowanym, podwójne 
   assert.deepEqual(wczytajWyciag(Buffer.from(w).toString('latin1').replaceAll('\x85,', ',')), x);
   assert.throws(() => wczytajWyciag(w.replace('-7.5,', '-8.5,')), /Suma operacji/);
 });
+
+test('możliwy duplikat: zakup z innego konta i paragon bez kaucji czekają na decyzję', () => {
+  const w = [wierszeErste[0], wierszeErste[5]], reczny = r => ({ typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', ...r });
+  const t = [reczny({ id: 'a', konto_id: 'r', kwota: 2500, data: '2026-01-09', nazwa: 'Sklep osiedlowy' }),
+    reczny({ id: 'b', konto_id: 'e', kwota: 700, data: '2026-01-19', nazwa: 'Lidl', platnosc_id: 'paragon:1' }), reczny({ id: 'c', konto_id: 'e', kwota: 250, data: '2026-01-19', nazwa: 'Lidl', platnosc_id: 'paragon:1' })];
+  const { pozycje } = dopasuj(erste(w), konta[0], dane(t)), mapa = new Map(t.map(x => [x.id, x]));
+  assert.deepEqual(pozycje.map(p => [p.co, p.podobny.id, p.propozycja]), [['pytaj', 'b', 'inna'], ['pytaj', 'a', 'kat-spozywcze']]);
+  assert.equal(doZapisu(pozycje, 'e', [], mapa).length, 0, 'bez decyzji nic się nie zapisuje');
+  const zmiany = doZapisu(pozycje.map(p => ({ ...p, co: 'zamien:' + p.podobny.id })), 'e', [], mapa);
+  for (const z of zmiany) Object.assign(mapa.get(z.id), z.pola);
+  assert.deepEqual([...mapa.values()].map(x => [x.konto_id, x.kwota]), [['e', 2500], ['e', 750], ['e', 250]]);
+  assert.equal(dopasuj(erste(w), konta[0], dane([...mapa.values()])).juz, 2);
+  assert.equal(dopasuj(erste(w), konta[0], dane(t.map(x => ({ ...x, odcisk: 'z-banku', konto_id: 'r' })))).pozycje.filter(p => p.co === 'pytaj').length, 0, 'operacja z innego wyciągu to nie duplikat');
+});

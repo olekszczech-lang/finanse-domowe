@@ -13,7 +13,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/app.js` | nic; tu są `TRASY`, `MENU` i `ZAKLADKI` (ekrany pod wspólną pozycją menu) | ekrany, `dane`, `sync` |
 | `js/dane.js` | `wiersze(tabela)`, `znajdz(tabela, id)`, `mapa(tabela)`, `zapisz(zmiany)`, `ustawienie(id, domyslnie)`, `zapiszUstawienie(id, wartosc)`, `saldoKonta(konto)`, `kontaAktywne()`, `razem(warunek)`, `doWydania()` (tylko złotówki), `kursy()`, `wczytajPlik(tekst)`, `plikKopii()`, `gdyZmiana(f)`, `kto` | `db`, `pieniadze` |
 | `js/pieniadze.js` | `grosze(tekst)`, `kwotaTxt(grosze, waluta)`, `ruch(t)`, `kierunek(typ)`, `saldo(konto, transakcje)`, `filar(t, kategorie)`, `przelew({z, na, kwota, data, nazwa})`, `kieszonkowe(wydatek, konto_dziecka_id)` (wydatek rodzica i wpływ dziecka), `zakupDziecka(zakup, dziecko)` (rodzic płaci za dziecko), `czyLiczySie(t)`, `rozliczenie(osoba_id, transakcje)`, `doOddania(t)`, `wZlotych(kwota, waluta, kursy)` (`null`, gdy nie ma kursu), `TYPY`, `FILARY` | nic, bez DOM |
-| `js/transakcje.js` | `podpowiedz(nazwa, rodzaj, transakcje, kategorie)`, `rozbierz(tekst, konta, osoby)`, `czeste(transakcje, od)`, `poKolei`, `bezDrugiejStrony(lista)`, `uprosc(tekst)`, `czytajTagi(tekst)`, `uzywaneTagi(transakcje, ile)`, `pasujeKwota(tekst, kwota)`, `powtorka(nowy, transakcje)`, `transakcjeCsv(lista, dane)` | `pieniadze`, `planowane`, bez DOM |
+| `js/transakcje.js` | `podpowiedz(nazwa, rodzaj, transakcje, kategorie)`, `rozbierz(tekst, konta, osoby)`, `czeste(transakcje, od)`, `poKolei`, `bezDrugiejStrony(lista)`, `uprosc(tekst)`, `czytajTagi(tekst)`, `uzywaneTagi(transakcje, ile)`, `pasujeKwota(tekst, kwota)`, `powtorka(nowy, transakcje)`, `czesciPlatnosci(t, transakcje)`, `resztaPlatnosci(t, pola, transakcje)`, `pozaWyciagiem(t, transakcje)`, `transakcjeCsv(lista, dane)` | `pieniadze`, `planowane`, bez DOM |
 | `js/planowane.js` | `terminy(p, doDnia)`, `wystapienia(planowane, wyjatki, transakcje, doDnia)`, `doWyplaty(otwarte, dzis)`, `bezpiecznie(naKontach, otwarte, konta, dzis)`, `czyWplyw(typ)`, `dodajDni`, `ileDni` | nic; `Kod.gs` ma jego kopię, po zmianie uruchom `node apps-script/wklej-planowane.js` |
 | `js/serie.js` | seria z planu: `harmonogram(pola)` (teksty formularza → plan) i `doPol(plan)` (odwrotnie), `stanSerii(p, dane)` (co wolno zmienić), `planSerii`, `zmianySerii(p, opis, plan, dane)`, `nowaSeriaDoZapisu(pola)`, `odstepTxt(p)`, `skonczona(p, dzis)`, `zakresPlanu(rodzaj, dzis)`, `miary`, `DALEKO` | `pieniadze`, `planowane`, bez DOM |
 | `js/pozyczki.js` | `pokrycie(osoba_id, typ, transakcje)` (który zwrot za co i ile zostało), `calyZakup(t, mapa)`, `zmianaKwoty(t, kwota, mapa)`, `wybraneW(zwrot)`, `rozliczoneWczesniej(pozyczki)`, `postep(terminy, dzis)`, `ZWROT` | `pieniadze`, bez DOM |
@@ -29,7 +29,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte, transakcje)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
 | `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE` | `wpisy`, `transakcje`, `planowane`, `serie` |
@@ -44,7 +44,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/majatek.js` | `ekran`, `zapiszMigawke()` (raz dziennie z `app.js`) | `majatek`, `pozyczki`, `krypto`, `analiza` |
 | `js/ekrany/konta.js` | `ekran`, `odswiezKursy()` (raz dziennie z `app.js`) | `dane`, `api` |
 | `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `pdf`, `wpisy`, `planowane` |
-| `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
+| `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów), `rozpiszNaKonta(pozycja, cele, otwarte)` (jeden paragon zapłacony z kilku kont) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
 | `js/cele.js` | `stanCelu(cel, transakcje, dane)`: odłożone, wydane, ile zostało, procent, wpisy | `pieniadze`, `budzet`, bez DOM |
@@ -97,6 +97,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Gdy bank podaje numer operacji, `odcisk` ustaw od razu. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
+- Ręczny wpis z tą samą kwotą na innym koncie albo paragon z tego samego sklepu z kwotą różną do 10% to możliwy duplikat (`co: 'pytaj'`). Bez decyzji import się nie zapisze.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
 
 ## Paragony i mama z panelu
@@ -107,6 +108,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - `serie?: [{ id, nazwa, typ, kwota, termin, powtarzanie?, co_ile?, liczba_rat?, koniec?, subskrypcja?, kategoria_id?, konto?, filar?, cel_id?, tagi?, notatka? }]` to planowane płatności dodane ręcznie w panelu, z polami jak w `PLANOWANE`. Zatwierdzona seria ma `panel_id`, po którym znika z listy.
 - `plan?: [{ id, nazwa, kwota, termin, szacunek? }]` to koszty auta z Garażu. Zatwierdzony koszt to jednorazowa seria w `PLANOWANE` z `garaz_id` (auto, czynność i data ostatniego wykonania) i `garaz_stan` („kwota|termin” ostatnio uzgodnione z Garażem). Panel czyta te serie i wpłaty prosto z Arkusza. Część paragonu z `plan` zamyka pasujący koszt.
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
+- Paragon zapłacony kartą i gotówką to wpisy z tym samym `platnosc_id` na dwóch kontach. Import liczy sumę osobno dla każdego konta.
 - Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
 
 ## Krypto
