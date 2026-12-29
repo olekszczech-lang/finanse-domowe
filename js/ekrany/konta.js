@@ -3,7 +3,9 @@ import { polaczenie, wywolaj } from '../api.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
-import { KOLORY, kropka } from './wpisy.js';
+import { KOLORY, kropka, subkonta, wciecie, razemZSubkontem } from './wpisy.js';
+import { kontoOkx } from './krypto.js';
+import { wydziel } from '../subkonta.js';
 
 let otwarte = null, dodawanie = false;
 
@@ -17,13 +19,16 @@ function wlasciciele() {
 
 function konto(k) {
   const on = otwarte === k.id, w = k.waluta || 'PLN';
-  const opis = nazwaOsoby(k.wlasciciel_id) + (k.oszczednosci ? ', oszczędności' : '') + (k.do_wydania ? '' : ', poza kwotą do wydania');
-  return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(k.id)}">
-    <span class="opis"><b>${kropka(k)}${esc(k.nazwa)}</b><small>${esc(opis)}</small></span><strong>${kwotaTxt(saldoKonta(k), w)}</strong>${ikona('dol', 20)}</button>
+  const opis = nazwaOsoby(k.wlasciciel_id) + (k.oszczednosci ? ', oszczędności' : '') + (k.do_wydania ? '' : ', poza kwotą do wydania'), razem = razemZSubkontem(k);
+  const mozna = kto.admin && !k.ukryte && !k.nadrzedne_id && !k.splata_z && !subkonta(k).length && znajdz('OSOBY', k.wlasciciel_id)?.rola !== 'dziecko';
+  return `<div class="pozycja${wciecie(k)}"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(k.id)}">
+    <span class="opis"><b>${kropka(k)}${esc(k.nazwa)}</b><small>${esc(opis)}${razem && '. ' + razem}</small></span><strong>${kwotaTxt(saldoKonta(k), w)}</strong>${ikona('dol', 20)}</button>
   ${on ? `<div class="szczegoly">
     <form data-akcja="nazwa" data-id="${esc(k.id)}"><label for="kn">Nazwa</label><div class="obok"><input id="kn" name="nazwa" maxlength="60" required value="${esc(k.nazwa)}"><button class="ciemny">Zmień</button></div></form>
     <form data-akcja="popraw" data-id="${esc(k.id)}"><label for="ks">Saldo się nie zgadza?</label><div class="obok"><input id="ks" name="saldo" inputmode="decimal" autocomplete="off" placeholder="Prawdziwe saldo" required><button class="ciemny">Popraw saldo</button></div></form>
     ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' }) + przelacznik('Konto oszczędnościowe, poza sumą w Planowanych', k.oszczednosci, { akcja: 'przelacz', id: k.id, pole: 'oszczednosci' })}
+    ${mozna ? `<form data-akcja="subkonto" data-id="${esc(k.id)}"><label for="kp">Wydziel subkonto</label><div class="obok"><input id="kp" name="subkonto" maxlength="30" required placeholder="np. Pay" aria-describedby="kp-opis"><button class="ciemny">Wydziel</button></div>
+      <small id="kp-opis">Dotychczasowe wpisy i saldo przejdą do subkonta. ${esc(k.nazwa)} zostanie kontem głównym z saldem 0, a operacje krypto zostaną przy nim.</small></form>` : ''}
     <span class="etykieta">Kolor</span><div class="kolory" role="group" aria-label="Kolor konta">${[['', 'Automatyczny'], ...Object.entries(KOLORY)].map(([w, n]) => `<button type="button" class="kol-${w || 'brak'}" aria-pressed="${(k.kolor || '') === w}" aria-label="${n}" title="${n}" data-akcja="kolor" data-id="${esc(k.id)}" data-wartosc="${w}">${(k.kolor || '') === w ? ikona('ptaszek', 20) : w ? '' : 'A'}</button>`).join('')}</div>
     <span class="etykieta">Czyje konto</span>${wybor(wlasciciele(), k.wlasciciel_id, { akcja: 'wlasciciel', id: k.id }, 'Czyje konto')}
     ${przelacznik('Ukryj konto, którego już nie używasz', k.ukryte, { akcja: 'przelacz', id: k.id, pole: 'ukryte' })}
@@ -77,6 +82,14 @@ export const ekran = {
       if (!nazwa) throw new Error('Podaj nazwę konta.');
       const { cofnij } = await zapisz([{ tabela: 'KONTA', id: form.dataset.id, pola: { nazwa } }]);
       komunikat('Nazwa zmieniona na ' + nazwa, cofnij);
+    },
+    async subkonto(form) {
+      const k = znajdz('KONTA', form.dataset.id), nazwa = form.subkonto.value.trim(), id = crypto.randomUUID();
+      if (!nazwa) throw new Error('Podaj nazwę subkonta.');
+      const zmiany = wydziel(k, nazwa, { id, dzis: dzien(-1), operacje: wiersze('KRYPTO_OPERACJE') });
+      if (kontoOkx() === k.id) zmiany.push({ tabela: 'USTAWIENIA', id: 'krypto_konto_okx', pola: { wartosc: JSON.stringify(id) }, gdyCofniete: { wartosc: '""' } });
+      const { cofnij } = await zapisz(zmiany);
+      komunikat(`Wydzielono ${k.nazwa} ${nazwa}`, cofnij);
     },
     async popraw(form) {
       const k = znajdz('KONTA', form.dataset.id), cel = grosze(form.saldo.value);

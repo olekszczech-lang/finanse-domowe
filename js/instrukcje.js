@@ -129,6 +129,7 @@ export const INSTRUKCJE = {
     ['Nowe konto', 'Podaj nazwę, saldo na dziś i walutę.'],
     ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Najpierw sprawdź, czy nie brakuje wpisu, bo ta poprawka nie tworzy transakcji.'],
     ['Licz do „bezpiecznie do wydania”', 'Wyłącz dla oszczędności, giełd i innych pieniędzy, których nie chcesz ruszać.'],
+    ['Subkonto', 'Dotknij konta, na przykład OKX, wpisz „Pay” i wybierz „Wydziel”. Dotychczasowe wpisy i saldo zostaną przy OKX Pay, a OKX zacznie od zera jako konto na resztę. Pieniądze między nimi przenosisz zwykłym przelewem. Wydatki kartą dodawaj na OKX Pay.'],
     ['Kolor', 'Każde konto dostaje kolor samo. Dotknij konta, żeby wybrać inny. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],
     ['Czyje konto', 'Od tego zależy, kto je widzi. Konta wspólne widzą obie osoby. Twoje własne druga osoba zobaczy dopiero, gdy właściciel pozwoli na to w Ustawieniach.'],
     ['Nieużywane konto', 'Konta się nie usuwa, tylko ukrywa. Jego wpisy zostają.'],

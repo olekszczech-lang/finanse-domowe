@@ -95,7 +95,8 @@ export function rozbierz(tekst, konta, osoby) {
   const osoba = dla && osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa).length > 2 && dla.startsWith(uprosc(o.nazwa).slice(0, 3)));
   // Konto rozpoznajemy po słowie, które ma tylko ono. Imiona pomijamy, bo prezent dla kogoś to nie zakup z jego portfela.
   const pomin = new Set(['karta', 'konto', 'portfel', ...osoby.flatMap(o => slowa(o.nazwa))]);
-  const wlasne = k => slowa(k.nazwa).filter(s => s.length > 2 && !pomin.has(s) && !konta.some(i => i !== k && slowa(i.nazwa).includes(s)));
+  // Nazwa konta głównego wskazuje jego subkonto, bo z niego idą wydatki.
+  const wlasne = k => slowa(k.nazwa).filter(s => s.length > 2 && !pomin.has(s) && !konta.some(i => i !== k && i.id !== (k.nadrzedne_id ?? '') && slowa(i.nazwa).includes(s)));
   const konto = konta.find(k => wlasne(k).some(s => slowa(reszta).includes(s)));
   if (konto) reszta = reszta.split(/\s+/).filter(s => !wlasne(konto).includes(slowa(s)[0])).join(' ');
   const nazwa = reszta.replace(/\s+/g, ' ').replace(/^[\s,;+-]+|[\s,;+-]+$/g, '');
