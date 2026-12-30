@@ -93,12 +93,13 @@ export const HORYZONTY = { biezace: 'Bieżące', krotko: 'Krótkoterminowe', sre
 
 /**
  * Ile z każdego zakupu zostało na koncie: [{ id, data, moneta_id, ilosc, horyzont }], horyzont null = jeszcze niewybrany.
- * Ubywa najpierw z bieżących i niewybranych, potem od najkrótszego horyzontu. Dzięki temu USDG wysłane do Pay nie czeka na wybór.
+ * Ubywa najpierw z horyzontu wybranego przy tym ruchu, potem z bieżących i niewybranych, na końcu od najkrótszego.
  */
 export function partie(operacje, konto_id) {
   const lista = [], kolejnosc = ['biezace', null, 'krotko', 'srednio', 'dlugo'];
-  const zdejmij = (moneta_id, ile) => {
-    for (const p of lista.filter(p => p.moneta_id === moneta_id).sort((a, b) => kolejnosc.indexOf(a.horyzont) - kolejnosc.indexOf(b.horyzont))) {
+  const zdejmij = (moneta_id, ile, najpierw) => {
+    const miejsce = p => najpierw && p.horyzont === najpierw ? -1 : kolejnosc.indexOf(p.horyzont);
+    for (const p of lista.filter(p => p.moneta_id === moneta_id).sort((a, b) => miejsce(a) - miejsce(b))) {
       const x = Math.min(ile, p.ilosc);
       p.ilosc = bezSzumu(p.ilosc - x);
       ile = bezSzumu(ile - x);
@@ -107,7 +108,7 @@ export function partie(operacje, konto_id) {
   for (const o of wazne(operacje)) {
     if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) zdejmij(o.moneta_id, o.ilosc_za);
     if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
-    if (UBYWA.includes(o.rodzaj)) { zdejmij(o.moneta_id, o.ilosc); continue; }
+    if (UBYWA.includes(o.rodzaj)) { zdejmij(o.moneta_id, o.ilosc, o.horyzont); continue; }
     if (o.rodzaj === 'zamiana') zdejmij(o.moneta_za_id, o.ilosc_za);
     // Odsetki z Earn dołączają do największej partii tej monety, żeby nie pytać o każdy grosz.
     const najwieksza = o.rodzaj === 'nagroda' && !o.horyzont && lista.filter(p => p.moneta_id === o.moneta_id && p.ilosc).sort((a, b) => b.ilosc - a.ilosc)[0];
@@ -115,6 +116,21 @@ export function partie(operacje, konto_id) {
     else lista.push({ id: o.id, data: o.data, moneta_id: o.moneta_id, ilosc: o.ilosc, horyzont: o.horyzont || null });
   }
   return lista.filter(p => p.ilosc > 0);
+}
+
+/**
+ * Podział salda Pay w groszach: { biezace, krotko, srednio, dlugo }, suma to saldo. Zasilenie bez wyboru jest bieżące.
+ * Wydatki kartą zjadają najpierw bieżące, potem od najkrótszego horyzontu.
+ */
+export function wPay(operacje, konto_id, saldo) {
+  const wynik = {};
+  let reszta = saldo;
+  for (const h of ['dlugo', 'srednio', 'krotko']) {
+    const zasilenia = wazne(operacje).filter(o => o.rodzaj === 'pay' && o.konto_id === konto_id && o.horyzont === h).reduce((s, o) => s + o.kwota, 0);
+    wynik[h] = Math.min(zasilenia, Math.max(0, reszta));
+    reszta -= wynik[h];
+  }
+  return { biezace: reszta, ...wynik };
 }
 
 export const stablecoin = symbol => STABLE.includes(symbol);

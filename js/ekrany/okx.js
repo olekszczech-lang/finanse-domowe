@@ -2,7 +2,7 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
 import { kwotaTxt, wZlotych, przelew } from '../pieniadze.js';
 import { stanKonta, zOkx } from '../krypto.js';
-import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie, stablecoin, HORYZONTY } from '../okx.js';
+import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie, wPay, stablecoin, HORYZONTY } from '../okx.js';
 import { wydziel } from '../subkonta.js';
 import { sasiedni } from '../budzet.js';
 import { polaczenie, wywolaj } from '../api.js';
@@ -119,13 +119,15 @@ const wartosc = (symbol, ile, cenaZl) => { const c = symbol === 'PLN' ? 1 : ['EU
 const zostalo = cenaZl => partie(operacje(), kontoOkx()).map(p => ({ ...p, symbol: symbolMonety(p.moneta_id), zl: wartosc(symbolMonety(p.moneta_id), p.ilosc, cenaZl) })).filter(p => p.zl === null || p.zl >= 100);
 
 function gdziePieniadze(cenaZl, lista) {
-  const pay = kontoPay(), saldo = wZlotych(saldoKonta(pay), pay.waluta, kursy()), grupa = h => lista.filter(p => p.horyzont === h);
-  const rzad = (nazwa, l, uwaga = '') => `<div class="rzad"><span class="opis"><b>${nazwa}</b><small${uwaga}>${esc(Object.entries(l.reduce((s, p) => ({ ...s, [p.symbol]: (s[p.symbol] || 0) + p.ilosc }), {})).map(([s, i]) => ilosc(i, s)).join(', ')) || 'nic'}${l.some(p => p.zl === null) ? ', część bez ceny' : ''}</small></span><strong>${kwotaTxt(l.reduce((s, p) => s + (p.zl || 0), 0))}</strong></div>`;
+  const pay = kontoPay(), saldo = wZlotych(saldoKonta(pay), pay.waluta, kursy()), pieniadzePay = wPay(operacje(), kontoOkx(), saldo ?? 0), grupa = h => lista.filter(p => p.horyzont === h);
+  const rzad = (nazwa, l, uwaga = '', zPay = 0) => `<div class="rzad"><span class="opis"><b>${nazwa}</b><small${uwaga}>${esc(Object.entries(l.reduce((s, p) => ({ ...s, [p.symbol]: (s[p.symbol] || 0) + p.ilosc }), {})).map(([s, i]) => ilosc(i, s)).concat(zPay ? ['w Pay ' + kwotaTxt(zPay)] : []).join(', ')) || 'nic'}${l.some(p => p.zl === null) ? ', część bez ceny' : ''}</small></span><strong>${kwotaTxt(l.reduce((s, p) => s + (p.zl || 0), zPay))}</strong></div>`;
   const gotowka = ['EUR', 'PLN', 'USD'].map(symbol => ({ symbol, ilosc: stan?.salda[symbol] || 0, zl: wartosc(symbol, stan?.salda[symbol] || 0, cenaZl) })).filter(p => p.ilosc && (p.zl === null || p.zl >= 100)), nierozdzielone = [...gotowka, ...grupa(null)];
   return `<section class="karta lista"><div class="naglowek"><h2>Na co są pieniądze</h2></div>
-    <a class="rzad" href="#konta"><span class="opis"><b>Bieżące w Pay</b><small>Saldo ${esc(pay.nazwa)} według wpisów</small></span><strong>${saldo === null ? 'brak kursu' : kwotaTxt(saldo)}</strong></a>
-    ${grupa('biezace').length ? rzad('Bieżące, jeszcze nie w Pay', grupa('biezace')) : ''}${['krotko', 'srednio', 'dlugo'].map(h => rzad(HORYZONTY[h], grupa(h))).join('')}${nierozdzielone.length ? rzad('Bez celu', nierozdzielone, ' class="uwaga"') : ''}</section>`;
+    <a class="rzad" href="#konta"><span class="opis"><b>Bieżące w Pay</b><small>${pieniadzePay.biezace === saldo ? `Saldo ${esc(pay.nazwa)} według wpisów` : `Z salda ${kwotaTxt(saldo ?? 0)}`}</small></span><strong>${saldo === null ? 'brak kursu' : kwotaTxt(pieniadzePay.biezace)}</strong></a>
+    ${grupa('biezace').length ? rzad('Bieżące, jeszcze nie w Pay', grupa('biezace')) : ''}${['krotko', 'srednio', 'dlugo'].map(h => rzad(HORYZONTY[h], grupa(h), '', pieniadzePay[h])).join('')}${nierozdzielone.length ? rzad('Bez celu', nierozdzielone, ' class="uwaga"') : ''}</section>`;
 }
+
+const wyborCelu = (id, wybrany, opis, pusty = '') => `<select name="okx_cel_${esc(id)}" data-zmiana="horyzont" data-id="${esc(id)}" aria-label="${esc(opis)}">${pusty && `<option value="">${pusty}</option>`}${Object.entries(HORYZONTY).map(([k, n]) => `<option value="${k}"${k === wybrany ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
 
 /** Zakupy, z których coś jeszcze zostało na OKX. Najpierw te bez celu. */
 function cele(lista) {
@@ -133,8 +135,8 @@ function cele(lista) {
   const w = [...lista].sort((a, b) => !!a.horyzont - !!b.horyzont || (a.data < b.data ? 1 : -1)), czeka = lista.filter(p => !p.horyzont).length;
   return `<section class="karta lista"><div class="naglowek"><h2>Cel zakupu</h2>${czeka ? `<span class="uwaga">do wyboru: ${czeka}</span>` : ''}</div>
     ${w.map(p => `<div class="operacja"><span class="opis"><b>${ilosc(p.ilosc, p.symbol)}</b><small>${esc(nazwaDnia(p.data))}${p.zl === null ? '' : ', teraz ' + kwotaTxt(p.zl)}</small></span>
-      <select name="okx_cel_${esc(p.id)}" data-zmiana="horyzont" data-id="${esc(p.id)}" aria-label="Na co jest ${esc(p.symbol)}, ${esc(nazwaDnia(p.data))}"><option value="">Wybierz cel</option>${Object.entries(HORYZONTY).map(([k, n]) => `<option value="${k}"${k === p.horyzont ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`).join('')}
-    <p class="cichy stopka">Widać to, co zostało na OKX. Zasilenie Pay schodzi najpierw z bieżących i z zakupów bez celu.</p></section>`;
+      ${wyborCelu(p.id, p.horyzont, `Na co jest ${p.symbol}, ${nazwaDnia(p.data)}`, 'Wybierz cel')}</div>`).join('')}
+    <p class="cichy stopka">Widać to, co zostało na OKX. Zasilenie Pay jest bieżące, dopóki nie wybierzesz inaczej w Ruchach.</p></section>`;
 }
 
 /** Wszystko, co kosztowało: wymiany w banku i na giełdzie. [{ nazwa, data, oddane, koszt }] */
@@ -162,7 +164,8 @@ function historia(lista, bank) {
   return `<section class="karta lista"><div class="naglowek"><h2>Ruchy</h2><small>${esc(nazwaMiesiaca(miesiac))}</small></div>${w.map(z => {
     const o = znajdz('KRYPTO_OPERACJE', 'okx:' + z.id), k = z.co === 'zakup' ? o && kosztWymiany(o) : bank.get(z.id);
     const nazwa = z.co === 'zakup' ? `${z.symbol_za} → ${z.symbol}` : NAZWY[z.co] ? `${NAZWY[z.co]}: ${z.symbol}` : `Nierozpoznany ruch ${z.symbol}, kod ${z.typ_okx}`;
-    return `<div class="rzad"><span class="opis"><b>${esc(nazwa)}</b><small>${esc(nazwaDnia(z.data))}${k ? `, koszt ${kwotaTxt(k.koszt)} (${procent(k.koszt, k.oddane)})` : ''}</small></span><span class="kr-cena"><strong>${z.minus ? '−' : ''}${ilosc(z.ilosc, z.symbol)}</strong>${z.co === 'zakup' ? `<small>−${ilosc(z.ilosc_za, z.symbol_za)}</small>` : ''}</span></div>`;
+    const cel = z.co === 'pay' && o && o.status !== 'anulowana' ? wyborCelu(o.id, o.horyzont || 'biezace', `Na co jest zasilenie Pay, ${nazwaDnia(z.data)}`) : '';
+    return `<div class="${cel ? 'operacja' : 'rzad'}"><span class="opis"><b>${esc(nazwa)}</b><small>${esc(nazwaDnia(z.data))}${k ? `, koszt ${kwotaTxt(k.koszt)} (${procent(k.koszt, k.oddane)})` : ''}</small></span><span class="kr-cena"><strong>${z.minus ? '−' : ''}${ilosc(z.ilosc, z.symbol)}</strong>${z.co === 'zakup' ? `<small>−${ilosc(z.ilosc_za, z.symbol_za)}</small>` : ''}</span>${cel}</div>`;
   }).join('') || '<p class="pusto">Nie ma ruchów w tym miesiącu.</p>'}</section>`;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie } from '../js/okx.js';
+import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie, wPay } from '../js/okx.js';
 import { portfel, stanKonta, podatek } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
@@ -50,6 +50,15 @@ test('cel zakupu: Pay schodzi z bieżących i niewybranych, sprzedaż od najkró
   assert.deepEqual(partie(op, 'okx').map(p => [p.id, p.ilosc, p.horyzont]), [['1', 100, 'srednio'], ['3', 2, 'dlugo']]);
   assert.deepEqual(partie([...op, o('zamiana', 'btc', 1, { moneta_za_id: 'usdg', ilosc_za: 60 })], 'okx').map(p => [p.id, p.ilosc, p.horyzont]), [['1', 40, 'srednio'], ['3', 2, 'dlugo'], ['8', 1, null]]);
   assert.deepEqual(partie(op, 'inne'), []);
+  const doPay = op.map(x => x.rodzaj === 'pay' ? { ...x, horyzont: 'srednio' } : x);
+  assert.deepEqual(partie(doPay, 'okx').filter(p => p.moneta_id === 'usdg').map(p => [p.id, p.ilosc]), [['1', 50], ['2', 50]]);
+});
+
+test('Pay: zasilenie jest bieżące, dopóki nie wybrano inaczej, a wydatki zjadają najpierw bieżące', () => {
+  const p = (kwota, horyzont) => ({ rodzaj: 'pay', konto_id: 'okx', data: '2026-03-01', kwota, horyzont }), op = [p(100), p(300, 'dlugo'), p(200, 'krotko'), { ...p(900, 'dlugo'), status: 'anulowana' }];
+  assert.deepEqual(wPay(op, 'okx', 700), { biezace: 200, dlugo: 300, srednio: 0, krotko: 200 });
+  assert.deepEqual(wPay(op, 'okx', 350), { biezace: 0, dlugo: 300, srednio: 0, krotko: 50 });
+  assert.deepEqual(wPay(op, 'okx', -10), { biezace: -10, dlugo: 0, srednio: 0, krotko: 0 });
 });
 
 test('serwer OKX: historia, wymiany i Earn, a niedziałające źródło nie zabiera reszty', () => {
