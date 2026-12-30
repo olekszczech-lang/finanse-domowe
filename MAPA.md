@@ -72,6 +72,10 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 
 Zapis: `const { idy, cofnij } = await zapisz([{ tabela, id, pola }]); komunikat('Zapisano', cofnij);`. Bez `id` powstaje nowy wiersz; podaj wtedy `gdyCofniete`, np. `{ status: 'anulowana' }`. Podawaj tylko zmienione pola, bo serwer łączy zmiany dwóch osób pole po polu. Kilka zmian w jednym wywołaniu zapisuje się razem.
 
+## Publikacja
+
+Stronę publikuje GitHub Pages z `main` po każdym scaleniu. Gdy przebieg „pages build and deployment” utknie w kolejce bez żadnego zadania, nie uruchamiaj go ponownie: takiego przebiegu nie da się już anulować. Nowy uruchomi dopiero kolejny commit na `main`.
+
 ## Tabele
 
 Tabela to karta Arkusza. Nowa tabela albo pole nie wymaga zmiany serwera: powstaje przy pierwszym zapisie. Nazwy tabel: `A–Z` i `_`; pól: `a–z`, cyfry i `_`. Wartość to tekst, liczba, `true`/`false` albo `null`. Pola zaczynające się od `kwota` muszą być nieujemną liczbą całkowitą, od `saldo` całkowitą. Serwer dopisuje `rew`, `zmieniono`, `kto`.
