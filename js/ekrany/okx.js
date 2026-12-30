@@ -19,7 +19,7 @@ let blad = '', trwa = false, proba = 0, miesiac = dzien().slice(0, 7);
 export const kontaGield = () => kontaAktywne().filter(k => k.wlasciciel_id === kto.osoba_id || k.wlasciciel_id === 'wspolne');
 export const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa) && !k.nadrzedne_id)?.id || '';
 /** Subkonto, z którego płaci karta. Bez niego zakupy monet zabrałyby z Majątku pieniądze na bieżące wydatki. */
-const kontoPay = () => wiersze('KONTA').find(k => k.nadrzedne_id && k.nadrzedne_id === kontoOkx() && !k.ukryte);
+export const kontoPay = () => wiersze('KONTA').find(k => k.nadrzedne_id && k.nadrzedne_id === kontoOkx() && !k.ukryte);
 const ilosc = (x, s) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 8 }).format(x) + ' ' + esc(s);
 const procent = (koszt, oddane) => (koszt / oddane * 100).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + '%';
 const operacje = () => wiersze('KRYPTO_OPERACJE').filter(o => o.status !== 'anulowana');
