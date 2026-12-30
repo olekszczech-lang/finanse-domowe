@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podpowiedz, doZbierania, pozycje, gdzie, plan, podzial } from '../js/oszczednosci.js';
+import { podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, wedlugWag } from '../js/oszczednosci.js';
 import { przelew } from '../js/pieniadze.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x])), dzis = '2026-01-10';
@@ -40,4 +40,20 @@ test('wolne pokrywają najbliższe potrzeby, reszta dzieli się na miesiące, a 
   assert.deepEqual([r.krotko.miesiecznie, r.srednio.miesiecznie, r.miesiecznie, r.dlugo.nadwyzka], [2000, 1000, 3000, 500]);
   assert.deepEqual(podzial(2500, r), { krotko: 2000, srednio: 500, dlugo: 0 });
   assert.deepEqual(podzial(4000, r), { krotko: 3000, srednio: 1000, dlugo: 0 });
+});
+
+test('pula dzieli się co do grosza według wag, a nadmiar z pełnego celu idzie do pozostałych', () => {
+  const c = (brak, waga) => ({ brak, waga });
+  assert.deepEqual(wedlugWag(6000, [c(9000, 3), c(9000, 2), c(9000, 1)]), [3000, 2000, 1000]);
+  assert.deepEqual(wedlugWag(6000, [c(600, 3), c(9000, 2), c(9000, 1)]), [600, 3600, 1800]);
+  assert.deepEqual(wedlugWag(1000, [c(100, 1), c(200, 1)]), [100, 200]);
+  for (const pula of [1, 2, 100, 101, 9999]) assert.equal(wedlugWag(pula, [c(5000, 1), c(5000, 1), c(5000, 1)]).reduce((s, x) => s + x), pula);
+});
+
+test('płatność z planu jest przed celami, a sposób podziału zmienia tylko cele', () => {
+  const cel = (id, priorytet, odlozone = 0) => ({ rodzaj: 'cel', id, priorytet, h: 'krotko', kiedy: null, kwota: 10000, odlozone });
+  const lista = [cel('niski', 'niski'), cel('wysoki', 'wysoki', 1000), { rodzaj: 'plan', id: 'oc', h: 'krotko', kiedy: '2026-06-01', kwota: 2000, odlozone: 0 }];
+  const licz = sposob => plan(lista, { krotko: 6000, srednio: 0, dlugo: 0 }, dzis, sposob).krotko.lista.map(x => [x.id, x.zWolnych, Math.round(x.udzial * 100)]);
+  assert.deepEqual(licz('wagi'), [['oc', 2000, 29], ['wysoki', 3000, 57], ['niski', 1000, 14]]);
+  assert.deepEqual(licz('kolejno'), [['oc', 2000, 29], ['wysoki', 4000, 71], ['niski', 0, 0]]);
 });

@@ -1,10 +1,10 @@
 // Oszczędności krótko-, średnio- i długoterminowe: na co, ile jest i ile dokładać. Cele i plan bierze z ich ekranów, a horyzont monet z zakładki OKX.
-import { wiersze, znajdz, mapa, zapisz, zapiszUstawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
 import { grosze, kwotaTxt, wZlotych } from '../pieniadze.js';
 import { kontaZMonetami } from '../majatek.js';
 import { HORYZONTY, partie, wPay } from '../okx.js';
-import { OKRESY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial } from '../oszczednosci.js';
-import { esc, dzien, komunikat, przycisk } from '../util.js';
+import { OKRESY, PRIORYTETY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial } from '../oszczednosci.js';
+import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kropka } from './wpisy.js';
 import { cenyMonet } from './krypto.js';
@@ -13,6 +13,9 @@ import { akcjePlatnosci, dataTxt, doOdlozenia, otwarte, terminyFunduszu, doKonca
 
 const DALEKO_DNI = 366 * 30, RESZTKA = 100; // monety warte mniej niż złotówkę to zaokrąglenia po wymianie
 const naTekst = g => g ? (g / 100).toFixed(2).replace('.', ',') : '';
+
+const sposob = () => ustawienie('podzial_puli', 'wagi');
+const SPOSOBY = [['wagi', 'Wszystkie naraz'], ['kolejno', 'Najpierw najważniejsze']];
 
 function policz() {
   const dane = { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() }, cele = wiersze('CELE'), transakcje = wiersze('TRANSAKCJE'), dzis = dzien();
@@ -28,7 +31,7 @@ function policz() {
   const serie = wiersze('PLANOWANE').filter(p => p.status !== 'anulowana' && doZbierania(p, dane));
   const p = pozycje({ cele, otwarte: otwarte(dzien(DALEKO_DNI), serie), transakcje, zFunduszu: terminyFunduszu(), koniec: doKonca(), dane });
   const m = gdzie({ konta: kontaAktywne().map(k => ({ ...k, saldo: saldoKonta(k) })), gieldy, monety, cele, transakcje, dane });
-  return { m, bezCeny, lista: p.lista, bezKursu: p.bezKursu, plan: plan(p.lista, m.wolne, dzis) };
+  return { m, bezCeny, lista: p.lista, bezKursu: p.bezKursu, plan: plan(p.lista, m.wolne, dzis, sposob()) };
 }
 
 function kartaMiesiaca(p) {
@@ -45,7 +48,7 @@ function kartaMiesiaca(p) {
 function wiersz(x) {
   const cel = x.rodzaj === 'cel', k = znajdz('KATEGORIE', x.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k, jest = x.kwota - x.brakuje;
   const opis = [x.kiedy ? 'do ' + dataTxt(x.kiedy) : 'bez daty', !x.brakuje ? 'gotowe' : `brakuje ${kwotaTxt(x.brakuje)}${x.miesiecznie ? `, po ${kwotaTxt(x.miesiecznie)} miesięcznie` : ''}`, x.fundusz && 'zbiera fundusz na rzadkie wydatki'].filter(Boolean).join(', ');
-  const tresc = `<span class="znak k-${cel ? 'majatek' : esc(glowna?.grupa)}">${ikona(cel ? x.ikona : glowna?.ikona || 'kalendarz')}</span><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(opis)}</small><progress class="k-majatek" max="${x.kwota || 1}" value="${jest}" aria-label="${esc(x.nazwa)}: zebrane"></progress>${x.zWolnych && x.odlozone ? `<small>${kwotaTxt(x.odlozone)} odłożone na ten cel i ${kwotaTxt(x.zWolnych)} z wolnych</small>` : ''}</span><strong>${kwotaTxt(x.kwota)}</strong>${ikona('prawo', 20)}`;
+  const tresc = `<span class="znak k-${cel ? 'majatek' : esc(glowna?.grupa)}">${ikona(cel ? x.ikona : glowna?.ikona || 'kalendarz')}</span><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(opis)}</small><progress class="k-majatek" max="${x.kwota || 1}" value="${jest}" aria-label="${esc(x.nazwa)}: zebrane"></progress>${jest ? `<small>Zebrane ${kwotaTxt(jest)}, ${Math.round(x.udzial * 100)}% puli${cel && x.priorytet !== 'zwykly' ? `, priorytet ${PRIORYTETY[x.priorytet].toLowerCase()}` : ''}</small>` : ''}</span><strong>${kwotaTxt(x.kwota)}</strong>${ikona('prawo', 20)}`;
   return cel ? `<a class="rzad" href="#cele">${tresc}</a>` : `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(x.id)}">${tresc}</button>`;
 }
 
@@ -59,13 +62,14 @@ function kartaHoryzontu(h, { m, plan: p }) {
 
 /** Wszystko, czemu wybiera się termin. Najpierw to, co jeszcze czeka na wybór. */
 function kartaWyboru({ lista, m }) {
-  const pozycja = (tabela, x, kiedy, kwota, opis) => ({ tabela, id: x.id, nazwa: x.nazwa, h: x.h, kwota, opis, hint: podpowiedz(kiedy, dzien()) });
+  const pozycja = (tabela, x, kiedy, kwota, opis) => ({ tabela, id: x.id, nazwa: x.nazwa, h: x.h, priorytet: x.priorytet, kwota, opis, hint: podpowiedz(kiedy, dzien()) });
   const w = [...lista.map(x => pozycja(x.rodzaj === 'cel' ? 'CELE' : 'PLANOWANE', x, x.kiedy, x.kwota, `${x.rodzaj === 'cel' ? 'Cel' : 'Płatność'}, ${x.kiedy ? dataTxt(x.kiedy) : 'bez daty'}`)),
     ...m.konta.filter(({ k }) => k.oszczednosci).map(({ k, kwota }) => pozycja('KONTA', { ...k, h: k.horyzont || null }, null, kwota, 'Konto oszczędnościowe'))].sort((a, b) => !!a.h - !!b.h);
   const czeka = w.filter(x => !x.h).length;
-  return `<section class="karta lista"><div class="naglowek"><h2>Wybierz termin</h2>${czeka ? `<span class="uwaga">do wyboru: ${czeka}</span>` : ''}</div>
+  return `<section class="karta lista"><div class="naglowek"><h2>Terminy i priorytety</h2>${czeka ? `<span class="uwaga">do wyboru: ${czeka}</span>` : ''}</div>
     ${w.map(x => `<div class="operacja"><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(x.opis)}${x.hint && x.hint !== x.h ? `, z daty wynika: ${HORYZONTY[x.hint].toLowerCase()}` : ''}</small></span><strong>${kwotaTxt(x.kwota)}</strong>
-      <select data-zmiana="horyzont" data-pole="${x.tabela}" data-id="${esc(x.id)}" aria-label="Termin: ${esc(x.nazwa)}">${x.h ? '' : '<option value="">Wybierz</option>'}${Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === x.h ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`).join('') || '<p class="pusto">Dodaj cel w <a href="#cele">Celach</a> albo oznacz konto oszczędnościowe w <a href="#konta">Kontach</a>.</p>'}
+      <select data-zmiana="horyzont" data-pole="${x.tabela}" data-id="${esc(x.id)}" aria-label="Termin: ${esc(x.nazwa)}">${x.h ? '' : '<option value="">Wybierz</option>'}${Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === x.h ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.priorytet ? `<select data-zmiana="priorytet" data-id="${esc(x.id)}" aria-label="Priorytet: ${esc(x.nazwa)}">${Object.entries(PRIORYTETY).map(([p, n]) => `<option value="${p}"${p === x.priorytet ? ' selected' : ''}>Priorytet: ${n.toLowerCase()}</option>`).join('')}</select>` : ''}</div>`).join('') || '<p class="pusto">Dodaj cel w <a href="#cele">Celach</a> albo oznacz konto oszczędnościowe w <a href="#konta">Kontach</a>.</p>'}
+    ${kto.admin && lista.some(x => x.rodzaj === 'cel') ? `<span class="etykieta">Jak dzielić wolne pieniądze na cele</span>${wybor(SPOSOBY, sposob(), { akcja: 'sposob' }, 'Jak dzielić wolne pieniądze na cele')}<small>${sposob() === 'wagi' ? 'Każdy cel z danego terminu coś dostaje: wysoki priorytet 3 części, zwykły 2, niski 1.' : 'Następny cel dostaje pieniądze dopiero wtedy, gdy uzbiera się na ważniejszy.'} Płatności z planu są przed celami.</small>` : ''}
     <p class="cichy stopka">Bieżące nie liczą się do oszczędności. Termin monet wybierasz w Krypto, w zakładce OKX.</p></section>`;
 }
 
@@ -103,6 +107,11 @@ export const ekran = {
       await ustawKwote(kwota);
       form.reset();
     },
+    async priorytet(el) {
+      const { cofnij } = await zapisz([{ tabela: 'CELE', id: el.dataset.id, pola: { priorytet: el.value } }]);
+      komunikat(`${znajdz('CELE', el.dataset.id).nazwa}: priorytet ${PRIORYTETY[el.value].toLowerCase()}`, cofnij);
+    },
+    async sposob(el) { await zapiszUstawienie('podzial_puli', el.dataset.wartosc); },
     async horyzont(el) {
       const { cofnij } = await zapisz([{ tabela: el.dataset.pole, id: el.dataset.id, pola: { horyzont: el.value } }]);
       komunikat(`${znajdz(el.dataset.pole, el.dataset.id).nazwa}: ${HORYZONTY[el.value].toLowerCase()}`, cofnij);
