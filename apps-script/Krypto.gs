@@ -38,8 +38,18 @@ function krypto_(z, kto) {
   if (z.co === 'kurs') return { kurs: kursNbp_(z.waluta, z.data) };
   if (z.co === 'okx') {
     if (!kto.admin) throw new Error('Konto OKX widzi tylko właściciel.');
-    return { salda: saldaOkx_(), transakcje: transakcjeOkx_() };
+    if (z.od !== undefined && !(Number.isInteger(z.od) && z.od >= 0)) throw new Error('Nieprawidłowa data.');
+    const kursy = {}, bledy = [];
+    // Jedno niedostępne źródło nie może zabrać pozostałych, ale aplikacja musi o nim wiedzieć.
+    const proba = (nazwa, f) => { try { return f(); } catch (e) { bledy.push(nazwa + ': ' + e.message); return []; } };
+    return {
+      salda: saldaOkx_(), transakcje: transakcjeOkx_(kursy),
+      earn: proba('Earn', earnOkx_).concat(proba('Staking', stakingOkx_)),
+      ruchy: proba('Historia konta', () => kasaOkx_(z.od || 0, kursy)).concat(proba('Wymiany', () => zamianyOkx_(z.od || 0, kursy))),
+      bledy: bledy,
+    };
   }
+  if (z.co === 'cenyOkx') return { ceny: cenyOkx_(z.pytania) };
   throw new Error('Nieznana akcja.');
 }
 
@@ -185,15 +195,77 @@ function saldaOkx_() {
   return s;
 }
 
+/** Pieniądze w Earn, których nie ma w saldzie: [{ symbol, ilosc }]. */
+function earnOkx_() {
+  return okx_('/api/v5/finance/savings/balance').map(d => ({ symbol: d.ccy, ilosc: Number(d.amt) })).filter(d => d.ilosc);
+}
+function stakingOkx_() {
+  return [].concat.apply([], okx_('/api/v5/finance/staking-defi/orders-active').map(z => z.investData.map(d => ({ symbol: d.ccy, ilosc: Number(d.amt) })))).filter(d => d.ilosc);
+}
+
+/**
+ * Historia konta środków: wpłaty, zakupy, Pay, Earn. Oddaje surowe wiersze, a rozpoznaje je aplikacja (js/okx.js),
+ * dzięki czemu nowy rodzaj ruchu nie wymaga ponownego wdrożenia.
+ */
+function kasaOkx_(od, kursy) {
+  return stronyOkx_('/api/v5/asset/bills-history?pagingType=2&limit=100', 'billId', od).map(b =>
+    Object.assign(chwila_(b.ts, kursy), { id: 'kasa:' + b.billId, zrodlo: 'kasa', symbol: b.ccy, ilosc: Number(b.balChg), stan_po: Number(b.bal), typ_okx: Number(b.type) }));
+}
+
+/** Wymiany z przycisku „Konwertuj”: symbol to moneta otrzymana, symbol_za oddana. */
+function zamianyOkx_(od, kursy) {
+  return stronyOkx_('/api/v5/asset/convert/history?limit=100', 'ts', od).filter(w => w.state === 'fullyFilled').map(w => {
+    const baza = { symbol: w.baseCcy, ilosc: Number(w.fillBaseSz) }, kwotowana = { symbol: w.quoteCcy, ilosc: Number(w.fillQuoteSz) };
+    const [dostane, oddane] = w.side === 'buy' ? [baza, kwotowana] : [kwotowana, baza];
+    return Object.assign(chwila_(w.ts, kursy), { id: 'zamiana:' + w.tradeId, zrodlo: 'zamiana', symbol: dostane.symbol, ilosc: dostane.ilosc, symbol_za: oddane.symbol, ilosc_za: oddane.ilosc });
+  });
+}
+
+function stronyOkx_(sciezka, pole, od) {
+  const lista = [];
+  for (let po = '', strona = 0; strona < 20; strona++) {
+    if (strona) Utilities.sleep(1100); // historia konta: jedno zapytanie na sekundę
+    const paczka = okx_(sciezka + (po ? '&after=' + po : ''));
+    paczka.filter(w => Number(w.ts) >= od).forEach(w => lista.push(w));
+    if (paczka.length < 100 || Number(paczka[99].ts) < od) return lista;
+    po = paczka[99][pole];
+  }
+  throw new Error('OKX oddał ponad 2000 ruchów.');
+}
+
+function chwila_(ts, kursy) {
+  const d = new Date(Number(ts)), data = Utilities.formatDate(d, 'Europe/Warsaw', 'yyyy-MM-dd');
+  return { data: data, czas: d.toISOString(), kurs: kursDnia_('EUR', data, kursy) };
+}
+function kursDnia_(waluta, data, kursy) {
+  const k = waluta + data;
+  if (!kursy[k]) kursy[k] = kursNbp_(waluta, data);
+  return kursy[k];
+}
+
+/** Cena giełdowa w EUR z minuty zakupu, do policzenia kosztu. pytania: [{ symbol, czas (ms) }]; null, gdy OKX nie ma pary z EUR. */
+function cenyOkx_(pytania) {
+  if (!Array.isArray(pytania) || pytania.length > 100 || pytania.some(p => !p || !/^[A-Z0-9]{1,15}$/.test(p.symbol) || !Number.isInteger(p.czas))) throw new Error('Nieprawidłowe pytanie o ceny.');
+  const ceny = [];
+  for (let i = 0; i < pytania.length; i += 20) {
+    if (i) Utilities.sleep(2100); // 20 zapytań na 2 sekundy
+    UrlFetchApp.fetchAll(pytania.slice(i, i + 20).map(p => ({ url: OKX + '/api/v5/market/history-candles?bar=1m&limit=1&instId=' + p.symbol + '-EUR&after=' + (Math.floor(p.czas / 60000) + 1) * 60000, muteHttpExceptions: true }))).forEach(o => {
+      const j = JSON.parse(o.getContentText());
+      if (j.code !== '0' && j.code !== '51001') throw new Error('OKX nie oddał cen: ' + (j.msg || j.code)); // 51001: nie ma takiej pary
+      ceny.push(j.code === '0' && j.data.length ? Number(j.data[0][4]) : null);
+    });
+  }
+  return ceny;
+}
+
 /** Transakcje spot z 3 miesięcy, bo tyle oddaje OKX. Kwoty w walucie dostają kurs NBP. */
-function transakcjeOkx_() {
-  const lista = [], kursy = {};
+function transakcjeOkx_(kursy) {
+  const lista = [];
   for (let po = '', strona = 0; strona < 20; strona++) {
     const paczka = okx_('/api/v5/trade/fills-history?instType=SPOT&limit=100' + (po ? '&after=' + po : ''));
     paczka.forEach(t => {
-      const data = Utilities.formatDate(new Date(Number(t.ts)), 'Europe/Warsaw', 'yyyy-MM-dd'), waluta = t.instId.split('-')[1], k = waluta + data;
-      if (WALUTY.indexOf(waluta) >= 0 && !kursy[k]) kursy[k] = kursNbp_(waluta, data);
-      lista.push({ id: t.billId, para: t.instId, strona: t.side, cena: Number(t.fillPx), ilosc: Number(t.fillSz), prowizja: Number(t.fee), waluta_prowizji: t.feeCcy, data: data, czas: new Date(Number(t.ts)).toISOString(), kurs: kursy[k] || null });
+      const data = Utilities.formatDate(new Date(Number(t.ts)), 'Europe/Warsaw', 'yyyy-MM-dd'), waluta = t.instId.split('-')[1];
+      lista.push({ id: t.billId, para: t.instId, strona: t.side, cena: Number(t.fillPx), ilosc: Number(t.fillSz), prowizja: Number(t.fee), waluta_prowizji: t.feeCcy, data: data, czas: new Date(Number(t.ts)).toISOString(), kurs: WALUTY.indexOf(waluta) >= 0 ? kursDnia_(waluta, data, kursy) : null });
     });
     if (paczka.length < 100) return lista;
     po = paczka[paczka.length - 1].billId;

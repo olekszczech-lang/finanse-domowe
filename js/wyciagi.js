@@ -197,7 +197,11 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     const uczone = () => {
       const t = nauka.get(klucz(r.nazwa, znak));
       if (!t) return null;
-      if (t.typ.startsWith('przelew')) return 'konto:' + (transakcje.find(x => t.id_pary && x.id_pary === t.id_pary && x.id !== t.id)?.konto_id || '');
+      if (t.typ.startsWith('przelew')) {
+        const id = transakcje.find(x => t.id_pary && x.id_pary === t.id_pary && x.id !== t.id)?.konto_id || '', glowne = konta.find(k => k.id === id)?.nadrzedne_id;
+        // Euro wpływa na konto główne giełdy, a do Pay przechodzi osobnym przelewem (js/okx.js). Dawna nauka wskazywałaby Pay i liczyła je dwa razy.
+        return 'konto:' + (/^wymiana na eur/i.test(r.nazwa) && glowne && glowne !== konto.id ? glowne : id);
+      }
       if (t.osoba_id) return 'osoba:' + t.osoba_id;
       return t.kategoria_id && kategorie.get(t.kategoria_id) && !kategorie.get(t.kategoria_id).ukryta ? t.kategoria_id : null;
     };

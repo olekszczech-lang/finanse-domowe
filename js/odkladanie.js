@@ -2,9 +2,9 @@
 import { zalicz, miesiacBudzetu } from './budzet.js';
 import { czyWplyw } from './planowane.js';
 
-const nrMiesiaca = d => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+export const nrMiesiaca = d => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
 /** Przez ile miesięcy zbierać na płatność; 0, gdy wraca częściej niż co pół roku. Na jednorazową najwyżej rok. */
-const okres = p => !p.powtarzanie ? 12 : p.powtarzanie === 'rok' ? 12 * (p.co_ile || 1) : p.powtarzanie === 'miesiac' && p.co_ile >= 6 ? p.co_ile : 0;
+export const okres = p => !p.powtarzanie ? 12 : p.powtarzanie === 'rok' ? 12 * (p.co_ile || 1) : p.powtarzanie === 'miesiac' && p.co_ile >= 6 ? p.co_ile : 0;
 
 /**
  * Ile z pieniędzy na kontach powinno już czekać na rzadkie wydatki z planu. od: dzień włączenia funduszu, wcześniej nic nie zbieramy.
