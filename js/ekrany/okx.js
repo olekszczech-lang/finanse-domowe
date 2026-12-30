@@ -2,7 +2,7 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
 import { kwotaTxt, wZlotych, przelew } from '../pieniadze.js';
 import { stanKonta, zOkx } from '../krypto.js';
-import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, naCo } from '../okx.js';
+import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie, stablecoin, HORYZONTY } from '../okx.js';
 import { wydziel } from '../subkonta.js';
 import { sasiedni } from '../budzet.js';
 import { polaczenie, wywolaj } from '../api.js';
@@ -113,26 +113,35 @@ function podzialKont() {
     : '<section class="karta"><p class="pusto">Najpierw dodaj konto OKX na ekranie <a href="#konta">Konta</a>.</p></section>';
 }
 
-function gdziePieniadze(cenaZl) {
-  const wybor = ustawienie('okx_podzial', {}), pay = kontoPay(), grupy = { krotko: [], dlugo: [] };
-  for (const [symbol, ile] of Object.entries(stan?.salda || {})) {
-    const cena = symbol === 'PLN' ? 1 : ['EUR', 'USD'].includes(symbol) ? kursy()[symbol] : cenaZl(symbol), zl = cena ? Math.round(ile * cena * 100) : null;
-    if (zl === null || zl >= 100) grupy[naCo(symbol, wybor)].push({ symbol, ile, zl }); // resztki poniżej złotówki tylko zaśmiecają listę
-  }
-  const grupa = (id, nazwa, inna) => `<div class="rzad"><span class="opis"><b>${nazwa}</b></span><strong>${kwotaTxt(grupy[id].reduce((s, x) => s + (x.zl || 0), 0))}</strong></div>
-    ${grupy[id].map(x => `<div class="rzad"><span class="opis"><small>${ilosc(x.ile, x.symbol)}, ${x.zl === null ? 'brak ceny' : kwotaTxt(x.zl)}</small></span>${przycisk(inna, { akcja: 'naCo', id: x.symbol, wartosc: id === 'krotko' ? 'dlugo' : 'krotko' })}</div>`).join('')}`;
-  const saldo = wZlotych(saldoKonta(pay), pay.waluta, kursy());
+const symbolMonety = id => znajdz('KRYPTO_MONETY', id)?.symbol || id;
+const wartosc = (symbol, ile, cenaZl) => { const c = symbol === 'PLN' ? 1 : ['EUR', 'USD'].includes(symbol) ? kursy()[symbol] : cenaZl(symbol); return c ? Math.round(ile * c * 100) : null; };
+/** Partie warte co najmniej złotówkę, bo resztki po przelewach nie potrzebują celu. */
+const zostalo = cenaZl => partie(operacje(), kontoOkx()).map(p => ({ ...p, symbol: symbolMonety(p.moneta_id), zl: wartosc(symbolMonety(p.moneta_id), p.ilosc, cenaZl) })).filter(p => p.zl === null || p.zl >= 100);
+
+function gdziePieniadze(cenaZl, lista) {
+  const pay = kontoPay(), saldo = wZlotych(saldoKonta(pay), pay.waluta, kursy()), grupa = h => lista.filter(p => p.horyzont === h);
+  const rzad = (nazwa, l, uwaga = '') => `<div class="rzad"><span class="opis"><b>${nazwa}</b><small${uwaga}>${esc(Object.entries(l.reduce((s, p) => ({ ...s, [p.symbol]: (s[p.symbol] || 0) + p.ilosc }), {})).map(([s, i]) => ilosc(i, s)).join(', ')) || 'nic'}${l.some(p => p.zl === null) ? ', część bez ceny' : ''}</small></span><strong>${kwotaTxt(l.reduce((s, p) => s + (p.zl || 0), 0))}</strong></div>`;
+  const gotowka = ['EUR', 'PLN', 'USD'].map(symbol => ({ symbol, ilosc: stan?.salda[symbol] || 0, zl: wartosc(symbol, stan?.salda[symbol] || 0, cenaZl) })).filter(p => p.ilosc && (p.zl === null || p.zl >= 100)), nierozdzielone = [...gotowka, ...grupa(null)];
   return `<section class="karta lista"><div class="naglowek"><h2>Na co są pieniądze</h2></div>
-    <a class="rzad" href="#konta"><span class="opis"><b>Bieżące</b><small>Saldo ${esc(pay.nazwa)} według wpisów</small></span><strong>${saldo === null ? 'brak kursu' : kwotaTxt(saldo)}</strong></a>
-    ${stan ? grupa('krotko', 'Krótkoterminowe', 'Na długo') + grupa('dlugo', 'Długoterminowe', 'Na krótko') : '<p class="pusto">Resztę pokażę po pierwszym pobraniu z OKX.</p>'}</section>`;
+    <a class="rzad" href="#konta"><span class="opis"><b>Bieżące w Pay</b><small>Saldo ${esc(pay.nazwa)} według wpisów</small></span><strong>${saldo === null ? 'brak kursu' : kwotaTxt(saldo)}</strong></a>
+    ${grupa('biezace').length ? rzad('Bieżące, jeszcze nie w Pay', grupa('biezace')) : ''}${['krotko', 'srednio', 'dlugo'].map(h => rzad(HORYZONTY[h], grupa(h))).join('')}${nierozdzielone.length ? rzad('Bez celu', nierozdzielone, ' class="uwaga"') : ''}</section>`;
+}
+
+/** Zakupy, z których coś jeszcze zostało na OKX. Najpierw te bez celu. */
+function cele(lista) {
+  if (!lista.length) return '';
+  const w = [...lista].sort((a, b) => !!a.horyzont - !!b.horyzont || (a.data < b.data ? 1 : -1)), czeka = lista.filter(p => !p.horyzont).length;
+  return `<section class="karta lista"><div class="naglowek"><h2>Cel zakupu</h2>${czeka ? `<span class="uwaga">do wyboru: ${czeka}</span>` : ''}</div>
+    ${w.map(p => `<div class="operacja"><span class="opis"><b>${ilosc(p.ilosc, p.symbol)}</b><small>${esc(nazwaDnia(p.data))}${p.zl === null ? '' : ', teraz ' + kwotaTxt(p.zl)}</small></span>
+      <select name="okx_cel_${esc(p.id)}" data-zmiana="horyzont" data-id="${esc(p.id)}" aria-label="Na co jest ${esc(p.symbol)}, ${esc(nazwaDnia(p.data))}"><option value="">Wybierz cel</option>${Object.entries(HORYZONTY).map(([k, n]) => `<option value="${k}"${k === p.horyzont ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`).join('')}
+    <p class="cichy stopka">Widać to, co zostało na OKX. Zasilenie Pay schodzi najpierw z bieżących i z zakupów bez celu.</p></section>`;
 }
 
 /** Wszystko, co kosztowało: wymiany w banku i na giełdzie. [{ nazwa, data, oddane, koszt }] */
 function kroki(lista) {
   const konta = new Set([kontoOkx(), kontoPay().id]), bank = wymianyWBanku(lista.filter(z => z.co === 'wplata'), wiersze('TRANSAKCJE'), konta);
-  const symbol = id => znajdz('KRYPTO_MONETY', id)?.symbol || id;
   return { bank, kroki: [...lista.filter(z => bank.has(z.id)).map(z => ({ nazwa: 'PLN → EUR w banku', data: z.data, ...bank.get(z.id) })),
-    ...operacje().filter(o => o.konto_id === kontoOkx() && kosztWymiany(o)).map(o => ({ nazwa: o.rodzaj === 'zamiana' ? `${symbol(o.moneta_za_id)} → ${symbol(o.moneta_id)}` : o.rodzaj === 'kupno' ? `${o.waluta || 'PLN'} → ${symbol(o.moneta_id)}` : `${symbol(o.moneta_id)} → ${o.waluta || 'PLN'}`, data: o.data, ...kosztWymiany(o) }))] };
+    ...operacje().filter(o => o.konto_id === kontoOkx() && kosztWymiany(o)).map(o => ({ nazwa: o.rodzaj === 'zamiana' ? `${symbolMonety(o.moneta_za_id)} → ${symbolMonety(o.moneta_id)}` : o.rodzaj === 'kupno' ? `${o.waluta || 'PLN'} → ${symbolMonety(o.moneta_id)}` : `${symbolMonety(o.moneta_id)} → ${o.waluta || 'PLN'}`, data: o.data, ...kosztWymiany(o) }))] };
 }
 
 function koszty(wszystkie, bezBanku) {
@@ -162,7 +171,7 @@ function polaczenieHtml() {
   const suma = {};
   for (const [id, ile] of stanKonta(wiersze('KRYPTO_OPERACJE'), kontoOkx())) { const s = znajdz('KRYPTO_MONETY', id)?.symbol || id; suma[s] = (suma[s] || 0) + ile; }
   // Do 0,02 monety za dolara to zaokrąglenia OKX, a nie brakujący ruch.
-  const roznice = stan ? [...new Set([...Object.keys(stan.salda), ...Object.keys(suma)])].filter(s => !['EUR', 'PLN', 'USD'].includes(s) && Math.abs((stan.salda[s] || 0) - (suma[s] || 0)) > (naCo(s, {}) === 'krotko' ? 0.02 : Math.max(stan.salda[s] || 0, suma[s] || 0) * 1e-4)) : [];
+  const roznice = stan ? [...new Set([...Object.keys(stan.salda), ...Object.keys(suma)])].filter(s => !['EUR', 'PLN', 'USD'].includes(s) && Math.abs((stan.salda[s] || 0) - (suma[s] || 0)) > (stablecoin(s) ? 0.02 : Math.max(stan.salda[s] || 0, suma[s] || 0) * 1e-4)) : [];
   const opcje = kontaGield().filter(k => !k.nadrzedne_id).map(k => `<option value="${esc(k.id)}"${k.id === kontoOkx() ? ' selected' : ''}>${esc(k.nazwa)}</option>`).join('');
   return `<section class="karta"><h2>Połączenie z OKX</h2>
     ${blad ? `<p class="uwaga" role="status">${blad === 'stary-serwer' ? `Skrypt w Arkuszu ma starszą wersję. Podmień w nim plik Krypto i wdróż nową wersję. <a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a>` : esc(blad)}</p>` : ''}
@@ -177,9 +186,9 @@ function polaczenieHtml() {
 /** cenaZl(symbol): cena monety w złotych albo null. */
 export function okxHtml(cenaZl) {
   if (!kontoPay()) return podzialKont();
-  const lista = zdarzenia(wiersze('OKX_RUCHY')), { bank, kroki: wszystkie } = kroki(lista);
+  const lista = zdarzenia(wiersze('OKX_RUCHY')), zakupy = zostalo(cenaZl), { bank, kroki: wszystkie } = kroki(lista);
   const bezBanku = lista.filter(z => z.co === 'wplata' && z.symbol === 'EUR' && z.data.startsWith(miesiac) && !bank.has(z.id)).length;
-  return `<div class="siatka">${gdziePieniadze(cenaZl)}${koszty(wszystkie, bezBanku)}${historia(lista, bank)}${polaczenieHtml()}</div>`;
+  return `<div class="siatka">${gdziePieniadze(cenaZl, zakupy)}${cele(zakupy)}${koszty(wszystkie, bezBanku)}${historia(lista, bank)}${polaczenieHtml()}</div>`;
 }
 
 export const akcjeOkx = idMonety => ({
@@ -192,7 +201,10 @@ export const akcjeOkx = idMonety => ({
   },
   async kontoOkx(el) { await zapiszUstawienie('krypto_konto_okx', el.value); },
   okxMiesiac(el) { miesiac = sasiedni(miesiac, Number(el.dataset.o)); },
-  async naCo(el) { await zapiszUstawienie('okx_podzial', { ...ustawienie('okx_podzial', {}), [el.dataset.id]: el.dataset.wartosc }); },
+  async horyzont(el) {
+    const { cofnij } = await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { horyzont: el.value || null } }]);
+    komunikat(el.value ? 'Cel: ' + HORYZONTY[el.value].toLowerCase() : 'Zakup bez celu', cofnij);
+  },
   async okx() {
     if (!kontoPay()) throw new Error('Najpierw oddziel OKX Pay.');
     const n = await pobierz(idMonety).catch(e => { throw e.message === 'stary-serwer' ? new Error('Skrypt w Arkuszu ma starszą wersję.') : e; });

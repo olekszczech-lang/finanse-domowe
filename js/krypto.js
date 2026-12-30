@@ -2,8 +2,9 @@
 import { czyLiczySie } from './pieniadze.js';
 
 export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38', pay: 'Przelew do OKX Pay', zpay: 'Powrót z OKX Pay' };
-const ZBYCIE = ['sprzedaz', 'platnosc'], UBYWA = [...ZBYCIE, 'pay'];
-const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
+const ZBYCIE = ['sprzedaz', 'platnosc'];
+export const UBYWA = [...ZBYCIE, 'pay'];
+export const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
 
 /** "0,0125" → 0.0125; null, gdy to nie dodatnia liczba. */
 export function liczba(tekst) {
@@ -11,7 +12,7 @@ export function liczba(tekst) {
   return /^\d{1,15}(\.\d{0,18})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
 
-const wazne = operacje => operacje.filter(o => o.status !== 'anulowana').sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.dodano || '') < (b.dodano || '') ? -1 : 1);
+export const wazne = operacje => operacje.filter(o => o.status !== 'anulowana').sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.dodano || '') < (b.dodano || '') ? -1 : 1);
 
 /**
  * Średnia cena zakupu razem z prowizją. Zamiana przenosi koszt na nową monetę, więc BTC kupiony za USDC ma koszt w złotych, za które kupiono USDC.

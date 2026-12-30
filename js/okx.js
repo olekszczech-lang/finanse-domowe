@@ -1,5 +1,6 @@
 // Ruchy z OKX: co to było, ile kosztowało i na co są te pieniądze. Bez DOM i bazy. Kwoty EUR w centach, PLN w groszach.
 import { czyLiczySie } from './pieniadze.js';
+import { wazne, bezSzumu, UBYWA } from './krypto.js';
 
 const WALUTY = ['EUR', 'PLN', 'USD'], STABLE = ['USDG', 'USDC', 'USDT', 'EURC', 'EURI', 'RLUSD', 'PYUSD', 'DAI'];
 /** Kody z „Asset bills history” w dokumentacji OKX (30.12.2026). Zakup i zapłata to dwa osobne wiersze. */
@@ -87,5 +88,33 @@ export function wymianyWBanku(wplaty, transakcje, konta) {
   return wynik;
 }
 
-/** Na co są pieniądze poza Pay: waluty i stablecoiny krótkoterminowo, reszta długoterminowo. wybor: { symbol: 'krotko' | 'dlugo' }. */
-export const naCo = (symbol, wybor) => wybor[symbol] || (WALUTY.includes(symbol) || STABLE.includes(symbol) ? 'krotko' : 'dlugo');
+/** Na co jest zakup. Wybiera człowiek przy każdym zakupie (pole `horyzont` operacji). */
+export const HORYZONTY = { biezace: 'Bieżące', krotko: 'Krótkoterminowe', srednio: 'Średnioterminowe', dlugo: 'Długoterminowe' };
+
+/**
+ * Ile z każdego zakupu zostało na koncie: [{ id, data, moneta_id, ilosc, horyzont }], horyzont null = jeszcze niewybrany.
+ * Ubywa najpierw z bieżących i niewybranych, potem od najkrótszego horyzontu. Dzięki temu USDG wysłane do Pay nie czeka na wybór.
+ */
+export function partie(operacje, konto_id) {
+  const lista = [], kolejnosc = ['biezace', null, 'krotko', 'srednio', 'dlugo'];
+  const zdejmij = (moneta_id, ile) => {
+    for (const p of lista.filter(p => p.moneta_id === moneta_id).sort((a, b) => kolejnosc.indexOf(a.horyzont) - kolejnosc.indexOf(b.horyzont))) {
+      const x = Math.min(ile, p.ilosc);
+      p.ilosc = bezSzumu(p.ilosc - x);
+      ile = bezSzumu(ile - x);
+    }
+  };
+  for (const o of wazne(operacje)) {
+    if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) zdejmij(o.moneta_id, o.ilosc_za);
+    if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
+    if (UBYWA.includes(o.rodzaj)) { zdejmij(o.moneta_id, o.ilosc); continue; }
+    if (o.rodzaj === 'zamiana') zdejmij(o.moneta_za_id, o.ilosc_za);
+    // Odsetki z Earn dołączają do największej partii tej monety, żeby nie pytać o każdy grosz.
+    const najwieksza = o.rodzaj === 'nagroda' && !o.horyzont && lista.filter(p => p.moneta_id === o.moneta_id && p.ilosc).sort((a, b) => b.ilosc - a.ilosc)[0];
+    if (najwieksza) najwieksza.ilosc = bezSzumu(najwieksza.ilosc + o.ilosc);
+    else lista.push({ id: o.id, data: o.data, moneta_id: o.moneta_id, ilosc: o.ilosc, horyzont: o.horyzont || null });
+  }
+  return lista.filter(p => p.ilosc > 0);
+}
+
+export const stablecoin = symbol => STABLE.includes(symbol);

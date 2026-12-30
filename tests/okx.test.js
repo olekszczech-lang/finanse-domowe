@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, naCo } from '../js/okx.js';
+import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie } from '../js/okx.js';
 import { portfel, stanKonta, podatek } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
@@ -43,8 +43,13 @@ test('wymiana PLN na EUR w banku: ta sama kwota, do 5 dni wcześniej, każda raz
   assert.deepEqual([...m], [['a', { oddane: 40400, koszt: 400 }]]);
 });
 
-test('podział: stablecoin krótko, reszta długo, ręczny wybór wygrywa', () => {
-  assert.deepEqual([naCo('USDG', {}), naCo('EUR', {}), naCo('BTC', {}), naCo('BTC', { BTC: 'krotko' })], ['krotko', 'krotko', 'dlugo', 'krotko']);
+test('cel zakupu: Pay schodzi z bieżących i niewybranych, sprzedaż od najkrótszego horyzontu, odsetki idą do największej partii', () => {
+  let n = 0;
+  const o = (rodzaj, moneta_id, ilosc, pola) => ({ id: String(++n), rodzaj, data: `2026-03-0${n}`, konto_id: 'okx', moneta_id, ilosc, status: 'zapisana', ...pola });
+  const op = [o('kupno', 'usdg', 100, { horyzont: 'srednio' }), o('kupno', 'usdg', 50), o('kupno', 'btc', 2, { horyzont: 'dlugo' }), o('kupno', 'btc', 1, { horyzont: 'krotko' }), o('pay', 'usdg', 50), o('nagroda', 'btc', 0.5), o('sprzedaz', 'btc', 1.5)];
+  assert.deepEqual(partie(op, 'okx').map(p => [p.id, p.ilosc, p.horyzont]), [['1', 100, 'srednio'], ['3', 2, 'dlugo']]);
+  assert.deepEqual(partie([...op, o('zamiana', 'btc', 1, { moneta_za_id: 'usdg', ilosc_za: 60 })], 'okx').map(p => [p.id, p.ilosc, p.horyzont]), [['1', 40, 'srednio'], ['3', 2, 'dlugo'], ['8', 1, null]]);
+  assert.deepEqual(partie(op, 'inne'), []);
 });
 
 test('serwer OKX: historia, wymiany i Earn, a niedziałające źródło nie zabiera reszty', () => {
