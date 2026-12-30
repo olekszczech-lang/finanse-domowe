@@ -4,7 +4,7 @@ import { grosze, kwotaTxt } from '../pieniadze.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { KOLORY, kropka, subkonta, wciecie, razemZSubkontem } from './wpisy.js';
-import { kontoOkx } from './krypto.js';
+import { kontoOkx } from './okx.js';
 import { wydziel } from '../subkonta.js';
 
 let otwarte = null, dodawanie = false;

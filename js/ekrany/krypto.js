@@ -1,20 +1,20 @@
 // Rynek krypto, portfel, alerty i dziennik do PIT-38. Ceny i saldo OKX pobiera serwer (Krypto.gs), tu nie ma żadnych kluczy.
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
-import { RODZAJE, liczba, portfel, stanKonta, podatek, zKarty, zOkx, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
+import { RODZAJE, liczba, portfel, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { nazwaDnia } from './wpisy.js';
+import { INSTRUKCJA, kontaGield, kontoOkx, okxHtml, akcjeOkx, pobierzSamo, wczytajStan } from './okx.js';
 
-const INSTRUKCJA = 'https://github.com/olekszczech-lang/finanse-domowe/blob/main/apps-script/WDROZENIE.md#7-krypto-ceny-alerty-i-konto-okx';
-const ZAKLADKI = [['rynek', 'Rynek'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
+const ZAKLADKI = [['rynek', 'Rynek'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
 const OKRESY = [[1, '1 dzień'], [7, '7 dni'], [30, '30 dni'], [365, 'Rok']];
 const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 
 let rynek = null, blad = '', trwa = false, proba = 0;
-let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, okx = null, ileOperacji = 20;
+let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, ileOperacji = 20;
 let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto, zKonta }
 let udzialy = false, wplata = null; // otwarty formularz udziałów; wplata: [{ id, kwota }]
 let alert = { moneta: '', rodzaj: 'powyzej' };
@@ -27,7 +27,6 @@ const monety = () => wiersze('KRYPTO_MONETY').sort((a, b) => a.nazwa.localeCompa
 const notowanie = id => rynek?.monety.find(m => m.id === id) || rynek?.top.find(m => m.id === id);
 const symbol = id => id ? znajdz('KRYPTO_MONETY', id)?.symbol || notowanie(id)?.symbol || id : '';
 const moje = k => k.wlasciciel_id === kto.osoba_id || k.wlasciciel_id === 'wspolne';
-const kontaGield = () => kontaAktywne().filter(moje);
 
 const usd = c => c == null ? 'brak ceny' : new Intl.NumberFormat('pl-PL', c >= 1 ? { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', useGrouping: 'always' } : { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumSignificantDigits: 4 }).format(c);
 const duzo = c => c == null ? 'brak danych' : new Intl.NumberFormat('pl-PL', { notation: 'compact', maximumFractionDigits: 1 }).format(c) + ' $';
@@ -55,8 +54,17 @@ export async function odswiez() {
     rynek = { czas, usdpln, zmiana, btc, top, monety: lista, alerty };
     await db.zapiszMeta('krypto', rynek);
     blad = '';
+    await pobierzSamo(monetaZOkx);
   } catch (e) { blad = przyjmijBlad(e); } finally { trwa = false; odrysuj(); }
 }
+
+/** Moneta o symbolu z OKX: najpierw zapisane, potem pierwsza setka rynku. */
+function monetaZOkx(s) {
+  const m = monety().find(m => m.symbol === s) || rynek?.top.find(m => m.symbol === s);
+  if (!m) throw new Error(`nieznana moneta ${s}, dodaj ją do obserwowanych`);
+  return m;
+}
+const cenaZl = s => { const m = monety().find(m => m.symbol === s) || rynek?.top.find(m => m.symbol === s), c = m && notowanie(m.id)?.cena; return c == null ? null : c * rynek.usdpln; };
 
 async function pobierzWykres(id) {
   const klucz = id + ':' + dni;
@@ -146,7 +154,7 @@ function formularz() {
   const konta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f[pole], 'Wybierz')}</select>`;
   const moneta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(lista, f[pole], 'Wybierz')}</select>`;
   return `<section class="karta waska"><h2>Nowa operacja</h2><form data-akcja="zapiszOperacje" novalidate autocomplete="off">
-    ${wybor(Object.entries(RODZAJE).filter(([w]) => w !== 'koszty'), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
+    ${wybor(Object.entries(RODZAJE).filter(([w]) => !['koszty', 'pay', 'zpay'].includes(w)), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
     ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${r === 'przeniesienie' ? pole('ilosc_za', 'Ilość wysłana, razem z opłatą sieciową') : ''}${pole('ilosc', r === 'przeniesienie' ? 'Ilość, która dotarła' : 'Ilość, bez prowizji', 'np. 0,0125')}
     ${lista.length ? '' : '<small>Najpierw dodaj monetę w zakładce Rynek.</small>'}
     ${r === 'zamiana' ? moneta('za', 'Oddajesz') + pole('ilosc_za', 'Ilość oddana, razem z prowizją') : ''}
@@ -162,21 +170,6 @@ function wierszOperacji(o) {
   return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc((o.konto_za_id ? [o.konto_za_id, o.konto_id] : [o.konto_id]).map(id => znajdz('KONTA', id)?.nazwa || 'inne konto').join(' → '))}</small></span><strong>${kwota}</strong>
     <button type="button" class="kwadrat" data-akcja="anuluj" data-id="${esc(o.id)}" aria-label="${o.status === 'anulowana' ? 'Przywróć' : 'Anuluj'}: ${esc(opis)}">${ikona(o.status === 'anulowana' ? 'wczytaj' : 'krzyzyk', 20)}</button></div>`;
 }
-
-function kartaOkx() {
-  if (!kto.admin || !polaczenie()) return '';
-  const konto = okx && okx.konto, wpisy = konto ? stanKonta(operacje(), konto) : new Map();
-  const suma = {};
-  for (const [id, ile] of wpisy) suma[symbol(id)] = (suma[symbol(id)] || 0) + ile;
-  const symbole = okx ? [...new Set([...Object.keys(okx.salda), ...Object.keys(suma)])].filter(s => !['EUR', 'PLN', 'USD'].includes(s)) : [];
-  const zgodne = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-6;
-  const roznice = symbole.filter(s => !zgodne(okx.salda[s] || 0, suma[s] || 0));
-  return `<section class="karta"><h2>Konto OKX</h2>${!okx ? '<p class="cichy">Pobiera saldo i transakcje spot z ostatnich 3 miesięcy. Klucz „tylko odczyt” zostaje w Twoim skrypcie Google.</p>'
-    : `${roznice.length ? `<p class="uwaga">Saldo nie zgadza się z wpisami. Dopisz brakujące operacje. Monety przysłane z innej giełdy dodaj jako „Przeniesienie między giełdami”.</p>${roznice.map(s => `<p><b>${esc(s)}</b> <small>na OKX ${ilosc(okx.salda[s] || 0, '')}, z wpisów ${ilosc(suma[s] || 0, '')}</small></p>`).join('')}` : '<p>Saldo zgadza się z wpisami.</p>'}
-    ${okx.pominiete.length ? `<p class="uwaga">Pominięte transakcje: ${okx.pominiete.length}. ${esc([...new Set(okx.pominiete)].join('; '))}</p>` : ''}`}
-    <form data-akcja="okx"><label for="kr-okx">Konto w aplikacji</label><select id="kr-okx" name="kr_okx" data-zmiana="kontoOkx">${opcje(kontaGield().map(k => [k.id, k.nazwa]), kontoOkx(), 'Wybierz')}</select><div class="obok"><button class="ciemny">Pobierz z OKX</button><a class="ciemny" href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></div></form></section>`;
-}
-export const kontoOkx = () => ustawienie('krypto_konto_okx', '') || kontaGield().find(k => /okx/i.test(k.nazwa))?.id || '';
 
 const celUdzialu = id => znajdz('KRYPTO_MONETY', id)?.cel_udzial || 0;
 const saCele = () => monety().some(m => m.cel_udzial);
@@ -210,7 +203,7 @@ function portfelHtml() {
       <span class="kr-cena"><strong>${m.wartosc === null ? 'brak ceny' : kwotaTxt(m.wartosc)}</strong>${m.wynik === null ? '' : `<small class="${klasa(m.wynik)}">${zeZnakiem(m.wynik)}</small>`}</span></div>
       <progress class="k-majatek" max="1" value="${m.udzial}" aria-hidden="true"></progress><small>${Math.round(m.udzial * 100)}% portfela${odCelu(m)}</small>
       ${m.brakuje ? `<small class="uwaga">Wydano więcej, niż jest w zakupach: brakuje ${ilosc(m.brakuje, esc(symbol(m.id)))}. Dopisz wcześniejszy zakup.</small>` : ''}</div>`).join('')}</section>` : ''}
-    ${kartaUdzialow()}${kartaOkx()}
+    ${kartaUdzialow()}
     <section class="karta lista"><div class="naglowek"><h2>Operacje</h2></div>${lista.slice(0, ileOperacji).map(wierszOperacji).join('') || '<p class="pusto">Dodaj pierwszy zakup, a policzę średnią cenę i wynik.</p>'}
       ${lista.length > ileOperacji ? `<div class="szczegoly">${przycisk('Pokaż starsze', { akcja: 'starsze' })}</div>` : ''}</section></div>`;
 }
@@ -300,7 +293,7 @@ export function kartaKrypto() {
   return !p.wartosc ? '' : `<section class="karta lista"><a class="rzad" href="#krypto"><span class="znak">${ikona('wzrost')}</span><span class="opis"><b>Krypto</b><small>Wynik ${zeZnakiem(p.wynik)}</small></span><strong>${kwotaTxt(p.wartosc)}</strong>${ikona('prawo', 20)}</a></section>`;
 }
 /** Zapamiętane ceny dla Start; świeże pobiera dopiero ekran Krypto. */
-export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null; }
+export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null; await wczytajStan(); }
 
 const dodajMonety = lista => zapisz(lista.map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })));
 const zWaluty = (g, kurs) => Math.round(g * kurs);
@@ -309,7 +302,7 @@ export const ekran = {
   tytul: 'Krypto',
   render() {
     if (Date.now() - proba > 300000) setTimeout(odswiez); // po narysowaniu, nie w trakcie
-    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
+    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, okx: () => okxHtml(cenaZl), portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
   },
   akcje: {
     odswiez,
@@ -414,27 +407,7 @@ export const ekran = {
       const status = znajdz('KRYPTO_OPERACJE', el.dataset.id).status === 'anulowana' ? 'zapisana' : 'anulowana';
       komunikat(status === 'anulowana' ? 'Anulowano operację' : 'Przywrócono operację', (await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { status } }])).cofnij);
     },
-    async kontoOkx(el) { await zapiszUstawienie('krypto_konto_okx', el.value); },
-    async okx() {
-      const konto = kontoOkx();
-      if (!konto) throw new Error('Wybierz konto, do którego należą te transakcje.');
-      const { salda, transakcje } = await wywolaj('krypto', { co: 'okx' }), nowe = [], noweMonety = new Map(), pominiete = [];
-      const idMonety = s => {
-        const znana = monety().find(m => m.symbol === s) || rynek?.top.find(m => m.symbol === s) || noweMonety.get(s);
-        if (!znana) throw new Error(`nieznana moneta ${s}, dodaj ją do obserwowanych`);
-        if (!znajdz('KRYPTO_MONETY', znana.id)) noweMonety.set(s, { id: znana.id, symbol: s, nazwa: znana.nazwa, obserwowana: false });
-        return znana.id;
-      };
-      for (const t of transakcje) {
-        if (znajdz('KRYPTO_OPERACJE', 'okx:' + t.id)) continue;
-        try { nowe.push({ tabela: 'KRYPTO_OPERACJE', id: 'okx:' + t.id, pola: zOkx(t, konto, idMonety), gdyCofniete: { status: 'anulowana' } }); } catch (e) { pominiete.push(e.message); }
-      }
-      const zmiany = [...[...noweMonety.values()].map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })), ...nowe];
-      const cofnij = zmiany.length ? (await zapisz(zmiany)).cofnij : undefined;
-      okx = { salda, konto, pominiete };
-      komunikat(nowe.length ? 'Nowe operacje z OKX: ' + nowe.length : 'Nie ma nowych transakcji.', cofnij);
-      odswiez();
-    },
+    ...akcjeOkx(monetaZOkx),
 
     async nietypowe() { await zapiszUstawienie('krypto_nietypowe', !ustawienie('krypto_nietypowe', true)); },
     alertMoneta(el) { alert.moneta = el.value; },

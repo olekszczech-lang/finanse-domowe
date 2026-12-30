@@ -1,8 +1,8 @@
 // Portfel krypto i dziennik do PIT-38. Bez DOM i bazy. Kwoty w groszach PLN, ilości monet jako zwykłe liczby.
 import { czyLiczySie } from './pieniadze.js';
 
-export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38' };
-const ZBYCIE = ['sprzedaz', 'platnosc'];
+export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38', pay: 'Przelew do OKX Pay', zpay: 'Powrót z OKX Pay' };
+const ZBYCIE = ['sprzedaz', 'platnosc'], UBYWA = [...ZBYCIE, 'pay'];
 const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
 
 /** "0,0125" → 0.0125; null, gdy to nie dodatnia liczba. */
@@ -31,6 +31,9 @@ export function portfel(operacje, ceny) {
   };
   for (const o of wazne(operacje)) {
     if (o.rodzaj === 'kupno') dodaj(o.moneta_id, o.ilosc, o.kwota + (o.kwota_prowizji || 0));
+    // Pay to osobne konto w aplikacji: monety wychodzą z portfela bez zysku i bez PIT-38, bo podatek liczy się od zapłaty kartą.
+    else if (o.rodzaj === 'pay') zdejmij(o.moneta_id, o.ilosc);
+    else if (o.rodzaj === 'zpay') dodaj(o.moneta_id, o.ilosc, o.kwota);
     else if (o.rodzaj === 'nagroda') dodaj(o.moneta_id, o.ilosc, 0);
     else if (o.rodzaj === 'zamiana') dodaj(o.moneta_id, o.ilosc, zdejmij(o.moneta_za_id, o.ilosc_za));
     else if (o.rodzaj === 'przeniesienie') dodaj(o.moneta_id, o.ilosc, zdejmij(o.moneta_id, o.ilosc_za));
@@ -51,7 +54,7 @@ export function stanKonta(operacje, konto_id) {
   for (const o of wazne(operacje)) {
     if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) ruch(o.moneta_id, -o.ilosc_za);
     if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
-    ruch(o.moneta_id, ZBYCIE.includes(o.rodzaj) ? -o.ilosc : o.ilosc);
+    ruch(o.moneta_id, UBYWA.includes(o.rodzaj) ? -o.ilosc : o.ilosc);
     if (o.rodzaj === 'zamiana') ruch(o.moneta_za_id, -o.ilosc_za);
   }
   return s;
