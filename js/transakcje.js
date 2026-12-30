@@ -31,23 +31,28 @@ const SLOWNIK = {
 };
 const pasuje = (slowo, wzor) => wzor.length < 5 ? slowo === wzor : slowo.startsWith(wzor);
 
+/** Kategoria, którą można dziś wybrać: ukryta podkategoria ustępuje głównej, a ukryta główna i zły kierunek dają null. */
+function widoczna(id, rodzaj, kategorie) {
+  const k = kategorie.get(id), r = k?.rodzic_id ? kategorie.get(k.rodzic_id) : k;
+  if (!r || r.ukryta || (r.grupa === 'przychod') !== (rodzaj === 'przychod')) return null;
+  return k.ukryta ? r.id : k.id;
+}
+/** Kategorie używane dotąd z tą nazwą, od ostatnio wybranej. */
+export function wczesniejszeKategorie(nazwa, rodzaj, transakcje, kategorie) {
+  const cel = uprosc(nazwa);
+  return !cel ? [] : [...new Set(transakcje.filter(t => t.kategoria_id && czyLiczySie(t) && uprosc(t.nazwa) === cel).sort(poKolei).map(t => widoczna(t.kategoria_id, rodzaj, kategorie)).filter(Boolean))];
+}
+
 /** Id kategorii dla nazwy albo null. Najpierw to, co ostatnio wybrano dla tej nazwy, potem słownik i nazwy kategorii. */
 export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
-  const widoczna = id => {
-    const k = kategorie.get(id), r = k?.rodzic_id ? kategorie.get(k.rodzic_id) : k;
-    if (!r || r.ukryta || (r.grupa === 'przychod') !== (rodzaj === 'przychod')) return null;
-    return k.ukryta ? r.id : k.id;
-  };
-  const cel = uprosc(nazwa), sl = slowa(nazwa);
+  const mozna = id => widoczna(id, rodzaj, kategorie), sl = slowa(nazwa);
   if (!sl.length) return null;
-  let ostatnia = null;
-  for (const t of transakcje)
-    if (t.kategoria_id && czyLiczySie(t) && uprosc(t.nazwa) === cel && widoczna(t.kategoria_id) && (!ostatnia || poKolei(t, ostatnia) < 0)) ostatnia = t;
-  if (ostatnia) return widoczna(ostatnia.kategoria_id);
+  const [ostatnia] = wczesniejszeKategorie(nazwa, rodzaj, transakcje, kategorie);
+  if (ostatnia) return ostatnia;
   for (const [id, wzory] of Object.entries(SLOWNIK))
-    if (widoczna(id) && wzory.split(' ').some(w => sl.some(s => pasuje(s, w)))) return widoczna(id);
+    if (mozna(id) && wzory.split(' ').some(w => sl.some(s => pasuje(s, w)))) return mozna(id);
   for (const k of kategorie.values())
-    if (widoczna(k.id) && slowa(k.nazwa).some(w => w.length > 3 && sl.includes(w))) return widoczna(k.id);
+    if (mozna(k.id) && slowa(k.nazwa).some(w => w.length > 3 && sl.includes(w))) return mozna(k.id);
   return null;
 }
 
@@ -81,6 +86,19 @@ export function czeste(transakcje, od, ile = 8) {
   }
   for (const nazwa of NA_POCZATEK) if (m.size < NA_POCZATEK.length && !m.has(uprosc(nazwa))) m.set(uprosc(nazwa), { razy: 0, nazwa });
   return [...m.values()].sort((a, b) => b.razy - a.razy).slice(0, ile);
+}
+
+/** Nazwy z przeszłych wpisów podanych typów, w których fraza zaczyna nazwę albo któreś słowo: [{ nazwa, konto_id }]. Najpierw początek nazwy, potem najczęstsze. */
+export function podpowiedziNazw(fraza, typy, transakcje, ile = 8) {
+  const f = uprosc(fraza), m = new Map();
+  if (!f) return [];
+  for (const t of transakcje) {
+    if (!t.nazwa || !typy.includes(t.typ) || !czyLiczySie(t)) continue;
+    const k = uprosc(t.nazwa), w = m.get(k);
+    if (w) { w.razy++; if (poKolei(t, w.t) < 0) w.t = t; }
+    else if (k.startsWith(f) || slowa(k).some(s => s.startsWith(f))) m.set(k, { razy: 1, od: k.startsWith(f) ? 0 : 1, t });
+  }
+  return [...m.values()].sort((a, b) => a.od - b.od || b.razy - a.razy || poKolei(a.t, b.t)).slice(0, ile).map(({ t }) => ({ nazwa: t.nazwa, konto_id: t.konto_id }));
 }
 
 const KWOTA = /(?<![\p{L}\d.,])(\+?)\s*(\d{1,3}(?:[ .\u00a0]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:zł|zl|pln))?(?![\p{L}\d]|[.,]\d)/giu;

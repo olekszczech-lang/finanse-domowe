@@ -102,8 +102,8 @@ a.ciemny{display:flex;align-items:center;border-radius:14px;color:inherit;text-d
 .kol-czerwony{--kol:#FF8A80}.kol-pomaranczowy{--kol:#FFB36B}.kol-zolty{--kol:#F4DA6A}.kol-zielony{--kol:#9BD67A}.kol-turkusowy{--kol:#7ADBC0}.kol-niebieski{--kol:#8FB8FF}.kol-fioletowy{--kol:#C3A6FF}.kol-rozowy{--kol:#F0A3CB}.kol-brazowy{--kol:#CFA98A}.kol-brak{--kol:var(--guzik)}
 /* Konta mają obwódkę, a rodzaje wpisu i podkategorie samo tło, żeby rzędy się nie zlewały. */
 .wybor .kol{color:var(--tekst);background:color-mix(in srgb,var(--kol) 10%,var(--karta));box-shadow:inset 0 0 0 1.5px var(--kol)}
-#d-tryb .kol,#d-pod .kol{background:color-mix(in srgb,var(--kol) 24%,var(--karta));box-shadow:none}
-.wybor .kol[aria-pressed=true],#d-tryb .kol[aria-pressed=true],#d-pod .kol[aria-pressed=true]{color:var(--tlo);background:var(--kol)}
+#d-tryb .kol,#d-pod .kol,#d-wczesniej .kol{background:color-mix(in srgb,var(--kol) 24%,var(--karta));box-shadow:none}
+.wybor .kol[aria-pressed=true],#d-tryb .kol[aria-pressed=true],#d-pod .kol[aria-pressed=true],#d-wczesniej .kol[aria-pressed=true]{color:var(--tlo);background:var(--kol)}
 .kropka{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:7px;background:var(--kol)}
 small .kropka{width:8px;height:8px;margin-right:4px}
 .kolory{display:flex;flex-wrap:wrap;gap:8px}
@@ -113,6 +113,7 @@ small .kropka{width:8px;height:8px;margin-right:4px}
 .d-kol>.ciemny{align-self:flex-start}
 .d-gora{display:flex;align-items:center;gap:6px;margin-left:-8px}
 .d-kwota{display:flex;align-items:baseline;justify-content:center;gap:8px}
+.pasek:empty{display:none}
 .d-kwota{position:relative}
 .d-kwota a,.d-kwota .pytajnik{position:absolute;right:0;align-self:center}
 .d-kwota .pytajnik{left:0;right:auto}
