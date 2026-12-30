@@ -24,7 +24,11 @@ const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
 const waluta = p => znajdz('KONTA', p.konto_id)?.waluta || 'PLN';
 
 export const ileZaleglych = () => otwarte().filter(zalega).length;
-const policzFundusz = od => fundusz(otwarte(dzien(750)), { od, koniec: doWyplaty(otwarte(), dzien()).koniec, dzis: dzien(), konta: mapa('KONTA') });
+/** Ostatni dzień przed wypłatą. Płatności do tego dnia odejmuje już kwota do wydania. */
+export const doKonca = () => doWyplaty(otwarte(), dzien()).koniec;
+const policzFundusz = od => fundusz(otwarte(dzien(750)), { od, koniec: doKonca(), dzis: dzien(), konta: mapa('KONTA') });
+/** Terminy, na które zbiera włączony fundusz: Map(klucz → { odlozone, miesiecznie }). */
+export const terminyFunduszu = () => { const od = ustawienie('fundusz_od', null); return new Map(od ? policzFundusz(od).lista.map(x => [x.w.klucz, x]) : []); };
 /** „Najpierw odłóż”: { cel, odlozone, zostalo } w tym miesiącu. */
 // shortcut: liczy się miesiąc kalendarzowy; okres od wypłaty do wypłaty, gdy przed wypłatą zacznie to przeszkadzać.
 export function doOdlozenia() {

@@ -1,13 +1,15 @@
 // Cele oszczędnościowe: postęp, odkładanie i powiązane wpisy.
-import { wiersze, znajdz, mapa, zapisz, zapiszUstawienie, kontaAktywne, kursy, kto } from '../dane.js';
+import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kursy } from '../dane.js';
 import { grosze, kwotaTxt, przelew } from '../pieniadze.js';
 import { stanCelu } from '../cele.js';
+import { HORYZONTY } from '../okx.js';
+import { OKRESY } from '../oszczednosci.js';
 import { poKolei } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
 import { dodajWpisy, kontoDomyslne, wpis } from './wpisy.js';
 import { edytuj } from './dodaj.js';
-import { dataTxt, doOdlozenia } from './planowane.js';
+import { dataTxt } from './planowane.js';
 
 const IKONY = { cel: 'Cel', palma: 'Wakacje', dom: 'Dom', auto: 'Auto', dzieci: 'Dzieci', serce: 'Zdrowie', torba: 'Zakupy', portfel: 'Poduszka finansowa', wzrost: 'Inwestycje' };
 let otwarty = null, wszystkie = false, formularz = null, odkladanie = null; // formularz: { id?, ikona }, odkladanie: { z, na }
@@ -24,6 +26,7 @@ function edycja() {
     <label for="c-nazwa">Na co odkładasz</label><input id="c-nazwa" name="c_nazwa" maxlength="60" placeholder="np. Wakacje" value="${esc(c?.nazwa)}">
     <div class="dwa"><div><label for="c-kwota">Ile potrzeba</label><input id="c-kwota" name="c_kwota" inputmode="decimal" placeholder="0,00" value="${naTekst(c?.kwota_celu)}"></div>
     <div><label for="c-termin">Do kiedy, niekonieczne</label><input id="c-termin" name="c_termin" type="date" value="${esc(c?.termin)}"></div></div>
+    <label for="c-horyzont">Rodzaj oszczędności</label><select id="c-horyzont" name="c_horyzont"><option value="">Według terminu</option>${OKRESY.map(h => `<option value="${h}"${h === c?.horyzont ? ' selected' : ''}>${HORYZONTY[h]}</option>`).join('')}</select>
     <span class="etykieta">Ikona</span><div class="wybor" role="group" aria-label="Ikona">${Object.entries(IKONY).map(([i, n]) => `<button type="button" class="kwadrat" aria-label="${n}" aria-pressed="${i === formularz.ikona}" data-akcja="ikona" data-wartosc="${i}">${ikona(i)}</button>`).join('')}</div>
     <div class="obok"><button class="glowny">Zapisz cel</button>${przycisk('Anuluj', { akcja: 'anuluj' })}</div></form>`;
 }
@@ -49,32 +52,15 @@ function karta(c, dane) {
     ${lista.length > 20 && !wszystkie ? przycisk(`Pokaż starsze (${lista.length - 20})`, { akcja: 'wszystkie' }) : ''}` : ''}</section>`;
 }
 
-/** Stała kwota na miesiąc, której Start nie pokazuje jako wolnej, dopóki nie zostanie odłożona. */
-function najpierwOdloz() {
-  const { cel, odlozone, zostalo } = doOdlozenia();
-  if (!cel && !kto.admin) return '';
-  return `<section class="karta waska"><h2>Najpierw odłóż</h2><p class="cichy">${!cel ? 'Wpisz, ile chcesz odkładać co miesiąc. Zniknie z kwoty do wydania od razu, a nie dopiero, gdy coś zostanie. Zacznij od poduszki finansowej na 3 miesiące wydatków.'
-    : zostalo ? `W tym miesiącu odłożone ${kwotaTxt(odlozone)} z ${kwotaTxt(cel)}. Pozostałe ${kwotaTxt(zostalo)} jest odjęte od kwoty do wydania. Odłóż je przyciskiem przy celu.` : `W tym miesiącu odłożone ${kwotaTxt(odlozone)}. Plan ${kwotaTxt(cel)} wykonany.`}</p>
-    ${cel ? `<progress class="k-majatek" max="${cel}" value="${Math.max(0, Math.min(cel, odlozone))}" aria-label="Odłożone w tym miesiącu"></progress>` : ''}
-    ${kto.admin ? `<form data-akcja="najpierw" novalidate autocomplete="off"><label for="c-najpierw">Kwota na miesiąc</label><div class="obok"><input id="c-najpierw" name="c_najpierw" inputmode="decimal" placeholder="puste: nie odejmuj" value="${naTekst(cel)}"><button class="ciemny">Zapisz</button></div></form>` : ''}</section>`;
-}
-
 export const ekran = {
   tytul: 'Cele',
   render() {
     const dane = { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() }, cele = wiersze('CELE'), zakonczone = cele.filter(c => !aktywny(c));
-    return `${formularz ? edycja() : ''}${najpierwOdloz()}
+    return `${formularz ? edycja() : ''}
     <div class="siatka">${cele.filter(aktywny).map(c => karta(c, dane)).join('')}${formularz ? '' : `<button type="button" class="cel-nowy" data-akcja="nowy">${ikona('plus', 26)}<span>Dodaj cel</span></button>`}</div>
     ${zakonczone.length ? `<h2>Zakończone</h2><div class="siatka">${zakonczone.map(c => karta(c, dane)).join('')}</div>` : ''}`;
   },
   akcje: {
-    async najpierw(form) {
-      const tekst = form.c_najpierw.value.trim(), kwota = tekst ? grosze(tekst) : 0;
-      if (kwota === null || kwota < 0) throw new Error('Wpisz kwotę, na przykład 500, albo zostaw puste pole.');
-      const { cofnij } = await zapiszUstawienie('odkladanie', kwota);
-      form.reset();
-      komunikat(kwota ? `Co miesiąc najpierw odkładasz ${kwotaTxt(kwota)}` : 'Kwota do wydania nie odejmuje już oszczędności', cofnij);
-    },
     otworz(el) { otwarty = otwarty === el.dataset.id ? null : el.dataset.id; odkladanie = null; wszystkie = false; },
     wszystkie() { wszystkie = true; },
     edytuj(el) { edytuj(el.dataset.id); },
@@ -92,7 +78,7 @@ export const ekran = {
       const nazwa = form.c_nazwa.value.trim(), kwota_celu = grosze(form.c_kwota.value), { id, ikona } = formularz;
       if (!nazwa) throw new Error('Podaj, na co odkładasz.');
       if (!(kwota_celu > 0)) throw new Error('Wpisz kwotę większą od zera.');
-      const pola = { nazwa, kwota_celu, ikona, termin: form.c_termin.value || null };
+      const pola = { nazwa, kwota_celu, ikona, termin: form.c_termin.value || null, horyzont: form.c_horyzont.value || null };
       const { cofnij } = await zapisz([{ tabela: 'CELE', id, pola: id ? pola : { ...pola, status: 'aktywny' }, gdyCofniete: { status: 'anulowana' } }]);
       form.reset();
       formularz = null;

@@ -74,11 +74,13 @@ async function pobierzWykres(id) {
   odrysuj();
 }
 
-export function portfelKrypto() {
+/** Map(moneta_id → ostatnia cena w zł) */
+export function cenyMonet() {
   const ceny = new Map();
   if (rynek) for (const m of [...rynek.top, ...rynek.monety]) if (m.cena != null) ceny.set(m.id, m.cena * rynek.usdpln);
-  return portfel(operacje(), ceny);
+  return ceny;
 }
+export const portfelKrypto = () => portfel(operacje(), cenyMonet());
 
 // ---------- wykresy ----------
 

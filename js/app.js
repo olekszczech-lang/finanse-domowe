@@ -21,6 +21,7 @@ import { ekran as majatek, zapiszMigawke } from './ekrany/majatek.js';
 import { ekran as skrzynka, pobierzMost } from './ekrany/skrzynka.js';
 import { ekran as kieszonkowe } from './ekrany/kieszonkowe.js';
 import { ekran as cele } from './ekrany/cele.js';
+import { ekran as oszczednosci } from './ekrany/oszczednosci.js';
 import { ekran as instrukcje, pytajnik } from './ekrany/instrukcje.js';
 import { ekran as krypto, wczytajCeny } from './ekrany/krypto.js';
 import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js';
@@ -31,14 +32,14 @@ import { ekran as zgloszenia, przyciskZgloszenia } from './ekrany/zgloszenia.js'
  * Po akcji ekran rysuje się od nowa. Błąd rzucony w akcji pokazuje się w dymku.
  */
 const TRASY = {
-  start, planowane, transakcje, dodaj, pozyczki, cele, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, majatek, import: importuj,
+  start, planowane, transakcje, dodaj, pozyczki, oszczednosci, cele, konta, kategorie, ustawienia, budzet, skrzynka, krypto, kieszonkowe, instrukcje, zgloszenia, analiza, majatek, import: importuj,
   wiecej: { tytul: 'Więcej', render: () => `<section class="karta lista">${MENU.slice(3).map(([id, n, i, opis]) => `<a class="rzad" href="#${id}"><span class="znak">${ikona(i)}</span><span class="opis"><b>${n}</b><small>${opis}</small></span>${ikona('prawo', 20)}</a>`).join('')}</section>` },
 };
 const MENU = [
   ['start', 'Start', 'dom'],
   ['planowane', 'Planowane', 'kalendarz'],
   ['transakcje', 'Transakcje', 'lista'],
-  ['budzet', 'Budżet i cele', 'budzet', 'Limity i ile zostało do celu'],
+  ['budzet', 'Budżet i cele', 'budzet', 'Limity, oszczędności i cele'],
   ['analiza', 'Analiza i majątek', 'slupki', 'Wykresy przepływów i planu, majątek netto'],
   ['skrzynka', 'Paragony', 'paragon', 'Paragony i rozliczenie z mamą do zatwierdzenia'],
   ['krypto', 'Krypto', 'wzrost', 'Rynek, portfel, alerty i PIT-38'],
@@ -51,7 +52,7 @@ const MENU = [
 ];
 // Ekrany pod wspólną pozycją menu; pierwszy w wierszu jest w MENU.
 const ZAKLADKI = [
-  [['budzet', 'Budżet'], ['cele', 'Cele']],
+  [['budzet', 'Budżet'], ['oszczednosci', 'Oszczędności'], ['cele', 'Cele']],
   [['analiza', 'Analiza'], ['majatek', 'Majątek']],
   [['konta', 'Konta'], ['kategorie', 'Kategorie']],
   [['ustawienia', 'Ustawienia'], ['instrukcje', 'Instrukcje']],
