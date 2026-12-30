@@ -16,7 +16,8 @@ export const INSTRUKCJE = {
     ['Karty, które znikają', 'Kieszonkowe i paragony widać tylko wtedy, gdy czekają na Ciebie. Budżet pojawia się, gdy jest dochód do podziału, a Krypto, gdy portfel ma wartość.'],
   ] },
   dodaj: { tytul: 'Dodawanie transakcji', kroki: [
-    ['Najszybciej na telefonie', 'Wpisz kwotę, dotknij jednego z częstych zakupów i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
+    ['Najszybciej na telefonie', 'Dotknij jednego z częstych zakupów, wpisz kwotę i zapisz. Nazwa, kategoria i konto wypełnią się same.'],
+    ['Podpowiedzi nazw', 'Zacznij pisać nazwę, a pod nią pojawią się nazwy z przeszłych wpisów. Po wybraniu jednej zaznaczy się kategoria i konto z ostatniego razu. Jeśli ta nazwa miała kilka kategorii, zobaczysz je w wierszu „Wcześniej przy tej nazwie”, a w oknie wyboru będą na początku.'],
     ['Ikony na ekranie telefonu', 'Na Androidzie przytrzymaj ikonę Finanse. Pojawią się „Wydatek”, „Przeksięguj” i „Przychód”. Dotknij, żeby od razu wpisać kwotę, albo przeciągnij wybrany na ekran główny, żeby mieć osobną ikonę. Telefon dodaje skróty sam, zwykle w ciągu dnia lub dwóch, gdy aplikacja jest zamknięta, a telefon ładuje się i ma Wi-Fi.'],
     ['Najszybciej na laptopie', 'W polu na górze wpisz na przykład „biedronka 84,20” i naciśnij Enter. Możesz dopisać nazwę konta albo „dla” i imię osoby z rozliczeń. Plus przed kwotą oznacza wpływ.'],
     ['Kategoria', 'Aplikacja podpowiada ją z nazwy i pamięta, co ostatnio wybrano dla tej samej nazwy. Dotknij jej, żeby otworzyć okno ze wszystkimi. Podkategorie wybranej są pod spodem.'],

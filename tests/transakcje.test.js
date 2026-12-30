@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci, pozaWyciagiem } from '../js/transakcje.js';
+import { podpowiedziNazw, wczesniejszeKategorie, czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci, pozaWyciagiem } from '../js/transakcje.js';
 
 const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
 const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
@@ -69,4 +69,15 @@ test('paragon poza wyciągiem: tylko gdy wyciąg z tego konta sięga za jego dzi
   assert.equal(pozaWyciagiem(t, [l[0], bank('2026-01-12')]), false);
   assert.equal(pozaWyciagiem(t, [l[0], bank('2026-01-14', 'b')]), false);
   for (const x of [{ odcisk: 'y' }, { platnosc_id: 'podzial:1' }, { status: 'anulowana' }]) assert.equal(pozaWyciagiem({ ...t, ...x }, l), false);
+});
+
+test('podpowiedzi nazw z przeszłych wpisów i ich kategorie', () => {
+  const t = [w('Żabka'), w('ŻABKA', { data: '2026-01-05', konto_id: 'b', kategoria_id: 'rower' }), w('żabka', { data: '2026-01-03', kategoria_id: 'kat-spozywcze' }), w('Zoo'), w('Mała żaba'), w('Zupa', { status: 'anulowana' }), w('Zwrot', { typ: 'przychod' })];
+  const n = f => podpowiedziNazw(f, ['wydatek'], t).map(x => x.nazwa);
+  assert.deepEqual(n('z'), ['ŻABKA', 'Zoo', 'Mała żaba'], 'początek nazwy i najczęstsze wygrywają');
+  assert.deepEqual(n('żab'), ['ŻABKA', 'Mała żaba']);
+  assert.equal(podpowiedziNazw('zab', ['wydatek'], t)[0].konto_id, 'b', 'konto z ostatniego razu');
+  assert.deepEqual([n(' '), n('abka')], [[], []]);
+  assert.deepEqual(wczesniejszeKategorie('Żabka', 'wydatek', t, kategorie), ['rower', 'kat-spozywcze']);
+  assert.deepEqual(wczesniejszeKategorie('Żabka', 'przychod', t, kategorie), []);
 });
