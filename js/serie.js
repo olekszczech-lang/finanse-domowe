@@ -48,7 +48,7 @@ export const planSerii = (p, { jak, w }) => ({ kwota: jak === 'termin' ? w.kwota
   liczba_rat: p.powtarzanie && p.liczba_rat && !p.koniec ? p.liczba_rat - (jak === 'dalej' ? w.numer - 1 : 0) : null, koniec: p.koniec || null });
 
 /** Pola, które muszą przejść do nowej serii, gdy zmiana dzieli starą. */
-const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'tagi', 'opis', 'garaz_id', 'garaz_stan'];
+const POWIAZANIA = ['seria_id', 'konto_dziecka_id', 'konto_do_id', 'data_zakupu', 'splata_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'horyzont', 'tagi', 'opis', 'garaz_id', 'garaz_stan'];
 export const nowaSeriaDoZapisu = pola => ({ tabela: 'PLANOWANE', pola: { ...pola, status: 'aktywna' }, gdyCofniete: { status: 'anulowana' } });
 /** Zmiany dla dane.zapisz(). opis: nazwa, konto, kategoria itd. plan: z harmonogram() albo null. */
 export function zmianySerii(p, opis, plan, dane) {

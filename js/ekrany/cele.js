@@ -3,7 +3,6 @@ import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kursy } from '../dane.js';
 import { grosze, kwotaTxt, przelew } from '../pieniadze.js';
 import { stanCelu } from '../cele.js';
 import { HORYZONTY } from '../okx.js';
-import { OKRESY } from '../oszczednosci.js';
 import { poKolei } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -26,7 +25,7 @@ function edycja() {
     <label for="c-nazwa">Na co odkładasz</label><input id="c-nazwa" name="c_nazwa" maxlength="60" placeholder="np. Wakacje" value="${esc(c?.nazwa)}">
     <div class="dwa"><div><label for="c-kwota">Ile potrzeba</label><input id="c-kwota" name="c_kwota" inputmode="decimal" placeholder="0,00" value="${naTekst(c?.kwota_celu)}"></div>
     <div><label for="c-termin">Do kiedy, niekonieczne</label><input id="c-termin" name="c_termin" type="date" value="${esc(c?.termin)}"></div></div>
-    <label for="c-horyzont">Rodzaj oszczędności</label><select id="c-horyzont" name="c_horyzont"><option value="">Według terminu</option>${OKRESY.map(h => `<option value="${h}"${h === c?.horyzont ? ' selected' : ''}>${HORYZONTY[h]}</option>`).join('')}</select>
+    <label for="c-horyzont">Termin oszczędzania</label><select id="c-horyzont" name="c_horyzont"><option value="">Wybiorę później</option>${Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === c?.horyzont ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <span class="etykieta">Ikona</span><div class="wybor" role="group" aria-label="Ikona">${Object.entries(IKONY).map(([i, n]) => `<button type="button" class="kwadrat" aria-label="${n}" aria-pressed="${i === formularz.ikona}" data-akcja="ikona" data-wartosc="${i}">${ikona(i)}</button>`).join('')}</div>
     <div class="obok"><button class="glowny">Zapisz cel</button>${przycisk('Anuluj', { akcja: 'anuluj' })}</div></form>`;
 }

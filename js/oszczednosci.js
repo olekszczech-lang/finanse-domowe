@@ -1,4 +1,4 @@
-// Oszczędności w trzech horyzontach: na co, ile już jest i ile dokładać co miesiąc. Bez DOM i bez bazy. Kwoty w groszach PLN.
+// Oszczędności w trzech horyzontach, które wybiera użytkownik: na co, ile już jest i ile dokładać co miesiąc. Bez DOM i bez bazy. Kwoty w groszach PLN.
 import { filar, wZlotych } from './pieniadze.js';
 import { dziecka, naZlote } from './budzet.js';
 import { stanCelu } from './cele.js';
@@ -7,35 +7,32 @@ import { nrMiesiaca, okres } from './odkladanie.js';
 import { czyWplyw } from './planowane.js';
 
 export const OKRESY = ['krotko', 'srednio', 'dlugo'];
-/** Do ilu miesięcy sięga horyzont krótki i średni. */
-export const GRANICE = { krotko: 12, srednio: 60 };
 const zera = () => Object.fromEntries(OKRESY.map(h => [h, 0]));
 
-/** Bez terminu: krótko, bo pieniądze, które mogą być potrzebne w każdej chwili, nie powinny ryzykować spadku. */
-export function horyzont(kiedy, dzis, granice = GRANICE) {
-  const n = kiedy ? nrMiesiaca(kiedy) - nrMiesiaca(dzis) : 0;
-  return n <= granice.krotko ? 'krotko' : n <= granice.srednio ? 'srednio' : 'dlugo';
+/** Tylko podpowiedź przy wyborze, nigdy sama niczego nie przypisuje: do roku krótko, do 5 lat średnio. Bez daty null. */
+export function podpowiedz(kiedy, dzis) {
+  const n = kiedy && nrMiesiaca(kiedy) - nrMiesiaca(dzis);
+  return !kiedy ? null : n <= 12 ? 'krotko' : n <= 60 ? 'srednio' : 'dlugo';
 }
-export const horyzontCelu = (c, dzis, granice) => c.horyzont || horyzont(c.termin, dzis, granice);
 
 /** Płatność z planu, na którą warto zbierać: rzadka, z konta dorosłego. Z celem nie, bo jej kwota jest już w celu. */
 export const doZbierania = (p, { kategorie, konta, osoby }) => !!okres(p) && !czyWplyw(p.typ) && !p.typ.startsWith('przelew') && !p.konto_do_id && !p.konto_dziecka_id && !p.cel_id
   && !dziecka(p, konta, osoby) && filar({ ...p, planowana_id: p.id }, kategorie) !== 'majatek';
 
 /**
- * Na co zbierać: [{ rodzaj: 'cel' | 'plan', id, nazwa, kiedy, h, kwota, odlozone, fundusz? }].
+ * Na co zbierać: [{ rodzaj: 'cel' | 'plan', id, nazwa, kiedy, h, kwota, odlozone, fundusz? }]. h: wybrany horyzont, 'biezace' albo null, gdy jeszcze nikt nie wybrał.
  * otwarte: niezapłacone terminy serii z doZbierania(). Z serii liczy się tylko najbliższy termin, a płatności do dnia `koniec` (przed wypłatą) odejmuje już Start.
  * zFunduszu: Map(klucz terminu → { odlozone, miesiecznie }) z fundusz(), gdy jest włączony; te pieniądze czekają na zwykłym koncie.
  */
-export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dzis, granice, dane }) {
-  const lista = cele.filter(c => c.status !== 'anulowana').map(c => ({ rodzaj: 'cel', id: c.id, nazwa: c.nazwa, ikona: c.ikona, kiedy: c.termin || null, h: horyzontCelu(c, dzis, granice), kwota: c.kwota_celu, odlozone: Math.max(0, stanCelu(c, transakcje, dane).odlozone) }));
+export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dane }) {
+  const lista = cele.filter(c => c.status !== 'anulowana').map(c => ({ rodzaj: 'cel', id: c.id, nazwa: c.nazwa, ikona: c.ikona, kiedy: c.termin || null, h: c.horyzont || null, kwota: c.kwota_celu, odlozone: Math.max(0, stanCelu(c, transakcje, dane).odlozone) }));
   const serie = new Set(), bezKursu = [];
   for (const w of [...otwarte].sort((a, b) => a.kiedy < b.kiedy ? -1 : 1)) {
     if (w.kiedy <= koniec || serie.has(w.p.id)) continue;
     serie.add(w.p.id);
     const kwota = naZlote(w.zostalo, w.p, dane.konta, dane.kursy), f = zFunduszu.get(w.klucz);
     if (kwota === null) bezKursu.push(w.p.nazwa);
-    else lista.push({ rodzaj: 'plan', id: w.p.id, nazwa: w.p.nazwa, kategoria_id: w.p.kategoria_id, kiedy: w.kiedy, h: horyzont(w.kiedy, dzis, granice), kwota, odlozone: f?.odlozone || 0, ...(f ? { fundusz: f } : {}) });
+    else lista.push({ rodzaj: 'plan', id: w.p.id, nazwa: w.p.nazwa, kategoria_id: w.p.kategoria_id, kiedy: w.kiedy, h: w.p.horyzont || null, kwota, odlozone: f?.odlozone || 0, ...(f ? { fundusz: f } : {}) });
   }
   return { lista, bezKursu };
 }
@@ -43,18 +40,17 @@ export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dzis, gr
 /**
  * Gdzie leżą oszczędności. naCele: odłożone na konkretny cel, wolne: reszta kont oszczędnościowych i monet, obie według horyzontu.
  * konta: [{ …, saldo }] bez ukrytych. gieldy: Set kont, których saldo pomijamy, bo te same pieniądze są w monetach.
- * monety: [{ horyzont, kwota }] z giełd; bez horyzontu idą do bezCelu, a bieżące nie są oszczędnościami.
+ * monety: [{ horyzont, kwota }] z giełd. Bez wybranego horyzontu wszystko idzie do nieprzypisane, a bieżące nie są oszczędnościami.
  */
-export function gdzie({ konta, gieldy, monety, cele, transakcje, dzis, granice, dane }) {
-  const w = { naCele: zera(), wolne: zera(), monety: zera(), konta: [], bezCelu: 0, bezKursu: [] }, tu = new Map(), zGieldy = zera();
+export function gdzie({ konta, gieldy, monety, cele, transakcje, dane }) {
+  const w = { naCele: zera(), wolne: zera(), monety: zera(), konta: [], monetyBez: 0, nieprzypisane: 0, bezKursu: [] }, tu = new Map(), zGieldy = zera();
+  const dopisz = (pole, h, ile) => { if (!h) w.nieprzypisane += ile; else if (h !== 'biezace') w[pole][h] += ile; };
   const moje = new Set(konta.filter(k => !k.splata_z && !dziecka({ konto_id: k.id }, dane.konta, dane.osoby)).map(k => k.id));
   for (const c of cele) {
     if (c.status === 'anulowana') continue;
-    const h = horyzontCelu(c, dzis, granice);
     for (const [id, ile] of gdzieCel(c, transakcje, dane, moje)) {
-      if (gieldy.has(id)) { zGieldy[h] += ile; continue; }
-      if (!tu.has(id)) tu.set(id, zera());
-      tu.get(id)[h] += ile;
+      if (gieldy.has(id)) { if (OKRESY.includes(c.horyzont)) zGieldy[c.horyzont] += ile; continue; }
+      tu.set(id, [...tu.get(id) || [], { h: c.horyzont, ile }]);
     }
   }
   for (const k of konta) {
@@ -62,13 +58,13 @@ export function gdzie({ konta, gieldy, monety, cele, transakcje, dzis, granice, 
     const zl = wZlotych(k.saldo, k.waluta, dane.kursy);
     if (zl === null) { w.bezKursu.push(k.nazwa); continue; }
     let zostaje = Math.max(0, zl);
-    for (const h of OKRESY) { const x = Math.min(zostaje, tu.get(k.id)?.[h] || 0); w.naCele[h] += x; zostaje -= x; }
-    if (k.oszczednosci) w.wolne[k.horyzont || 'krotko'] += zostaje;
+    for (const { h, ile } of tu.get(k.id) || []) { const x = Math.min(zostaje, ile); dopisz('naCele', h, x); zostaje -= x; }
+    if (k.oszczednosci) dopisz('wolne', k.horyzont, zostaje);
     w.konta.push({ k, kwota: k.oszczednosci ? Math.max(0, zl) : Math.max(0, zl) - zostaje });
   }
   for (const m of monety) {
-    if (!m.horyzont) w.bezCelu += m.kwota;
-    else if (m.horyzont !== 'biezace') w.monety[m.horyzont] += m.kwota;
+    dopisz('monety', m.horyzont, m.kwota);
+    if (!m.horyzont) w.monetyBez += m.kwota;
   }
   // Pieniądze na cel wysłane na giełdę to już te monety: najpierw z horyzontu celu, potem z pozostałych.
   const zostalo = { ...w.monety };
