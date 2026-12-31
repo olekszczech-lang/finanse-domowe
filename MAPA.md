@@ -58,8 +58,10 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
 | `js/ekrany/okx.js` | zakładka OKX w Krypto: `okxHtml(cenaZl)`, `akcjeOkx(idMonety)`, `pobierzSamo(idMonety)`, `kontoOkx()`, `kontaGield()` | `okx`, `krypto`, `subkonta`, `api`, `db`, `wpisy` |
 | `js/ekrany/krypto.js` | `ekran`, `kartaKrypto()` (Start), `wczytajCeny()`, `odswiez()`, `portfelKrypto()`, `cenyMonet()` | `krypto`, `api`, `db`, `wpisy` |
+| `js/wskazniki.js` | `zCen(dni)` (korytarz, średnie, RSI, zmienność), `altcoiny(top)`, `fundingRoczny`, `ruchKodu(tygodnie)`, `oceny(…)` (słowne podsumowanie) | nic, bez DOM |
+| `js/ekrany/wskazniki.js` | zakładka Analiza w Krypto: `analizaHtml(rynek, monety, instrukcja)`, `pobierzAnalize(idy)` | `wskazniki`, `api`, `db` |
 | `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
-| `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty); alerty co 15 minut | `Kod.gs` |
+| `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników); alerty co 15 minut | `Kod.gs` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
@@ -131,6 +133,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - `koszty` z datą 1 stycznia to bilans z PIT-38 za poprzedni rok. Zastępuje nadwyżkę z wcześniejszych wpisów, nie dodaje się do niej.
 - OKX: serwer oddaje surowe ruchy, a znaczenie nadaje im `js/okx.js`, więc nowy kod ruchu nie wymaga wdrożenia. Operacje powstają z `OKX_RUCHY` przy każdym pobraniu, a `id` pilnuje, żeby nie powstały dwa razy. Wpłata przechodzi na konto handlowe i tam jest zakup (`handel`), więc historia konta (`kasa`) go nie pokazuje. Konto handlowe OKX oddaje tylko z 3 miesięcy.
 - EUR wpływa na konto główne OKX, a zasilenie Pay to operacja `pay` (monety wychodzą z portfela, bez PIT-38) i zwykły przelew na subkonto po cenie giełdowej. Dlatego bez subkonta Pay nic się nie pobiera.
+- Analiza rynku opisuje stan i nie doradza kupna ani sprzedaży. Źródła z małym limitem (bitcoin-data.com, GitHub) serwer pamięta we właściwościach `KRYPTO_LANCUCH` i `KRYPTO_KOD`; po błędzie zostaje ostatnia wartość z datą.
 - Ekran, który skończył coś pobierać w tle, prosi o odświeżenie: `dispatchEvent(new Event('odrysuj'))`.
 
 ## Reguły, które łatwo zepsuć

@@ -49,6 +49,12 @@ export function portfel(operacje, ceny) {
   return { monety, wartosc, koszt: suma('koszt'), wynik: suma('wynik'), zrealizowany: monety.reduce((s, x) => s + x.zrealizowany, 0), bezCeny: monety.filter(x => x.wartosc === null).length };
 }
 
+/** Wynik sprzedaży całości po podanej cenie za sztukę. Wszystko w groszach, `zero` to cena, przy której wychodzi się na zero. */
+export function zysk(ilosc, koszt, cena) {
+  const wartosc = Math.round(ilosc * cena), wynik = wartosc - koszt;
+  return { wartosc, wynik, procent: koszt ? wynik / koszt * 100 : null, poPodatku: wynik - Math.round(Math.max(0, wynik) * 0.19), zero: koszt / ilosc };
+}
+
 /** Ile monet wychodzi z wpisów na jednej giełdzie, do porównania z jej saldem. */
 export function stanKonta(operacje, konto_id) {
   const s = new Map(), ruch = (id, ile) => s.set(id, bezSzumu((s.get(id) || 0) + ile));

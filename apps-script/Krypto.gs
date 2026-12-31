@@ -17,6 +17,7 @@ function sprawdzGieldy() {
   proba('NBP (kursy walut)', () => { kursNbp_('EUR', dzis_()); });
   proba('OKX (połączenie)', () => { json_(OKX + '/api/v5/public/time'); });
   if (klucz_('OKX_KLUCZ')) proba('OKX (Twoje konto)', () => ', monety: ' + Object.keys(saldaOkx_()).length);
+  proba('Alternative.me (strach i chciwość)', () => { strach_(); });
   proba('Bybit EU (połączenie)', () => { json_('https://api.bybit.eu/v5/market/time'); });
 }
 
@@ -35,6 +36,7 @@ function krypto_(z, kto) {
   if (z.co === 'rynek') return rynek_(z.monety);
   if (z.co === 'wykres') return wykres_(z.moneta, z.dni);
   if (z.co === 'szukaj') return szukaj_(z.tekst);
+  if (z.co === 'analiza') return analiza_(z.monety);
   if (z.co === 'kurs') return { kurs: kursNbp_(z.waluta, z.data) };
   if (z.co === 'okx') {
     if (!kto.admin) throw new Error('Konto OKX widzi tylko właściciel.');
@@ -123,6 +125,93 @@ function coingecko_(sciezki) {
     if (kod !== 200) throw new Error('CoinGecko nie odpowiada (kod ' + kod + ').');
     return JSON.parse(o.getContentText());
   });
+}
+
+// ---------- analiza rynku ----------
+
+/** Surowe dane do wskaźników. Liczy je aplikacja (js/wskazniki.js), więc poprawka wzoru nie wymaga ponownego wdrożenia. */
+function analiza_(idy) {
+  const monety = poprawneIdy_(idy || []).slice(0, 10), bledy = [];
+  // Jedno niedostępne źródło nie może zabrać pozostałych.
+  const proba = (nazwa, f, zapas) => { try { return f(); } catch (e) { bledy.push(nazwa + ': ' + e.message); return zapas; } };
+  return {
+    czas: new Date().toISOString(),
+    dni: proba('Ceny BTC', swiece_, []),
+    funding: proba('OKX, koszt gry na wzrost', () => okxPubliczne_(['public/funding-rate-history?instId=BTC-USDT-SWAP&limit=90'])[0].map(f => Number(f.fundingRate)), []),
+    strach: proba('Alternative.me', strach_, []),
+    lancuch: zapamietane_('KRYPTO_LANCUCH', 12, LANCUCH.map(([nazwa, sciezka, wartosc]) => [nazwa, () => {
+      const w = [].concat(json_('https://bitcoin-data.com/v1/' + sciezka()))[0], x = w && w.d ? wartosc(w) : NaN;
+      if (typeof x === 'number' && !isFinite(x)) throw new Error('bitcoin-data.com nie oddał danych.');
+      return { dzien: w.d, wartosc: x };
+    }]), bledy),
+    kod: zapamietane_('KRYPTO_KOD', 24, monety.map(id => [id, () => kodMonety_(id)]), bledy),
+    bledy: bledy,
+  };
+}
+
+function okxPubliczne_(sciezki) {
+  return UrlFetchApp.fetchAll(sciezki.map(s => ({ url: OKX + '/api/v5/' + s, muteHttpExceptions: true }))).map(o => {
+    if (o.getResponseCode() !== 200) throw new Error('eea.okx.com zwrócił błąd (kod ' + o.getResponseCode() + ').');
+    const j = JSON.parse(o.getContentText());
+    if (j.code !== '0') throw new Error('OKX: ' + (j.msg || j.code));
+    return j.data;
+  });
+}
+
+/** Dzienne zamknięcia BTC od początku notowań na OKX: [[czas, cena w USDT]], po 300 dni na stronę. */
+function swiece_() {
+  const sciezki = [], jutro = Math.ceil(Date.now() / 864e5) * 864e5;
+  for (let po = jutro; po > Date.UTC(2018, 0, 11); po -= 300 * 864e5) sciezki.push('market/history-candles?instId=BTC-USDT&bar=1Dutc&limit=300&after=' + po);
+  return [].concat.apply([], okxPubliczne_(sciezki)).map(s => [Number(s[0]), Number(s[4])]).sort((a, b) => a[0] - b[0]);
+}
+
+function strach_() { return json_('https://api.alternative.me/fng/?limit=31').data.map(d => Number(d.value)); }
+
+/** BGeometrics: darmowo 15 zapytań na dobę, dane sprzed 7 dni. Stare monety to te bez ruchu ponad 6 miesięcy. */
+const stareMonety_ = w => {
+  const pola = Object.keys(w).filter(k => k.indexOf('age_') === 0), suma = l => l.reduce((s, k) => s + Number(w[k]), 0);
+  return { stare: suma(pola.filter(k => !/^age_(0d|1d|1w|1m|3m)/.test(k))), razem: suma(pola) };
+};
+const LANCUCH = [
+  ['realized', () => 'realized-price/last', w => Number(w.realizedPrice)],
+  ['sth', () => 'sth-realized-price/last', w => Number(w.sthRealizedPrice)],
+  ['zscore', () => 'mvrv-zscore/last', w => Number(w.mvrvZscore)],
+  ['wiek', () => 'hodl-waves-supply/last', stareMonety_],
+  ['wiekDawniej', () => 'hodl-waves-supply?day=' + dodajDni(dzis_(), -90), stareMonety_],
+];
+
+// CoinGecko podaje dla tych monet stare albo zbiorcze adresy, więc projekt wyglądałby na porzucony.
+const REPOZYTORIA = { solana: 'anza-xyz/agave', cardano: 'IntersectMBO/cardano-node', binancecoin: 'bnb-chain/bsc' };
+
+/** Ruch w głównym repozytorium: zmiany z każdego z 52 tygodni i ile osób zmieniało kod w ostatnich 4. */
+function kodMonety_(id) {
+  let repo = REPOZYTORIA[id];
+  if (!repo) {
+    const linki = coingecko_(['coins/' + id + '?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false'])[0].links;
+    repo = ((linki && linki.repos_url && linki.repos_url.github) || []).map(a => (/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/.exec(a) || [])[1]).filter(Boolean)[0];
+  }
+  if (!repo) return { repo: null };
+  const klucz = klucz_('GITHUB_KLUCZ'), headers = klucz ? { Authorization: 'Bearer ' + klucz } : {}, adres = 'https://api.github.com/repos/' + repo;
+  const tygodnie = json_(adres + '/stats/participation', headers).all;
+  if (!Array.isArray(tygodnie) || tygodnie.length !== 52) throw new Error('GitHub nie oddał danych o ' + repo + '.');
+  const zmiany = json_(adres + '/commits?per_page=100&since=' + new Date(Date.now() - 28 * 864e5).toISOString(), headers);
+  return { repo: repo, tygodnie: tygodnie, osoby: new Set(zmiany.map(c => (c.author && c.author.login) || c.commit.author.email)).size, pelne: zmiany.length < 100 };
+}
+
+/** Źródła z małym limitem: [[nazwa, pobierz]] pobiera ponownie po `godzin`, a po błędzie po 3. Wtedy zostaje poprzednia wartość ze swoją datą. */
+function zapamietane_(wlasciwosc, godzin, zadania, bledy) {
+  const stan = JSON.parse(klucz_(wlasciwosc) || '{}'), nowy = {}, dane = {};
+  zadania.forEach(([nazwa, pobierz]) => {
+    let s = stan[nazwa] || { proba: 0 };
+    if (Date.now() - s.proba > (s.blad ? 3 : godzin) * 36e5) {
+      try { s = { proba: Date.now(), dane: pobierz() }; } catch (e) { s = { proba: Date.now(), dane: s.dane, blad: e.message }; }
+    }
+    if (s.blad) bledy.push(nazwa + ': ' + s.blad);
+    if (s.dane) dane[nazwa] = s.dane;
+    nowy[nazwa] = s;
+  });
+  wlasciwosci_().setProperty(wlasciwosc, JSON.stringify(nowy));
+  return dane;
 }
 
 // ---------- alerty ----------

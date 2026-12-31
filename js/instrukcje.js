@@ -92,6 +92,7 @@ export const INSTRUKCJE = {
   ] },
   krypto: { tytul: 'Krypto', kroki: [
     ['Rynek', 'Wyszukaj monetę i dodaj ją do obserwowanych. Po dotknięciu monety zobaczysz wykres i szczegóły. Dotknij wykresu, żeby odczytać cenę z danej chwili.'],
+    ['Analiza', 'Pokazuje, czy bitcoin jest tani na tle historii, w którą stronę idzie, jakie są nastroje i czy projekty obserwowanych monet się rozwijają. Pod każdym wskaźnikiem jest „Jak to czytać”. Dane z łańcucha BTC są sprzed 7 dni, bo tyle oddaje darmowe źródło. To opis rynku, a nie porada, żeby kupić albo sprzedać.'],
     ['Portfel', 'Dodawaj operacje: kupno, sprzedaż, płatność kartą, zamianę i nagrodę. Z nich liczy się średnia cena i wynik. Najpierw dodaj monetę w zakładce Rynek.'],
     ['Przeniesienie między giełdami', 'Gdy wysyłasz monety na inną giełdę, dodaj „Przeniesienie między giełdami”: ile wysłano i ile dotarło. Koszt zakupu zostaje, a do PIT-38 nic nie trafia. Nie zapisuj tego jako sprzedaży i kupna.'],
     ['OKX', 'Pobiera wpłaty, zakupy, przelewy do Pay i Earn samo, najwyżej raz na godzinę. Najpierw wybierz „Oddziel OKX Pay”: wydatki kartą zostaną na Pay, a monety i oszczędności na OKX. Przelew do Pay zapisze się jako przelew własny. Zakupy starsze niż 3 miesiące dopisz w Portfelu, bo OKX ich nie oddaje. Wymaga klucza tylko do odczytu.'],
@@ -99,6 +100,7 @@ export const INSTRUKCJE = {
     ['Cel zakupu', 'Przy każdym zakupie na OKX wybierz, czy to pieniądze bieżące, krótko-, średnio- czy długoterminowe. Wybór możesz później zmienić. Aplikacja nie dzieli niczego według monet. Zasilenie Pay jest bieżące, dopóki nie wybierzesz przy nim innego celu na liście ruchów.'],
     ['Alerty', 'Ustaw cenę, przy której przyjdzie wiadomość na Telegram. Rynek jest sprawdzany co 15 minut. Wysłany alert możesz włączyć ponownie.'],
     ['Docelowy podział', 'W Portfelu ustal, ile procent ma zajmować każda moneta. Potem wpisz kwotę wpłaty, a zobaczysz, jak ją rozdzielić, żeby zbliżyć się do celu bez sprzedawania. Aplikacja niczego nie kupuje.'],
+    ['Kalkulator zysku', 'W Portfelu wybierz monetę i wpisz cenę w dolarach, euro albo złotych. Zobaczysz zysk lub stratę, wartość, cenę, przy której wychodzisz na zero, i wynik przy kilku zmianach ceny. Ilość i koszt możesz zmienić na próbę, nic się nie zapisuje.'],
     ['PIT-38', 'Podsumowuje lata, pokazuje, czego brakuje w zapisanych operacjach, i pozwala pobrać dziennik. Zakupy kartą krypto wchodzą same z transakcji, także z wyciągu. Dodaj też kupno monet, którymi płaci karta, bo to jest koszt. To pomoc w zebraniu danych, a nie porada podatkowa.'],
     ['Wcześniejsze lata', 'W PIT-38 wpisz z ostatniego zeznania koszty, które przechodzą na następny rok. Bilans zamyka tamten rok, więc dopisane potem stare zakupy poprawią średnią cenę, ale nie policzą kosztów drugi raz.'],
     ['Operacja krypto a saldo konta', 'Operacje z tej zakładki nie zmieniają sald kont ani budżetu. Wpłatę na giełdę dodaj jako przelew, a zakup kartą krypto jako zwykły wydatek na koncie karty, bez osobnej operacji tutaj.'],
