@@ -216,16 +216,15 @@ function zapamietane_(wlasciwosc, godzin, zadania, bledy) {
 
 // ---------- alerty ----------
 
-/** Trend do strategii: ile dni z rzędu bitcoin zamknął się powyżej średniej z 200 dni. Liczy się raz na dobę, z zakończonych dni. */
+/** Trend do strategii: ile dni z rzędu bitcoin zamknął się powyżej (nad) albo poniżej (pod) średniej z 200 dni. Liczy się raz na dobę, z zakończonych dni. */
 function trend_() {
   const dzien = Math.floor(Date.now() / 864e5), stary = JSON.parse(klucz_('KRYPTO_TREND') || 'null');
   if (stary && stary.dzien === dzien) return stary;
   const ceny = swiece_((dzien - 500) * 864e5).filter(d => d[0] < dzien * 864e5);
   if (ceny.length < 400 || ceny[ceny.length - 1][0] !== (dzien - 1) * 864e5) throw new Error('OKX nie oddał wszystkich cen do trendu.');
   const srednia = i => ceny.slice(i - 199, i + 1).reduce((s, d) => s + d[1], 0) / 200, o = ceny.length - 1;
-  let nad = 0;
-  while (o - nad >= 199 && ceny[o - nad][1] > srednia(o - nad)) nad++;
-  const t = { dzien: dzien, nad: nad, cena: ceny[o][1], srednia: srednia(o) };
+  const zRzedu = znak => { let n = 0; while (o - n >= 199 && (ceny[o - n][1] - srednia(o - n)) * znak > 0) n++; return n; };
+  const t = { dzien: dzien, nad: zRzedu(1), pod: zRzedu(-1), cena: ceny[o][1], srednia: srednia(o) };
   wlasciwosci_().setProperty('KRYPTO_TREND', JSON.stringify(t));
   return t;
 }
@@ -251,7 +250,7 @@ function sprawdzAlerty_() {
   if (progi.some(a => a.rodzaj === 'trend')) try { trend = trend_(); } catch (e) { bladTrendu = e.message; }
   const trafione = progi.filter(a => {
     if (a.rodzaj === 'termin') return a.termin <= dzis_();
-    if (a.rodzaj === 'trend') return trend && trend.nad >= a.tygodnie * 7;
+    if (a.rodzaj === 'trend') return trend && (a.co === 'sprzedaj' ? trend.pod : trend.nad) >= a.tygodnie * 7;
     const m = monety[a.moneta_id];
     return m && m.cena !== null && (a.rodzaj === 'powyzej' ? m.cena >= a.prog : m.cena <= a.prog);
   });
@@ -277,9 +276,9 @@ function sprawdzAlerty_() {
 }
 
 function sygnal_(a, nazwa, m) {
-  const powod = a.rodzaj === 'termin' ? 'minął termin. Zdecyduj, co z niewydaną resztą.'
-    : a.rodzaj === 'trend' ? 'bitcoin od ' + a.tygodnie * 7 + ' dni jest powyżej średniej z 200 dni.' : m.symbol + ' ' + usd_(m.cena) + ', próg ' + usd_(a.prog) + '.';
-  return '🎯 ' + (nazwa || 'Strategia') + ': ' + powod + (a.rodzaj === 'termin' ? '' : ' W planie zakup za ' + (a.kwota ? (a.kwota / 100).toFixed(2).replace('.', ',') + ' zł.' : 'całą resztę.'));
+  const sprzedaz = a.co === 'sprzedaj', powod = a.rodzaj === 'termin' ? 'minął termin.' + (sprzedaz ? '' : ' Zdecyduj, co z niewydaną resztą.')
+    : a.rodzaj === 'trend' ? 'bitcoin od ' + a.tygodnie * 7 + ' dni jest ' + (sprzedaz ? 'poniżej' : 'powyżej') + ' średniej z 200 dni.' : m.symbol + ' ' + usd_(m.cena) + ', próg ' + usd_(a.prog) + '.';
+  return '🎯 ' + (nazwa || 'Strategia') + ': ' + powod + (sprzedaz ? ' W planie sprzedaż: ' + (a.procent < 100 ? a.procent + '% monet.' : 'wszystkie monety.') : a.rodzaj === 'termin' ? '' : ' W planie zakup za ' + (a.kwota ? (a.kwota / 100).toFixed(2).replace('.', ',') + ' zł.' : 'całą resztę.'));
 }
 const usd_ = c => (c >= 1 ? c.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ' ') : String(Number(c.toPrecision(4)))).replace('.', ',') + ' $';
 const procent_ = z => (z > 0 ? '+' : '−') + Math.abs(z).toFixed(1).replace('.', ',') + '%';
