@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liczba, portfel, stanKonta, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
+import { liczba, portfel, zysk, stanKonta, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const o = (rodzaj, data, pola) => ({ rodzaj, data, konto_id: 'k', status: 'zapisana', ...pola });
@@ -38,6 +38,13 @@ test('przeniesienie między giełdami: koszt zostaje, ubywa opłata sieciowa, PI
 
 test('portfel mówi, że sprzedano więcej, niż kupiono', () => {
   assert.equal(portfel([o('kupno', '2026-01-01', { moneta_id: 'x', ilosc: 1, kwota: 100 }), o('sprzedaz', '2026-01-02', { moneta_id: 'x', ilosc: 3, kwota: 100 })], new Map()).monety[0].brakuje, 2);
+});
+
+test('kalkulator zysku: zysk, strata, próg i brak kosztu', () => {
+  assert.deepEqual(zysk(0.5, 100000, 300000), { wartosc: 150000, wynik: 50000, procent: 50, poPodatku: 40500, zero: 200000 });
+  const strata = zysk(0.5, 100000, 100000);
+  assert.deepEqual([strata.wynik, strata.poPodatku], [-50000, -50000]);
+  assert.equal(zysk(1, 0, 100).procent, null);
 });
 
 test('PIT-38: koszty w roku zakupu, nadwyżka przechodzi dalej, zamiana i nagroda się nie liczą', () => {

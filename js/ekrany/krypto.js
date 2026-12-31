@@ -1,7 +1,7 @@
 // Rynek krypto, portfel, alerty i dziennik do PIT-38. Ceny i saldo OKX pobiera serwer (Krypto.gs), tu nie ma żadnych kluczy.
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
-import { RODZAJE, liczba, portfel, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
+import { RODZAJE, liczba, portfel, zysk, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
@@ -17,6 +17,7 @@ let rynek = null, blad = '', trwa = false, proba = 0;
 let zakladka = 'rynek', otwarta = null, dni = 7, znalezione = null, ileOperacji = 20;
 let f = null; // otwarty formularz operacji: { rodzaj, waluta, moneta, za, konto, zKonta }
 let udzialy = false, wplata = null; // otwarty formularz udziałów; wplata: [{ id, kwota }]
+let kalk = { moneta: '', waluta: 'USD', wynik: null }, kursEuro = null; // kalkulator; wynik: { ilosc, koszt, cena } z ceną w groszach
 let alert = { moneta: '', rodzaj: 'powyzej' };
 const wykresy = new Map(); // `id:dni` → [[czas, cena]] albo tekst błędu
 
@@ -196,6 +197,35 @@ function kartaUdzialow() {
     <small>To wyliczenie z Twoich celów, a nie porada, co kupić. Niczego nie kupuje ani nie zapisuje.</small><div class="obok">${przycisk('Zmień podział', { akcja: 'udzialy' })}</div></section>`;
 }
 
+/** Ile złotych kosztuje dziś jednostka waluty z kalkulatora; null, gdy jeszcze nie wiadomo. */
+const kursKalk = () => kalk.waluta === 'PLN' ? 1 : kalk.waluta === 'EUR' ? kursEuro : rynek?.usdpln ?? null;
+const wWalucie = (gr, kurs) => kalk.waluta === 'USD' ? usd(gr / 100 / kurs) : new Intl.NumberFormat('pl-PL', { style: 'currency', currency: kalk.waluta, useGrouping: 'always', ...(gr / 100 / kurs >= 1 ? {} : { maximumSignificantDigits: 4 }) }).format(gr / 100 / kurs);
+
+function kartaKalkulatora(p) {
+  const trzymane = p.monety.filter(m => m.ilosc), lista = [...new Set([...trzymane.map(m => m.id), ...monety().map(m => m.id)])];
+  if (!lista.length) return '';
+  const id = lista.includes(kalk.moneta) ? kalk.moneta : lista[0], m = trzymane.find(x => x.id === id), kurs = kursKalk(), cena = cenyMonet().get(id), w = kalk.wynik;
+  const pole = (nazwa, etykieta, wartosc, podpowiedz = '') => `<label for="kr-${nazwa}-${esc(id)}">${etykieta}</label><input id="kr-${nazwa}-${esc(id)}" name="kr_${nazwa}_${esc(id)}" data-pole="${nazwa}" inputmode="decimal" placeholder="${podpowiedz}" value="${wartosc}">`;
+  const wiersz = (nazwa, opis, kwota, kl = '') => `<div class="rzad"><span class="opis"><b>${nazwa}</b>${opis ? `<small>${opis}</small>` : ''}</span><strong${kl ? ` class="${kl}"` : ''}>${kwota}</strong></div>`;
+  let wynik = '';
+  if (w && kurs) {
+    const z = zysk(w.ilosc, w.koszt, w.cena);
+    wynik = `<div role="status">${wiersz(z.wynik < 0 ? 'Strata' : 'Zysk', `Przy cenie ${wWalucie(w.cena, kurs)}${z.procent === null ? '' : ', ' + procent(z.procent)}`, zeZnakiem(z.wynik), klasa(z.wynik))}
+      ${wiersz('Wartość monet', `Zapłacono ${kwotaTxt(w.koszt)}`, kwotaTxt(z.wartosc))}
+      ${z.wynik > 0 ? wiersz('Zysk po podatku 19%', 'Bez innych kosztów do odliczenia', zeZnakiem(z.poPodatku)) : ''}
+      ${w.koszt ? wiersz('Wychodzisz na zero', 'Cena jednej monety', wWalucie(z.zero, kurs)) : ''}</div>
+      ${cena == null ? '' : `<span class="etykieta">Gdy dzisiejsza cena zmieni się o</span><div>${[-50, -25, 25, 50, 100].map(o => { const c = cena * 100 * (1 + o / 100), s = zysk(w.ilosc, w.koszt, c); return wiersz((o > 0 ? '+' : '−') + Math.abs(o) + '%', wWalucie(c, kurs), zeZnakiem(s.wynik), klasa(s.wynik)); }).join('')}</div>`}`;
+  }
+  return `<section class="karta"><h2>Kalkulator zysku</h2><form data-akcja="policzZysk" novalidate autocomplete="off">
+    <label for="kr-kmoneta">Moneta</label><select id="kr-kmoneta" name="kr_kmoneta" data-zmiana="kalkMoneta">${opcje(lista.map(x => [x, symbol(x)]), id)}</select>
+    ${pole('kilosc', 'Ile masz monet', m ? ilosc(m.ilosc, '') : '', 'np. 0,0125')}${pole('kkoszt', 'Ile za nie zapłacono razem, w złotych', m ? ilosc(m.koszt / 100, '') : '')}
+    ${m?.brakuje ? '<small class="uwaga">W Portfelu brakuje wcześniejszych zakupów tej monety, więc popraw kwotę.</small>' : ''}
+    <span class="etykieta">Waluta ceny</span>${wybor(WALUTY, kalk.waluta, { akcja: 'kalkWaluta' }, 'Waluta ceny')}
+    ${pole('kcena', 'Cena jednej monety, którą chcesz sprawdzić', '', cena == null || !kurs ? '' : 'teraz ' + wWalucie(cena * 100, kurs))}
+    <button class="ciemny">Policz</button></form>${wynik}
+    <small>Ilość i koszt biorę z Portfela, ale możesz je tu zmienić bez zapisywania. Złote liczę po dzisiejszym kursie, bez prowizji za sprzedaż.</small></section>`;
+}
+
 function portfelHtml() {
   if (f) return formularz();
   const p = portfelKrypto(), lista = operacje().filter(o => o.rodzaj).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : (b.dodano || '') < (a.dodano || '') ? -1 : 1), trzymane = p.monety.filter(m => m.ilosc || m.brakuje);
@@ -205,7 +235,7 @@ function portfelHtml() {
       <span class="kr-cena"><strong>${m.wartosc === null ? 'brak ceny' : kwotaTxt(m.wartosc)}</strong>${m.wynik === null ? '' : `<small class="${klasa(m.wynik)}">${zeZnakiem(m.wynik)}</small>`}</span></div>
       <progress class="k-majatek" max="1" value="${m.udzial}" aria-hidden="true"></progress><small>${Math.round(m.udzial * 100)}% portfela${odCelu(m)}</small>
       ${m.brakuje ? `<small class="uwaga">Wydano więcej, niż jest w zakupach: brakuje ${ilosc(m.brakuje, esc(symbol(m.id)))}. Dopisz wcześniejszy zakup.</small>` : ''}</div>`).join('')}</section>` : ''}
-    ${kartaUdzialow()}
+    ${kartaKalkulatora(p)}${kartaUdzialow()}
     <section class="karta lista"><div class="naglowek"><h2>Operacje</h2></div>${lista.slice(0, ileOperacji).map(wierszOperacji).join('') || '<p class="pusto">Dodaj pierwszy zakup, a policzę średnią cenę i wynik.</p>'}
       ${lista.length > ileOperacji ? `<div class="szczegoly">${przycisk('Pokaż starsze', { akcja: 'starsze' })}</div>` : ''}</section></div>`;
 }
@@ -355,6 +385,20 @@ export const ekran = {
       if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
       if (!lista) throw new Error('Brakuje ceny jednej z monet. Najpierw odśwież ceny.');
       wplata = rozdzielWplate(lista, kwota);
+    },
+    kalkMoneta(el) { kalk.moneta = el.value; kalk.wynik = null; },
+    async kalkWaluta(el) {
+      if (el.dataset.wartosc === 'EUR') kursEuro ??= (await wywolaj('krypto', { co: 'kurs', waluta: 'EUR', data: dzien() })).kurs;
+      kalk.waluta = el.dataset.wartosc;
+      kalk.wynik = null;
+    },
+    policzZysk(form) {
+      const pole = n => form.querySelector(`[data-pole="${n}"]`).value, ile = liczba(pole('kilosc')), koszt = grosze(pole('kkoszt') || '0'), cena = liczba(pole('kcena')), kurs = kursKalk();
+      if (!ile) throw new Error('Wpisz ilość monet większą od zera.');
+      if (koszt === null || koszt < 0) throw new Error('Popraw kwotę, którą zapłacono, na przykład 1250,50.');
+      if (!cena) throw new Error('Wpisz cenę większą od zera.');
+      if (!kurs) throw new Error('Nie znam jeszcze kursu dolara. Najpierw odśwież ceny.');
+      kalk.wynik = { ilosc: ile, koszt, cena: cena * kurs * 100 };
     },
     nowa() { zakladka = 'portfel'; f = { rodzaj: 'kupno', waluta: 'PLN', moneta: '', za: '', konto: kontoOkx(), zKonta: '' }; },
     zamknij() { f = null; },
