@@ -60,10 +60,11 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/instrukcje.js` | `ekran`, `pytajnik(id)` („?” otwierający instrukcję; ekran z nagłówkiem ma go sam) | `instrukcje` |
 | `js/ekrany/okx.js` | zakładka OKX w Krypto: `okxHtml(cenaZl)`, `akcjeOkx(idMonety)`, `pobierzSamo(idMonety)`, `kontoOkx()`, `kontaGield()` | `okx`, `krypto`, `subkonta`, `api`, `db`, `wpisy` |
 | `js/ekrany/krypto.js` | `ekran`, `kartaKrypto()` (Start), `wczytajCeny()`, `odswiez()`, `portfelKrypto()`, `cenyMonet()` | `krypto`, `api`, `db`, `wpisy` |
-| `js/wskazniki.js` | `zCen(dni)` (korytarz, średnie, RSI, zmienność), `altcoiny(top)`, `fundingRoczny`, `ruchKodu(tygodnie)`, `oceny(…)` (słowne podsumowanie) | nic, bez DOM |
+| `js/wskazniki.js` | `zCen(dni)` (korytarz, średnie, RSI, zmienność), `altcoiny(top)`, `fundingRoczny`, `ruchKodu(tygodnie)`, `oceny(…)` (słowne podsumowanie), `poziomy(swiece)` i `probaHistorii(poziomy, prowizja)` (krótki termin) | nic, bez DOM |
+| `js/ekrany/krotko.js` | Analiza → Krótki termin: `krotkoHtml(monety, instrukcja)`, `pobierzSwiece(monety)`, `akcjeKrotko` | `wskazniki`, `krypto`, `api`, `db` |
 | `js/ekrany/wskazniki.js` | zakładka Analiza w Krypto: `analizaHtml(rynek, monety, instrukcja)`, `pobierzAnalize(idy)` | `wskazniki`, `api`, `db` |
 | `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
-| `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników); alerty co 15 minut | `Kod.gs` |
+| `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników), `swiece` (15 min, 1 h, 4 h w EUR); alerty co 15 minut | `Kod.gs` |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 

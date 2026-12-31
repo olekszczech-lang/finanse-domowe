@@ -37,6 +37,7 @@ function krypto_(z, kto) {
   if (z.co === 'wykres') return wykres_(z.moneta, z.dni);
   if (z.co === 'szukaj') return szukaj_(z.tekst);
   if (z.co === 'analiza') return analiza_(z.monety);
+  if (z.co === 'swiece') return { swiece: krotkieSwiece_(z.symbol, z.interwal) };
   if (z.co === 'kurs') return { kurs: kursNbp_(z.waluta, z.data) };
   if (z.co === 'okx') {
     if (!kto.admin) throw new Error('Konto OKX widzi tylko właściciel.');
@@ -163,6 +164,19 @@ function swiece_(od = Date.UTC(2018, 0, 11)) {
   const sciezki = [], jutro = Math.ceil(Date.now() / 864e5) * 864e5;
   for (let po = jutro; po > od; po -= 300 * 864e5) sciezki.push('market/history-candles?instId=BTC-USDT&bar=1Dutc&limit=300&after=' + po);
   return [].concat.apply([], okxPubliczne_(sciezki)).map(s => [Number(s[0]), Number(s[4])]).sort((a, b) => a[0] - b[0]);
+}
+
+/** 1500 ostatnich świec pary z EUR do krótkiego terminu: [[czas, otwarcie, najwyżej, najniżej, zamknięcie]]. Ostatnia jeszcze trwa. */
+function krotkieSwiece_(symbol, interwal) {
+  const ms = { '15m': 9e5, '1H': 36e5, '4H': 144e5 }[interwal];
+  if (!ms || !/^[A-Z0-9]{1,15}$/.test(symbol)) throw new Error('Nieprawidłowe pytanie o świece.');
+  const para = 'bar=' + interwal + '&limit=300&instId=' + symbol + '-EUR', teraz = Date.now(), sciezki = ['market/candles?' + para];
+  for (let i = 0; i < 4; i++) sciezki.push('market/history-candles?' + para + '&after=' + (Math.floor(teraz / ms) - 299 - i * 300) * ms);
+  let strony;
+  try { strony = okxPubliczne_(sciezki); } catch (e) { throw /51001|exist/i.test(e.message) ? new Error('OKX nie ma pary ' + symbol + '/EUR.') : e; }
+  // Świeca, która zamknęła się w trakcie pytania, może przyjść na dwóch stronach.
+  const czasy = {};
+  return [].concat.apply([], strony).map(s => s.slice(0, 5).map(Number)).filter(s => !czasy[s[0]] && (czasy[s[0]] = true)).sort((a, b) => a[0] - b[0]);
 }
 
 function strach_() { return json_('https://api.alternative.me/fng/?limit=31').data.map(d => Number(d.value)); }
