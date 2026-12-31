@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zCen, rsi, altcoiny, fundingRoczny, ruchKodu, oceny } from '../js/wskazniki.js';
+import { zCen, rsi, altcoiny, fundingRoczny, ruchKodu, oceny, poziomy, probaHistorii } from '../js/wskazniki.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const DZIEN = 864e5, blisko = (a, b, d = 1e-6) => assert.ok(Math.abs(a - b) < d, `${a} ≠ ${b}`);
@@ -75,4 +75,28 @@ test('serwer: jedno zepsute źródło nie zabiera reszty, a dane z limitem są p
   const p = pobierz();
   assert.deepEqual([p.lancuch, p.kod], [r.lancuch, r.kod]);
   assert.equal(p.bledy.length, 8);
+});
+
+test('krótki termin: poziomy tylko z zamkniętych świec, próba liczy stop, cel i prowizję', () => {
+  const s = Array.from({ length: 100 }, (_, i) => { const c = i % 2 ? 101 : 99; return [i, c, c, c, c]; });
+  const p = poziomy([...s, [100, 90, 90, 90, 90]]).at(-1);
+  assert.deepEqual([p.cena, p.srodek, p.wejscie, p.wyjscie, p.stop], [90, 100, 98, 102, 96]);
+  assert.equal(poziomy(s.slice(0, 99)), null);
+
+  const w = (o, max, min) => ({ swieca: [0, o, max, min, o], cena: o, wejscie: 98, wyjscie: 102, stop: 96 });
+  const h = probaHistorii([w(100, 101, 99), w(99, 99, 97), w(99, 103, 98), w(99, 99, 97), w(97, 103, 95), w(99, 99, 97)], 0);
+  assert.deepEqual([h.ile, h.zyskowne], [2, 1]);
+  blisko(h.srednio, (102 / 98 + 96 / 98) / 2 - 1);
+  blisko(h.najgorszy, 96 / 98 - 1);
+  blisko(probaHistorii([w(98, 98, 97), w(98, 102, 98)], 0.01).srednio, 102 * 0.99 / (98 * 1.01) - 1);
+  assert.equal(probaHistorii([w(100, 101, 99)], 0).srednio, null);
+});
+
+test('serwer: świece z pięciu stron bez powtórek, nieznana para i złe pytanie', () => {
+  const s = serwer(), pytaj = (symbol, interwal) => s.wywolaj(s.tokeny.wlasciciel, 'krypto', { co: 'swiece', symbol, interwal });
+  s.siec.odpowiedz = url => url.includes('ZLA-') ? { code: '51001', msg: "Instrument ID doesn't exist." } : { code: '0', data: url.includes('/candles') ? [['3', '1', '2', '0.5', '1.5', '9'], ['2', '1', '1', '1', '1']] : [['2', '1', '1', '1', '1'], ['1', '1', '1', '1', '1']] };
+  assert.deepEqual(pytaj('BTC', '1H').swiece, [[1, 1, 1, 1, 1], [2, 1, 1, 1, 1], [3, 1, 2, 0.5, 1.5]]);
+  assert.match(pytaj('ZLA', '1H').blad, /nie ma pary ZLA\/EUR/);
+  assert.equal(pytaj('BTC', '1D').ok, false);
+  assert.equal(pytaj('B&x=1', '1H').ok, false);
 });

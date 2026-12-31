@@ -101,3 +101,39 @@ export function oceny(c, l, strach) {
     wahania: !c ? null : c.zmiennosc.teraz > c.zmiennosc.rok * 1.3 ? 'Duże' : c.zmiennosc.teraz < c.zmiennosc.rok * 0.7 ? 'Małe' : 'Zwykłe',
   };
 }
+
+/**
+ * Skrajne poziomy krótkiego terminu: średnia z 20 zamkniętych świec ± 2 odchylenia, stop kolejne 2 odchylenia niżej.
+ * swiece: [[czas, otwarcie, najwyżej, najniżej, zamknięcie]] rosnąco, ostatnia jeszcze trwa. null, gdy historia jest za krótka.
+ */
+const OKNO = 20, ODCH = 2;
+export function poziomy(swiece) {
+  if (swiece.length < OKNO * 5) return null;
+  const c = swiece.map(s => s[4]);
+  return swiece.slice(OKNO).map((s, j) => {
+    const a = c.slice(j, j + OKNO), sr = srednia(a, OKNO), o = Math.sqrt(a.reduce((w, x) => w + (x - sr) ** 2, 0) / OKNO);
+    return { t: s[0], cena: s[4], swieca: s, srodek: sr, wejscie: sr - ODCH * o, wyjscie: sr + ODCH * o, stop: sr - 2 * ODCH * o };
+  });
+}
+
+/**
+ * Próba na historii: kupno na dolnym poziomie, sprzedaż na górnym albo na stopie. Prowizja to ułamek za jedną stronę.
+ * Gdy w jednej świecy cena sięga stopu i celu, liczy się stop, bo kolejności nie widać. Pozycji jeszcze otwartej nie liczymy.
+ */
+export function probaHistorii(p, prowizja) {
+  const wyniki = [];
+  let wejscie = null, stop;
+  for (const { swieca: [, o, max, min], ...x } of p) {
+    let cena = null;
+    if (wejscie === null) {
+      if (min > x.wejscie) continue;
+      wejscie = Math.min(o, x.wejscie);
+      stop = wejscie - (x.wejscie - x.stop);
+      if (min <= stop) cena = stop;
+    } else if (min <= stop) cena = Math.min(o, stop);
+    else if (max >= x.wyjscie) cena = Math.max(o, x.wyjscie);
+    if (cena !== null) { wyniki.push(cena * (1 - prowizja) / (wejscie * (1 + prowizja)) - 1); wejscie = null; }
+  }
+  const razem = wyniki.reduce((s, w) => s * (1 + w), 1) - 1;
+  return { ile: wyniki.length, zyskowne: wyniki.filter(w => w > 0).length, srednio: wyniki.length ? wyniki.reduce((s, w) => s + w, 0) / wyniki.length : null, najgorszy: Math.min(0, ...wyniki), razem, trzymanie: p.at(-1).cena / p[0].cena - 1 };
+}
