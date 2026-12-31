@@ -8,9 +8,10 @@ import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js'
 import { ikona } from '../ikony.js';
 import { nazwaDnia } from './wpisy.js';
 import { analizaHtml, pobierzAnalize } from './wskazniki.js';
+import { strategie } from './strategie.js';
 import { INSTRUKCJA, kontaGield, kontoOkx, okxHtml, akcjeOkx, pobierzSamo, wczytajStan } from './okx.js';
 
-const ZAKLADKI = [['rynek', 'Rynek'], ['analiza', 'Analiza'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
+const ZAKLADKI = [['rynek', 'Rynek'], ['analiza', 'Analiza'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['strategie', 'Strategie'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
 const OKRESY = [[1, '1 dzień'], [7, '7 dni'], [30, '30 dni'], [365, 'Rok']];
 const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 
@@ -52,8 +53,8 @@ export async function odswiez() {
     const idy = new Set(monety().filter(m => m.obserwowana).map(m => m.id));
     for (const o of wazneOperacje()) for (const id of [o.moneta_id, o.moneta_za_id]) if (id) idy.add(id);
     for (const a of wiersze('KRYPTO_ALERTY')) if (a.status === 'aktywny') idy.add(a.moneta_id);
-    const { czas, usdpln, zmiana, btc, top, monety: lista, alerty } = await wywolaj('krypto', { co: 'rynek', monety: [...idy] });
-    rynek = { czas, usdpln, zmiana, btc, top, monety: lista, alerty };
+    const { czas, usdpln, zmiana, btc, top, monety: lista, alerty, trend } = await wywolaj('krypto', { co: 'rynek', monety: [...idy] });
+    rynek = { czas, usdpln, zmiana, btc, top, monety: lista, alerty, trend };
     await db.zapiszMeta('krypto', rynek);
     blad = '';
     await pobierzSamo(monetaZOkx);
@@ -243,13 +244,16 @@ function portfelHtml() {
 
 // ---------- alerty i PIT ----------
 
-function alertyHtml() {
-  const lista = wiersze('KRYPTO_ALERTY').filter(a => a.status !== 'anulowana'), a = rynek?.alerty;
+function stanAlertow() {
+  const a = rynek?.alerty;
   const dawno = a?.ostatnio && Date.now() - Date.parse(a.ostatnio) > 3600000;
-  const stan = !a ? `<p class="uwaga">Alerty jeszcze nie działają. Włącz je raz w skrypcie Google. <a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></p>`
+  return !a ? `<p class="uwaga">Alerty jeszcze nie działają. Włącz je raz w skrypcie Google. <a href="${INSTRUKCJA}" target="_blank" rel="noopener">Instrukcja</a></p>`
     : `<p class="${a.blad || dawno ? 'uwaga' : 'cichy'}">${a.blad ? 'Ostatnie sprawdzenie nie powiodło się: ' + esc(a.blad) + ' ' : ''}${a.ostatnio ? 'Rynek sprawdzony: ' + esc(new Date(a.ostatnio).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>`;
-  const wybrana = notowanie(alert.moneta);
-  return `<div class="siatka"><section class="karta"><h2>Alerty na Telegramie</h2>${stan}
+}
+
+function alertyHtml() {
+  const lista = wiersze('KRYPTO_ALERTY').filter(a => a.status !== 'anulowana' && !a.strategia_id), wybrana = notowanie(alert.moneta);
+  return `<div class="siatka"><section class="karta"><h2>Alerty na Telegramie</h2>${stanAlertow()}
       ${kto.admin ? przelacznik('Nietypowe ruchy obserwowanych monet', ustawienie('krypto_nietypowe', true), { akcja: 'nietypowe' }) : ''}
       <small>Nietypowy to ruch dużo większy niż zwykłe wahania danej monety z ostatnich dni. O jednej monecie piszę najwyżej raz na dobę w każdą stronę.</small></section>
     <section class="karta"><h2>Nowy próg ceny</h2><form data-akcja="dodajAlert" novalidate autocomplete="off"><label for="kr-amoneta">Moneta</label><select id="kr-amoneta" name="kr_amoneta" data-zmiana="alertMoneta">${opcje(monety().map(m => [m.id, `${m.symbol}, ${m.nazwa}`]), alert.moneta, 'Wybierz')}</select>
@@ -331,11 +335,13 @@ export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null;
 const dodajMonety = lista => zapisz(lista.map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })));
 const zWaluty = (g, kurs) => Math.round(g * kurs);
 
+const planyZakupow = strategie({ rynek: () => rynek, notowanie, symbol, usd, monety, stanAlertow, instrukcja: INSTRUKCJA });
+
 export const ekran = {
   tytul: 'Krypto',
   render() {
     if (Date.now() - proba > 300000) setTimeout(odswiez); // po narysowaniu, nie w trakcie
-    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, analiza: () => analizaHtml(rynek, monety().filter(m => m.obserwowana), INSTRUKCJA), okx: () => okxHtml(cenaZl), portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
+    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, analiza: () => analizaHtml(rynek, monety().filter(m => m.obserwowana), INSTRUKCJA), okx: () => okxHtml(cenaZl), portfel: portfelHtml, strategie: planyZakupow.html, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
   },
   akcje: {
     odswiez() { if (zakladka === 'analiza') pobierzAnalize(monety().filter(m => m.obserwowana).map(m => m.id)); return odswiez(); },
@@ -455,6 +461,7 @@ export const ekran = {
       komunikat(status === 'anulowana' ? 'Anulowano operację' : 'Przywrócono operację', (await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { status } }])).cofnij);
     },
     ...akcjeOkx(monetaZOkx),
+    ...planyZakupow.akcje,
 
     async nietypowe() { await zapiszUstawienie('krypto_nietypowe', !ustawienie('krypto_nietypowe', true)); },
     alertMoneta(el) { alert.moneta = el.value; },

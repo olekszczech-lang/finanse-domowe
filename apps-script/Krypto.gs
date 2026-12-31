@@ -67,7 +67,7 @@ function rynek_(idy) {
     usdpln: g.total_market_cap.pln / g.total_market_cap.usd,
     zmiana: g.market_cap_change_percentage_24h_usd, btc: g.market_cap_percentage.btc,
     top: o[0].map(moneta_), monety: (o[2] || []).map(moneta_),
-    alerty: JSON.parse(klucz_('KRYPTO_STAN') || 'null'),
+    alerty: JSON.parse(klucz_('KRYPTO_STAN') || 'null'), trend: trendAlboNull_(),
   };
 }
 
@@ -158,10 +158,10 @@ function okxPubliczne_(sciezki) {
   });
 }
 
-/** Dzienne zamknięcia BTC od początku notowań na OKX: [[czas, cena w USDT]], po 300 dni na stronę. */
-function swiece_() {
+/** Dzienne zamknięcia BTC, zwykle od początku notowań na OKX: [[czas, cena w USDT]], po 300 dni na stronę. */
+function swiece_(od = Date.UTC(2018, 0, 11)) {
   const sciezki = [], jutro = Math.ceil(Date.now() / 864e5) * 864e5;
-  for (let po = jutro; po > Date.UTC(2018, 0, 11); po -= 300 * 864e5) sciezki.push('market/history-candles?instId=BTC-USDT&bar=1Dutc&limit=300&after=' + po);
+  for (let po = jutro; po > od; po -= 300 * 864e5) sciezki.push('market/history-candles?instId=BTC-USDT&bar=1Dutc&limit=300&after=' + po);
   return [].concat.apply([], okxPubliczne_(sciezki)).map(s => [Number(s[0]), Number(s[4])]).sort((a, b) => a[0] - b[0]);
 }
 
@@ -216,6 +216,21 @@ function zapamietane_(wlasciwosc, godzin, zadania, bledy) {
 
 // ---------- alerty ----------
 
+/** Trend do strategii: ile dni z rzędu bitcoin zamknął się powyżej średniej z 200 dni. Liczy się raz na dobę, z zakończonych dni. */
+function trend_() {
+  const dzien = Math.floor(Date.now() / 864e5), stary = JSON.parse(klucz_('KRYPTO_TREND') || 'null');
+  if (stary && stary.dzien === dzien) return stary;
+  const ceny = swiece_((dzien - 500) * 864e5).filter(d => d[0] < dzien * 864e5);
+  if (ceny.length < 400 || ceny[ceny.length - 1][0] !== (dzien - 1) * 864e5) throw new Error('OKX nie oddał wszystkich cen do trendu.');
+  const srednia = i => ceny.slice(i - 199, i + 1).reduce((s, d) => s + d[1], 0) / 200, o = ceny.length - 1;
+  let nad = 0;
+  while (o - nad >= 199 && ceny[o - nad][1] > srednia(o - nad)) nad++;
+  const t = { dzien: dzien, nad: nad, cena: ceny[o][1], srednia: srednia(o) };
+  wlasciwosci_().setProperty('KRYPTO_TREND', JSON.stringify(t));
+  return t;
+}
+function trendAlboNull_() { try { return trend_(); } catch (e) { return null; } }
+
 /** Uruchamiane co 15 minut. Błąd trafia do aplikacji, bo o cichej awarii nikt by się nie dowiedział. */
 function sprawdzKrypto() {
   const stan = JSON.parse(klucz_('KRYPTO_STAN') || '{}');
@@ -231,7 +246,15 @@ function sprawdzAlerty_() {
   if (idy.length) coingecko_(['coins/markets?vs_currency=usd&sparkline=true&price_change_percentage=1h,24h,7d,30d&per_page=250&ids=' + poprawneIdy_(idy).join(',')])[0]
     .map(moneta_).forEach(m => { monety[m.id] = m; });
 
-  const trafione = progi.filter(a => { const m = monety[a.moneta_id]; return m && m.cena !== null && (a.rodzaj === 'powyzej' ? m.cena >= a.prog : m.cena <= a.prog); });
+  // Awaria źródła trendu nie może zatrzymać alertów cenowych.
+  let trend = null, bladTrendu = '';
+  if (progi.some(a => a.rodzaj === 'trend')) try { trend = trend_(); } catch (e) { bladTrendu = e.message; }
+  const trafione = progi.filter(a => {
+    if (a.rodzaj === 'termin') return a.termin <= dzis_();
+    if (a.rodzaj === 'trend') return trend && trend.nad >= a.tygodnie * 7;
+    const m = monety[a.moneta_id];
+    return m && m.cena !== null && (a.rodzaj === 'powyzej' ? m.cena >= a.prog : m.cena <= a.prog);
+  });
   // Ten sam ruch zostaje „nietypowy” przez wiele godzin, więc o jednej monecie i kierunku pisze raz na dobę.
   const wyslane = JSON.parse(klucz_('KRYPTO_WYSLANE') || '{}');
   Object.keys(wyslane).forEach(k => { if (teraz - wyslane[k] > 864e5) delete wyslane[k]; });
@@ -242,15 +265,22 @@ function sprawdzAlerty_() {
     return true;
   });
 
-  const wiersze = trafione.map(a => '🔔 ' + monety[a.moneta_id].symbol + ' ' + usd_(monety[a.moneta_id].cena) + ': ' + (a.rodzaj === 'powyzej' ? 'powyżej ' : 'poniżej ') + usd_(a.prog))
+  const nazwy = trafione.some(a => a.strategia_id) ? karta_('STRATEGIE').poId : {};
+  const wiersze = trafione.filter(a => a.strategia_id).map(a => sygnal_(a, (nazwy[a.strategia_id] || {}).nazwa, monety[a.moneta_id]))
+    .concat(trafione.filter(a => !a.strategia_id).map(a => '🔔 ' + monety[a.moneta_id].symbol + ' ' + usd_(monety[a.moneta_id].cena) + ': ' + (a.rodzaj === 'powyzej' ? 'powyżej ' : 'poniżej ') + usd_(a.prog)))
     .concat(ruchy.map(m => (m.nietypowe.zmiana > 0 ? '📈 ' : '📉 ') + m.symbol + ' ' + usd_(m.cena) + ': nietypowy ruch ' + procent_(m.nietypowe.zmiana) + (m.nietypowe.godzin === 1 ? ' w godzinę' : ' w 24 godziny')));
   if (wiersze.length) telegram_('sendMessage', { chat_id: klucz_('TELEGRAM_CZAT'), text: wiersze.join('\n') + '\n\nCeny: CoinGecko' });
   wlasciwosci_().setProperty('KRYPTO_WYSLANE', JSON.stringify(wyslane));
   // Próg działa raz. W aplikacji można go włączyć ponownie.
   if (trafione.length) zapisz_(trafione.map(a => ({ tabela: 'KRYPTO_ALERTY', id: a.id, pola: { status: 'wyslany', wyslano: new Date(teraz).toISOString() } })), { osoba_id: WLASCICIEL, admin: true });
-  wlasciwosci_().setProperty('KRYPTO_STAN', JSON.stringify({ ostatnio: new Date(teraz).toISOString(), blad: '' }));
+  wlasciwosci_().setProperty('KRYPTO_STAN', JSON.stringify({ ostatnio: new Date(teraz).toISOString(), blad: bladTrendu }));
 }
 
+function sygnal_(a, nazwa, m) {
+  const powod = a.rodzaj === 'termin' ? 'minął termin. Zdecyduj, co z niewydaną resztą.'
+    : a.rodzaj === 'trend' ? 'bitcoin od ' + a.tygodnie * 7 + ' dni jest powyżej średniej z 200 dni.' : m.symbol + ' ' + usd_(m.cena) + ', próg ' + usd_(a.prog) + '.';
+  return '🎯 ' + (nazwa || 'Strategia') + ': ' + powod + (a.rodzaj === 'termin' ? '' : ' W planie zakup za ' + (a.kwota ? (a.kwota / 100).toFixed(2).replace('.', ',') + ' zł.' : 'całą resztę.'));
+}
 const usd_ = c => (c >= 1 ? c.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ' ') : String(Number(c.toPrecision(4)))).replace('.', ',') + ' $';
 const procent_ = z => (z > 0 ? '+' : '−') + Math.abs(z).toFixed(1).replace('.', ',') + '%';
 
