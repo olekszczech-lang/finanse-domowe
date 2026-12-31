@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liczba, portfel, stanKonta, podatek, zKarty, zOkx, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
+import { liczba, portfel, stanKonta, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../js/krypto.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const o = (rodzaj, data, pola) => ({ rodzaj, data, konto_id: 'k', status: 'zapisana', ...pola });
@@ -71,17 +71,6 @@ test('zakupy kartą krypto: zwrot odejmuje, przelew i inne konta nie, ręczna p�
   assert.equal(podatek([...op, ...platnosci])[0].przychod, 1000 + 500 - 200 + 700 + 40);
 });
 
-test('transakcje OKX: prowizja w monecie i w walucie', () => {
-  const id = s => s.toLowerCase(), t = { data: '2026-01-02', czas: '2026-01-02T10:00:00Z' };
-  const kupno = zOkx({ ...t, para: 'BTC-EUR', strona: 'buy', cena: 100, ilosc: 1, prowizja: -0.01, waluta_prowizji: 'BTC', kurs: 4 }, 'k', id);
-  assert.deepEqual([kupno.rodzaj, kupno.ilosc, kupno.kwota, kupno.kwota_prowizji], ['kupno', 0.99, 40000, 0]);
-  const sprzedaz = zOkx({ ...t, para: 'BTC-EUR', strona: 'sell', cena: 100, ilosc: 1, prowizja: -1, waluta_prowizji: 'EUR', kurs: 4 }, 'k', id);
-  assert.deepEqual([sprzedaz.rodzaj, sprzedaz.ilosc, sprzedaz.kwota, sprzedaz.kwota_prowizji], ['sprzedaz', 1, 40000, 400]);
-  const zamiana = zOkx({ ...t, para: 'BTC-USDC', strona: 'sell', cena: 100, ilosc: 1, prowizja: -1, waluta_prowizji: 'USDC', kurs: null }, 'k', id);
-  assert.deepEqual([zamiana.moneta_id, zamiana.ilosc, zamiana.moneta_za_id, zamiana.ilosc_za], ['usdc', 99, 'btc', 1]);
-  assert.throws(() => zOkx({ ...t, para: 'BTC-USDC', strona: 'buy', cena: 1, ilosc: 1, prowizja: -1, waluta_prowizji: 'OKB' }, 'k', id), /OKB/);
-});
-
 test('dziennik CSV: przecinek dziesiętny, małe ilości bez zapisu 1e-8', () => {
   const w = dziennikCsv([o('kupno', '2026-01-01', { moneta_id: 'x', ilosc: 1e-8, kwota: 1234 })], i => i ?? '').split('\r\n')[1];
   assert.match(w, /"0,00000001".*"12,34"/);
@@ -138,10 +127,11 @@ test('OKX: tylko odczyt, tylko właściciel, kurs NBP z dnia przed transakcją',
     assert.equal(opcje.method, undefined, 'tylko GET');
     if (url.includes('account/balance')) return { code: '0', data: [{ details: [{ ccy: 'BTC', eq: '1' }] }] };
     if (url.includes('asset/balances')) return { code: '0', data: [{ ccy: 'BTC', bal: '0.5' }, { ccy: 'ETH', bal: '0' }] };
-    return { code: '0', data: [{ billId: '7', instId: 'BTC-EUR', side: 'buy', fillPx: '10', fillSz: '2', fee: '-0.1', feeCcy: 'BTC', ts: String(Date.parse('2026-03-01T23:30:00Z')) }] };
+    if (url.includes('bills-archive')) return { code: '0', data: [{ billId: '7', ccy: 'BTC', balChg: '0.1', bal: '1', type: '2', ordId: '1234567890123456789', ts: String(Date.parse('2026-03-01T23:30:00Z')) }, { billId: '6', ccy: 'BTC', balChg: '0', type: '2', ts: '1' }] };
+    return { code: '0', data: [] };
   };
   const r = s.wywolaj(s.tokeny.wlasciciel, 'krypto', { co: 'okx' });
-  assert.deepEqual([r.salda, r.transakcje[0].data, r.transakcje[0].kurs], [{ BTC: 1.5 }, '2026-03-02', 4.2]);
+  assert.deepEqual([r.salda, r.ruchy.map(x => [x.id, x.zlecenie, x.data, x.kurs])], [{ BTC: 1.5 }, [['handel:7', '1234567890123456789', '2026-03-02', 4.2]]]);
   assert.ok(adresy.some(a => a.endsWith('/eur/2026-02-20/2026-03-01/?format=json')));
   assert.equal(s.wywolaj(s.tokeny.partner, 'krypto', { co: 'okx' }).ok, false);
 });

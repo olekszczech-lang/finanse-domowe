@@ -38,14 +38,14 @@ function krypto_(z, kto) {
   if (z.co === 'kurs') return { kurs: kursNbp_(z.waluta, z.data) };
   if (z.co === 'okx') {
     if (!kto.admin) throw new Error('Konto OKX widzi tylko właściciel.');
-    if (z.od !== undefined && !(Number.isInteger(z.od) && z.od >= 0)) throw new Error('Nieprawidłowa data.');
+    if ([z.od, z.od_handel].some(od => od !== undefined && !(Number.isInteger(od) && od >= 0))) throw new Error('Nieprawidłowa data.');
     const kursy = {}, bledy = [];
     // Jedno niedostępne źródło nie może zabrać pozostałych, ale aplikacja musi o nim wiedzieć.
     const proba = (nazwa, f) => { try { return f(); } catch (e) { bledy.push(nazwa + ': ' + e.message); return []; } };
     return {
-      salda: saldaOkx_(), transakcje: transakcjeOkx_(kursy),
+      salda: saldaOkx_(),
       earn: proba('Earn', earnOkx_).concat(proba('Staking', stakingOkx_)),
-      ruchy: proba('Historia konta', () => kasaOkx_(z.od || 0, kursy)).concat(proba('Wymiany', () => zamianyOkx_(z.od || 0, kursy))),
+      ruchy: proba('Historia konta', () => kasaOkx_(z.od || 0, kursy)).concat(proba('Wymiany', () => zamianyOkx_(z.od || 0, kursy)), proba('Konto handlowe', () => handelOkx_(z.od_handel || 0, kursy))),
       bledy: bledy,
     };
   }
@@ -212,6 +212,12 @@ function kasaOkx_(od, kursy) {
     Object.assign(chwila_(b.ts, kursy), { id: 'kasa:' + b.billId, zrodlo: 'kasa', symbol: b.ccy, ilosc: Number(b.balChg), stan_po: Number(b.bal), typ_okx: Number(b.type) }));
 }
 
+/** Konto handlowe z 3 miesięcy, bo tyle oddaje OKX. Tu widać zakupy, bo wpłata przechodzi na nie przed zakupem. */
+function handelOkx_(od, kursy) {
+  return stronyOkx_('/api/v5/account/bills-archive?limit=100', 'billId', od).filter(b => Number(b.balChg)).map(b =>
+    Object.assign(chwila_(b.ts, kursy), { id: 'handel:' + b.billId, zrodlo: 'handel', symbol: b.ccy, ilosc: Number(b.balChg), stan_po: Number(b.bal), typ_okx: Number(b.type), zlecenie: b.ordId || null }));
+}
+
 /** Wymiany z przycisku „Konwertuj”: symbol to moneta otrzymana, symbol_za oddana. */
 function zamianyOkx_(od, kursy) {
   return stronyOkx_('/api/v5/asset/convert/history?limit=100', 'ts', od).filter(w => w.state === 'fullyFilled').map(w => {
@@ -256,21 +262,6 @@ function cenyOkx_(pytania) {
     });
   }
   return ceny;
-}
-
-/** Transakcje spot z 3 miesięcy, bo tyle oddaje OKX. Kwoty w walucie dostają kurs NBP. */
-function transakcjeOkx_(kursy) {
-  const lista = [];
-  for (let po = '', strona = 0; strona < 20; strona++) {
-    const paczka = okx_('/api/v5/trade/fills-history?instType=SPOT&limit=100' + (po ? '&after=' + po : ''));
-    paczka.forEach(t => {
-      const data = Utilities.formatDate(new Date(Number(t.ts)), 'Europe/Warsaw', 'yyyy-MM-dd'), waluta = t.instId.split('-')[1];
-      lista.push({ id: t.billId, para: t.instId, strona: t.side, cena: Number(t.fillPx), ilosc: Number(t.fillSz), prowizja: Number(t.fee), waluta_prowizji: t.feeCcy, data: data, czas: new Date(Number(t.ts)).toISOString(), kurs: WALUTY.indexOf(waluta) >= 0 ? kursDnia_(waluta, data, kursy) : null });
-    });
-    if (paczka.length < 100) return lista;
-    po = paczka[paczka.length - 1].billId;
-  }
-  throw new Error('OKX oddał ponad 2000 transakcji. Wczytaj je z pliku.');
 }
 
 // ---------- drobne ----------

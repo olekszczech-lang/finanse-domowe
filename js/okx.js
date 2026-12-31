@@ -14,18 +14,29 @@ const RODZAJ = Object.fromEntries(Object.entries({
 const INNE = new Set([13, 20, 21, 22, 23, 47, 68, 72, 73, 74, 77, 78, 84, 118, 124, 132, 133, 134, 135, 138, 146, 150, 152, 160, 161, 162, 163, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 185, 187, 189, 195, 196, 197, 198, 199,
   202, 203, 204, 205, 207, 208, 209, 210, 212, 215, 217, 218, 220, 221, 222, 223, 225, 226, 227, 228, 233, 240, 241, 242, 243, 249, 250, 251, 252, 263, 265, 266, 270, 271, 284, 285, 286, 287, 288, 289, 299, 303, 311, 313, 314, 315, 328, 330, 331, 332, 333, 345, 346, 347, 351, 361, 372, 373, 476, 477, 518]);
 
-const ms = r => Date.parse(r.czas), zblizone = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 1e-6;
+const ms = r => Date.parse(r.czas), zblizone = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 1e-3;
+
+/** Zlecenie zrealizowane po kawałku ma wiele wierszy konta handlowego → jeden na każdą walutę. Przelewy (typ 1) odpadają wcześniej. */
+function zlecenia(handel) {
+  const razem = new Map();
+  for (const r of handel) {
+    const klucz = r.zlecenie ? r.zlecenie + r.symbol : r.id, jest = razem.get(klucz);
+    if (jest) jest.ilosc = bezSzumu(jest.ilosc + r.ilosc);
+    else razem.set(klucz, { ...r, id: r.zlecenie ? 'zlecenie:' + r.zlecenie : r.id });
+  }
+  return [...razem.values()];
+}
 
 /**
  * Wiersze OKX_RUCHY → [{ id, co, data, czas, kurs, symbol, ilosc, symbol_za?, ilosc_za?, typ_okx? }] od najstarszego, ilości dodatnie.
- * co: wplata, wyplata, zakup (każda wymiana), pay, zpay, earn, zearn, nagroda, handlowe, inne.
- * Przelew do OKX Pay ma kod, którego dokumentacja nie podaje, więc Pay to stablecoin z nieopisanym kodem.
+ * co: wplata, wyplata, zakup (każda wymiana), pay, zpay, earn, zearn, nagroda, handlowe, bezceny (zakup bez drugiej strony), inne.
+ * Przelew do OKX Pay ma kod, którego dokumentacja nie podaje (w praktyce 325), więc Pay to stablecoin z nieopisanym kodem.
  */
 export function zdarzenia(ruchy) {
-  const lista = [...ruchy].sort((a, b) => ms(a) - ms(b)), zamiany = lista.filter(r => r.zrodlo === 'zamiana'), kasa = lista.filter(r => r.zrodlo === 'kasa');
-  const nieznany = r => !RODZAJ[r.typ_okx] && !INNE.has(r.typ_okx) && !HANDEL.includes(r.typ_okx);
-  const para = (a, b) => a.symbol !== b.symbol && Math.abs(ms(a) - ms(b)) <= 120000
-    && (HANDEL.includes(a.typ_okx) && HANDEL.includes(b.typ_okx) || nieznany(a) && nieznany(b) && (WALUTY.includes(a.symbol) || WALUTY.includes(b.symbol)));
+  const lista = [...ruchy].sort((a, b) => ms(a) - ms(b)), zamiany = lista.filter(r => r.zrodlo === 'zamiana'), kasa = [...lista.filter(r => r.zrodlo === 'kasa'), ...zlecenia(lista.filter(r => r.zrodlo === 'handel' && r.typ_okx !== 1))];
+  const nieznany = r => r.zrodlo === 'kasa' && !RODZAJ[r.typ_okx] && !INNE.has(r.typ_okx) && !HANDEL.includes(r.typ_okx);
+  const para = (a, b) => a.zrodlo === b.zrodlo && a.symbol !== b.symbol && (a.zrodlo === 'handel' ? (a.zlecenie || null) === (b.zlecenie || null) && (a.zlecenie || Math.abs(ms(a) - ms(b)) <= 120000) : Math.abs(ms(a) - ms(b)) <= 120000
+    && (HANDEL.includes(a.typ_okx) && HANDEL.includes(b.typ_okx) || nieznany(a) && nieznany(b) && (WALUTY.includes(a.symbol) || WALUTY.includes(b.symbol))));
   const uzyte = new Set(), wynik = zamiany.map(({ zrodlo, ...z }) => ({ ...z, co: 'zakup' }));
   const pary = kasa.filter(r => r.ilosc > 0).flatMap(plus => kasa.filter(r => r.ilosc < 0 && para(plus, r)).map(minus => ({ plus, minus, ile: Math.abs(ms(plus) - ms(minus)) }))).sort((a, b) => a.ile - b.ile);
   for (const { plus, minus } of pary) {
@@ -38,7 +49,7 @@ export function zdarzenia(ruchy) {
   }
   for (const r of kasa) {
     if (uzyte.has(r)) continue;
-    const co = RODZAJ[r.typ_okx] || (nieznany(r) && STABLE.includes(r.symbol) ? (r.ilosc < 0 ? 'pay' : 'zpay') : 'inne');
+    const co = r.zrodlo === 'kasa' && (RODZAJ[r.typ_okx] || (HANDEL.includes(r.typ_okx) && r.ilosc > 0 && !WALUTY.includes(r.symbol) && 'bezceny')) || (nieznany(r) && STABLE.includes(r.symbol) ? (r.ilosc < 0 ? 'pay' : 'zpay') : 'inne');
     wynik.push({ id: r.id, data: r.data, czas: r.czas, kurs: r.kurs, symbol: r.symbol, ilosc: Math.abs(r.ilosc), minus: r.ilosc < 0, typ_okx: r.typ_okx, co });
   }
   return wynik.sort((a, b) => ms(a) - ms(b));

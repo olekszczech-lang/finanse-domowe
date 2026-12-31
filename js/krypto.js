@@ -100,19 +100,6 @@ export function podatek(operacje) {
   });
 }
 
-/** Transakcja z OKX → pola operacji. `idMonety(symbol)` zwraca id albo rzuca błąd, gdy moneta jest nieznana. */
-export function zOkx(t, konto_id, idMonety) {
-  const [baza, kwotowana] = t.para.split('-'), prowizja = -t.prowizja; // OKX podaje opłatę ze znakiem minus
-  if (prowizja && ![baza, kwotowana].includes(t.waluta_prowizji)) throw new Error(`prowizja w ${t.waluta_prowizji}`);
-  const wBazie = t.waluta_prowizji === baza ? prowizja : 0, wKwotowanej = t.waluta_prowizji === kwotowana ? prowizja : 0;
-  const wartosc = t.cena * t.ilosc, kupno = t.strona === 'buy', zl = x => Math.round(x * t.kurs * 100);
-  const wspolne = { konto_id, data: t.data, dodano: t.czas, status: 'zapisana', moneta_id: idMonety(baza), ilosc: bezSzumu(kupno ? t.ilosc - wBazie : t.ilosc + wBazie) };
-  if (t.kurs) return { ...wspolne, rodzaj: kupno ? 'kupno' : 'sprzedaz', kwota: zl(wartosc), kwota_prowizji: Math.max(0, zl(wKwotowanej)), waluta: kwotowana, kurs: t.kurs };
-  const druga = idMonety(kwotowana), ile = bezSzumu(kupno ? wartosc + wKwotowanej : wartosc - wKwotowanej);
-  return kupno ? { ...wspolne, rodzaj: 'zamiana', moneta_za_id: druga, ilosc_za: ile }
-    : { ...wspolne, rodzaj: 'zamiana', moneta_id: druga, ilosc: ile, moneta_za_id: wspolne.moneta_id, ilosc_za: wspolne.ilosc };
-}
-
 /**
  * Czego brakuje do PIT-38: [{ co: 'zakup', moneta_id, ilosc } | { co: 'konto', moneta_id, ilosc, konto_id } | { co: 'kwota', operacja }].
  * zakup: wydano więcej monet, niż kupiono. konto: razem się zgadza, ale na tej giełdzie nie ma historii. kwota: operacja za pieniądze bez kwoty albo kursu.

@@ -16,7 +16,18 @@ test('OKX: wpłata, dwa zakupy, Pay i Earn z historii konta', () => {
 test('OKX: ta sama wymiana z dwóch źródeł liczy się raz, a nieznany lub nieużywany ruch niczego nie zapisuje', () => {
   const zamiana = { id: 'z', zrodlo: 'zamiana', data: '2026-03-02', czas: '2026-03-02T10:05:20.000Z', kurs: 4, symbol: 'USDG', ilosc: 104, symbol_za: 'EUR', ilosc_za: 100 };
   assert.deepEqual(zdarzenia([...DROGA, zamiana]).filter(z => z.co === 'zakup').map(z => z.id), ['z', '5']);
-  assert.deepEqual(zdarzenia([kasa('a', 0, 'BTC', -1, 999), kasa('b', 1, 'USDG', -5, 160), kasa('c', 2, 'USDG', 5, 200)]).map(z => z.co), ['inne', 'inne', 'inne']);
+  assert.deepEqual(zdarzenia([kasa('a', 0, 'BTC', -1, 999), kasa('b', 1, 'USDG', -5, 160), kasa('c', 2, 'USDG', 5, 200)]).map(z => z.co), ['inne', 'inne', 'bezceny']);
+});
+
+test('OKX: zakupy na koncie handlowym, zlecenie w kawałkach to jeden zakup, a wymiana z dwóch źródeł liczy się raz', () => {
+  const h = (id, minuta, symbol, ilosc, typ_okx, zlecenie) => ({ ...kasa(id, minuta, symbol, ilosc, typ_okx), zrodlo: 'handel', zlecenie });
+  const ruchy = [kasa('1', 0, 'EUR', 300, 1), kasa('2', 0, 'EUR', -300, 131), h('h1', 0, 'EUR', 300, 1), h('h2', 5, 'EUR', -100, 30), h('h3', 5, 'USDG', 104, 30), h('h4', 6, 'USDG', -104, 1), kasa('3', 6, 'USDG', 104, 130), kasa('4', 6, 'USDG', -104, 325),
+    h('h5', 7, 'EUR', -50, 2, 'z'), h('h6', 7, 'BTC', 0.001, 2, 'z'), h('h7', 20, 'EUR', -150, 2, 'z'), h('h8', 20, 'BTC', 0.003, 2, 'z'), kasa('5', 21, 'BTC', 0.004, 130), kasa('6', 21, 'BTC', -0.004, 75)];
+  const zakupy = l => zdarzenia(l).filter(z => z.co === 'zakup').map(z => [z.id, z.symbol, z.ilosc, z.symbol_za, z.ilosc_za]);
+  assert.deepEqual(zakupy(ruchy), [['h3', 'USDG', 104, 'EUR', 100], ['zlecenie:z', 'BTC', 0.004, 'EUR', 200]]);
+  assert.deepEqual(zdarzenia(ruchy).map(z => z.co), ['wplata', 'handlowe', 'zakup', 'handlowe', 'pay', 'zakup', 'handlowe', 'earn']);
+  const zamiana = { ...kasa('z1', 5, 'USDG', 104.01), zrodlo: 'zamiana', symbol_za: 'EUR', ilosc_za: 100 };
+  assert.deepEqual(zakupy([...ruchy, zamiana]).map(z => z[0]), ['z1', 'zlecenie:z']);
 });
 
 test('OKX: koszt wobec ceny giełdowej, Pay wychodzi z portfela bez zysku i bez PIT', () => {
