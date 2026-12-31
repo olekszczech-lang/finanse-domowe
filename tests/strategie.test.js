@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stanStrategii, wolneZakupy, propozycja } from '../js/strategie.js';
+import { stanStrategii, wolneOperacje, propozycja, propozycjaSprzedazy } from '../js/strategie.js';
 import { serwer } from './arkusz-na-niby.js';
 
 const DZIEN = 864e5, s = { id: 's', moneta_id: 'btc', kwota: 100000 };
@@ -10,9 +10,22 @@ test('strategia: liczą się tylko zaliczone i ważne zakupy, z prowizją', () =
   const op = [kupno('a', 39000, { strategia_id: 's', kwota_prowizji: 1000 }), kupno('b', 5000, { strategia_id: 's', status: 'anulowana' }), kupno('c', 7000, { data: '2026-02-01' }), kupno('d', 7000), kupno('e', 1, { moneta_id: 'eth' }), kupno('f', 1, { strategia_id: 'inna' })];
   const x = stanStrategii(s, op, 5000);
   assert.deepEqual([x.wydane, x.zostalo, x.ponad, x.srednia, x.wartosc], [40000, 60000, 0, 400000, 50000]);
-  assert.deepEqual(wolneZakupy(s, op).map(o => o.id), ['c', 'd']);
+  assert.deepEqual(wolneOperacje(s, op).map(o => o.id), ['c', 'd']);
   assert.deepEqual([stanStrategii({ ...s, kwota: 30000 }, op, null)].map(y => [y.zostalo, y.ponad, y.wartosc]), [[0, 10000, null]]);
   assert.equal(stanStrategii(s, [], 1).srednia, null);
+});
+
+test('strategia: sprzedaż zmniejsza ilość i wchodzi do wyniku, ale nie zwraca pieniędzy do planu', () => {
+  const op = [kupno('a', 60000, { strategia_id: 's', ilosc: 0.3 }), kupno('b', 30000, { strategia_id: 's', rodzaj: 'sprzedaz', kwota_prowizji: 500 })];
+  const x = stanStrategii(s, op, 2500);
+  assert.deepEqual([x.ilosc, x.zostalo, x.odzyskane, x.srednia, x.wartosc, x.wynik], [0.2, 40000, 29500, 200000, 50000, 19500]);
+  assert.equal(stanStrategii(s, [...op, kupno('c', 1, { strategia_id: 's', rodzaj: 'sprzedaz', ilosc: 0.2 })], 1).ilosc, 0);
+});
+
+test('przykładowa sprzedaż: termin miesiąc przed potrzebą, a gdy to już minęło, w dniu potrzeby', () => {
+  assert.deepEqual(propozycjaSprzedazy(50000, '2027-03-31', '2026-12-31').map(p => p.prog || p.termin), [60000, 42500, '2027-02-28']);
+  assert.equal(propozycjaSprzedazy(1, '2027-01-20', '2026-12-31')[2].termin, '2027-01-20');
+  assert.equal(propozycjaSprzedazy(1, null, '2026-12-31')[2].termin, '2027-06-30');
 });
 
 test('przykładowe sygnały dają razem całą resztę, a termin mieści się w miesiącu', () => {
@@ -56,4 +69,23 @@ test('serwer: spadek, trend i termin wysyłają się raz, a awaria trendu nie za
   assert.equal(srv.telegram.wyslane.length, 2);
   assert.match(srv.telegram.wyslane[1].text, /Plan: bitcoin od 21 dni.*całą resztę\.\n🎯 Plan: minął termin/);
   assert.deepEqual([status('trend'), status('termin')], ['wyslany', 'wyslany']);
+});
+
+test('serwer: sygnały sprzedaży przy zysku i trendzie w dół', () => {
+  const srv = serwer(), dzis = Math.floor(Date.now() / DZIEN);
+  srv.wlasc.set('TELEGRAM_CZAT', '1'); srv.wlasc.set('TELEGRAM_TOKEN', 't');
+  srv.siec.odpowiedz = url => {
+    if (!url.includes('history-candles')) return [{ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', current_price: 120 }];
+    const po = Number(url.split('after=')[1]) / DZIEN;
+    return { code: '0', data: Array.from({ length: 300 }, (_, i) => po - 1 - i).map(d => [String(d * DZIEN), '', '', '', dzis - d <= 14 ? '90' : '100']) };
+  };
+  const wspolne = { strategia_id: 'st', moneta_id: 'bitcoin', status: 'aktywny', co: 'sprzedaj' };
+  const zmiany = [['STRATEGIE', 'st', { nazwa: 'Plan' }], ['KRYPTO_ALERTY', 'zysk', { ...wspolne, rodzaj: 'powyzej', prog: 120, procent: 50 }], ['KRYPTO_ALERTY', 'dol', { ...wspolne, rodzaj: 'trend', tygodnie: 2, procent: 100 }],
+    ['KRYPTO_ALERTY', 'dalej', { ...wspolne, rodzaj: 'trend', tygodnie: 3, procent: 100 }], ['KRYPTO_ALERTY', 'gora', { ...wspolne, co: 'kup', rodzaj: 'trend', tygodnie: 1 }]].map(([tabela, id, pola]) => ({ tabela, id, pola }));
+  assert.deepEqual(srv.wywolaj(srv.tokeny.wlasciciel, 'zapisz', { zmiany }).bledy, []);
+  srv.g.sprawdzKrypto();
+  const { text } = srv.telegram.wyslane[0], poId = srv.g.karta_('KRYPTO_ALERTY').poId;
+  assert.match(text, /BTC 120,00 \$, próg 120,00 \$\. W planie sprzedaż: 50% monet\./);
+  assert.match(text, /od 14 dni jest poniżej średniej z 200 dni\. W planie sprzedaż: wszystkie monety\./);
+  assert.deepEqual(['zysk', 'dol', 'dalej', 'gora'].map(id => poId[id].status), ['wyslany', 'wyslany', 'aktywny', 'aktywny']);
 });
