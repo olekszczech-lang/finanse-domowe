@@ -150,7 +150,7 @@ test('sprawdzGieldy: brak zgody przerywa próbę, a niedziałające źródło ty
   assert.throws(() => s.g.sprawdzGieldy(), /Brak zgody/);
   s.siec.brakZgody = false;
   s.g.sprawdzGieldy();
-  assert.deepEqual(s.log.slice(-4).map(l => / OK/.test(l)), [true, true, true, false]);
+  assert.deepEqual(s.log.slice(-5).map(l => / OK/.test(l)), [true, true, true, false, false]);
 });
 
 test('kontrola przed PIT-38: brak zakupu, brak historii na giełdzie i kwota bez kursu', () => {

@@ -92,6 +92,7 @@ export const INSTRUKCJE = {
   ] },
   krypto: { tytul: 'Krypto', kroki: [
     ['Rynek', 'Wyszukaj monetę i dodaj ją do obserwowanych. Po dotknięciu monety zobaczysz wykres i szczegóły. Dotknij wykresu, żeby odczytać cenę z danej chwili.'],
+    ['Analiza', 'Pokazuje, czy bitcoin jest tani na tle historii, w którą stronę idzie, jakie są nastroje i czy projekty obserwowanych monet się rozwijają. Pod każdym wskaźnikiem jest „Jak to czytać”. Dane z łańcucha BTC są sprzed 7 dni, bo tyle oddaje darmowe źródło. To opis rynku, a nie porada, żeby kupić albo sprzedać.'],
     ['Portfel', 'Dodawaj operacje: kupno, sprzedaż, płatność kartą, zamianę i nagrodę. Z nich liczy się średnia cena i wynik. Najpierw dodaj monetę w zakładce Rynek.'],
     ['Przeniesienie między giełdami', 'Gdy wysyłasz monety na inną giełdę, dodaj „Przeniesienie między giełdami”: ile wysłano i ile dotarło. Koszt zakupu zostaje, a do PIT-38 nic nie trafia. Nie zapisuj tego jako sprzedaży i kupna.'],
     ['OKX', 'Pobiera wpłaty, zakupy, przelewy do Pay i Earn samo, najwyżej raz na godzinę. Najpierw wybierz „Oddziel OKX Pay”: wydatki kartą zostaną na Pay, a monety i oszczędności na OKX. Przelew do Pay zapisze się jako przelew własny. Zakupy starsze niż 3 miesiące dopisz w Portfelu, bo OKX ich nie oddaje. Wymaga klucza tylko do odczytu.'],

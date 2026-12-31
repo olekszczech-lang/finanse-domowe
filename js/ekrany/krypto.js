@@ -7,9 +7,10 @@ import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { nazwaDnia } from './wpisy.js';
+import { analizaHtml, pobierzAnalize } from './wskazniki.js';
 import { INSTRUKCJA, kontaGield, kontoOkx, okxHtml, akcjeOkx, pobierzSamo, wczytajStan } from './okx.js';
 
-const ZAKLADKI = [['rynek', 'Rynek'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
+const ZAKLADKI = [['rynek', 'Rynek'], ['analiza', 'Analiza'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
 const OKRESY = [[1, '1 dzień'], [7, '7 dni'], [30, '30 dni'], [365, 'Rok']];
 const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 
@@ -334,10 +335,10 @@ export const ekran = {
   tytul: 'Krypto',
   render() {
     if (Date.now() - proba > 300000) setTimeout(odswiez); // po narysowaniu, nie w trakcie
-    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, okx: () => okxHtml(cenaZl), portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
+    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, analiza: () => analizaHtml(rynek, monety().filter(m => m.obserwowana), INSTRUKCJA), okx: () => okxHtml(cenaZl), portfel: portfelHtml, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
   },
   akcje: {
-    odswiez,
+    odswiez() { if (zakladka === 'analiza') pobierzAnalize(monety().filter(m => m.obserwowana).map(m => m.id)); return odswiez(); },
     zakladka(el) { zakladka = el.dataset.wartosc; f = null; },
     otworz(el) {
       const klucz = el.dataset.lista + el.dataset.id;

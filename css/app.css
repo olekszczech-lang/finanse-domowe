@@ -310,3 +310,25 @@ body:has(#dodaj) #komunikat{bottom:auto;top:calc(12px + env(safe-area-inset-top)
 .cel-postep{display:flex;align-items:center;gap:10px}
 .cel-nowy{min-height:150px;border-radius:22px;background:none;box-shadow:inset 0 0 0 1.5px #3A4649;color:var(--cichy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.wsk{display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:1px solid var(--guzik)}
+.wsk-wniosek{font-size:20px;line-height:26px;font-weight:700}
+.wsk small a,.wsk strong a{display:inline}
+details:not(.na-co)>summary{min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--akcent);cursor:pointer}
+.wsk-suwak{display:block;width:100%}
+.wsk-suwak rect{fill:var(--guzik);stroke:none}
+.wsk-suwak circle{fill:var(--tekst);stroke:var(--karta);stroke-width:3}
+.wsk-konce{min-height:0}
+.wsk-kafle>div{background:var(--karta);border-radius:18px;padding:14px}
+.wsk-wykres{position:relative;height:260px}
+.wsk-wykres svg{position:absolute;top:0;left:0;width:calc(100% - 64px);height:90%}
+.wsk-wykres .wsk-osy{height:100%;overflow:visible}
+.wsk strong{font-size:15px}
+.wsk-osy text{fill:var(--cichy);stroke:none;font-size:13px}
+.wsk-wykres polygon{fill:var(--majatek);fill-opacity:.22;stroke:none}
+.wsk-wykres polyline{vector-effect:non-scaling-stroke;stroke-width:2}
+.wsk-wykres polyline.uwaga{stroke-width:1.5}
+.wsk-legenda{display:flex;flex-wrap:wrap;gap:6px 18px}
+.wsk-legenda small{display:flex;align-items:center;gap:8px}
+.wsk-legenda i{width:18px;height:3px;border-radius:2px;background:currentColor}
+.wsk-legenda i.pole{height:12px;opacity:.4}

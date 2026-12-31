@@ -74,9 +74,11 @@ Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu,
 8. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
 9. Dla alertów uruchom raz funkcję **wlaczAlertyKrypto**. Najpierw musi działać bot z części 5. Rynek jest sprawdzany co 15 minut.
 
-**Aktualizacja z 31.12.2026: wpłaty, zakupy (także z konta handlowego), Pay i Earn z OKX**
+**Aktualizacja z 31.12.2026: analiza rynku oraz wpłaty, zakupy (także z konta handlowego), Pay i Earn z OKX**
 
-Klucze zostają te same. Podmień zawartość pliku `Krypto` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Krypto.gs), zapisz (Ctrl+S) i zrób punkt 8. Potem w aplikacji otwórz **Krypto → OKX**.
+Klucze zostają te same. Podmień zawartość pliku `Krypto` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Krypto.gs), zapisz (Ctrl+S) i zrób punkt 8. Potem w aplikacji otwórz **Krypto → OKX** i **Krypto → Analiza**.
+
+Jeśli przy danych o rozwoju projektów często widać „brak danych”, dodaj właściwość `GITHUB_KLUCZ`. Klucz utworzysz na [GitHubie](https://github.com/settings/personal-access-tokens/new): zostaw dostęp **Public repositories** i nie dodawaj żadnych uprawnień.
 
 ## 8. Odtworzenie danych z kopii
 
