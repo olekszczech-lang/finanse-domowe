@@ -74,7 +74,7 @@ Moduł tylko czyta dane. Klucze trafiają wyłącznie do właściwości skryptu,
 8. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
 9. Dla alertów uruchom raz funkcję **wlaczAlertyKrypto**. Najpierw musi działać bot z części 5. Rynek jest sprawdzany co 15 minut.
 
-**Aktualizacja z 30.12.2026: wpłaty, zakupy, Pay i Earn z OKX**
+**Aktualizacja z 31.12.2026: wpłaty, zakupy (także z konta handlowego), Pay i Earn z OKX**
 
 Klucze zostają te same. Podmień zawartość pliku `Krypto` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Krypto.gs), zapisz (Ctrl+S) i zrób punkt 8. Potem w aplikacji otwórz **Krypto → OKX**.
 

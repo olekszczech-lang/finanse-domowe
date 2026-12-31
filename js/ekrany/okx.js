@@ -1,7 +1,7 @@
 // Zakładka OKX w Krypto: gdzie są pieniądze, ile kosztowała droga PLN → EUR → monety i co się działo na koncie.
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
 import { kwotaTxt, wZlotych, przelew } from '../pieniadze.js';
-import { stanKonta, zOkx } from '../krypto.js';
+import { stanKonta } from '../krypto.js';
 import { zdarzenia, doOperacji, kosztWymiany, wymianyWBanku, partie, wPay, stablecoin, HORYZONTY } from '../okx.js';
 import { wydziel } from '../subkonta.js';
 import { sasiedni } from '../budzet.js';
@@ -50,9 +50,9 @@ async function pobierz(idMonety) {
 async function zapiszZOkx(szukajMonety) {
   const konto = kontoOkx(), pay = kontoPay(), stare = wiersze('OKX_RUCHY');
   // Trzy dni zapasu, bo OKX pokazuje część ruchów z opóźnieniem.
-  const od = Math.max(0, ...stare.map(r => Date.parse(r.czas))) - 3 * 864e5;
-  const o = await wywolaj('krypto', { co: 'okx', od: Math.max(0, od) });
-  if (!o.ruchy) throw new Error('stary-serwer');
+  const od = handel => Math.max(0, Math.max(0, ...stare.filter(r => (r.zrodlo === 'handel') === handel).map(r => Date.parse(r.czas))) - 3 * 864e5);
+  const o = await wywolaj('krypto', { co: 'okx', od: od(false), od_handel: od(true) });
+  if (!o.ruchy || o.transakcje) throw new Error('stary-serwer');
   const zmiany = [], pominiete = [], noweMonety = new Map(), ruchy = [...stare];
   const idMonety = s => {
     const m = szukajMonety(s);
@@ -64,9 +64,10 @@ async function zapiszZOkx(szukajMonety) {
     zmiany.push({ tabela: 'OKX_RUCHY', id, pola: { ...pola, konto_id: konto } });
   }
   const operacja = (id, pola) => zmiany.push({ tabela: 'KRYPTO_OPERACJE', id, pola, gdyCofniete: { status: 'anulowana' } });
-  for (const t of o.transakcje) if (!znajdz('KRYPTO_OPERACJE', 'okx:' + t.id)) try { operacja('okx:' + t.id, zOkx(t, konto, idMonety)); } catch (e) { pominiete.push(e.message); }
 
-  const nowe = zdarzenia(ruchy).filter(z => ['zakup', 'pay', 'zpay', 'nagroda'].includes(z.co) && !znajdz('KRYPTO_OPERACJE', 'okx:' + z.id));
+  // Zlecenie z limitem może realizować się po kawałku, więc zapisany zakup rośnie razem z nim.
+  const uroslo = (z, o) => z.id.startsWith('zlecenie:') && o.status !== 'anulowana' && (z.symbol === 'EUR' ? z.ilosc_za : z.ilosc) > o.ilosc * 1.000001;
+  const nowe = zdarzenia(ruchy).filter(z => { const jest = znajdz('KRYPTO_OPERACJE', 'okx:' + z.id); return ['zakup', 'pay', 'zpay', 'nagroda'].includes(z.co) && (!jest || uroslo(z, jest)); });
   const ceny = await cenyZChwili(nowe);
   for (const z of nowe) try {
     const pola = doOperacji(z, konto, idMonety, s => ceny.get(s + z.czas) ?? null);
@@ -158,14 +159,14 @@ function koszty(wszystkie, bezBanku) {
     <p class="cichy stopka">Od początku: ${kwotaTxt(suma(wszystkie))}. W banku liczę różnicę do średniego kursu NBP, a na OKX do ceny giełdowej z tej samej minuty. Kwota ujemna to zysk. Kosztu samej płatności kartą OKX nie udostępnia.</p></section>`;
 }
 
-const NAZWY = { wplata: 'Wpłata', wyplata: 'Wypłata', pay: 'Do Pay', zpay: 'Z Pay', earn: 'Do Earn', zearn: 'Z Earn', nagroda: 'Nagroda', handlowe: 'Konto handlowe' };
+const NAZWY = { wplata: 'Wpłata', wyplata: 'Wypłata', pay: 'Do Pay', zpay: 'Z Pay', earn: 'Do Earn', zearn: 'Z Earn', nagroda: 'Nagroda', bezceny: 'Zakup bez ceny' };
 function historia(lista, bank) {
-  const w = lista.filter(z => z.data.startsWith(miesiac)).reverse();
+  const w = lista.filter(z => z.data.startsWith(miesiac) && z.co !== 'handlowe').reverse();
   return `<section class="karta lista"><div class="naglowek"><h2>Ruchy</h2><small>${esc(nazwaMiesiaca(miesiac))}</small></div>${w.map(z => {
     const o = znajdz('KRYPTO_OPERACJE', 'okx:' + z.id), k = z.co === 'zakup' ? o && kosztWymiany(o) : bank.get(z.id);
     const nazwa = z.co === 'zakup' ? `${z.symbol_za} → ${z.symbol}` : NAZWY[z.co] ? `${NAZWY[z.co]}: ${z.symbol}` : `Nierozpoznany ruch ${z.symbol}, kod ${z.typ_okx}`;
     const cel = z.co === 'pay' && o && o.status !== 'anulowana' ? wyborCelu(o.id, o.horyzont || 'biezace', `Na co jest zasilenie Pay, ${nazwaDnia(z.data)}`) : '';
-    return `<div class="${cel ? 'operacja' : 'rzad'}"><span class="opis"><b>${esc(nazwa)}</b><small>${esc(nazwaDnia(z.data))}${k ? `, koszt ${kwotaTxt(k.koszt)} (${procent(k.koszt, k.oddane)})` : ''}</small></span><span class="kr-cena"><strong>${z.minus ? '−' : ''}${ilosc(z.ilosc, z.symbol)}</strong>${z.co === 'zakup' ? `<small>−${ilosc(z.ilosc_za, z.symbol_za)}</small>` : ''}</span>${cel}</div>`;
+    return `<div class="${cel ? 'operacja' : 'rzad'}"><span class="opis"><b>${esc(nazwa)}</b><small>${esc(nazwaDnia(z.data))}${k ? `, koszt ${kwotaTxt(k.koszt)} (${procent(k.koszt, k.oddane)})` : ''}${z.co === 'bezceny' ? ', dopisz go w Portfelu' : ''}</small></span><span class="kr-cena"><strong>${z.minus ? '−' : ''}${ilosc(z.ilosc, z.symbol)}</strong>${z.co === 'zakup' ? `<small>−${ilosc(z.ilosc_za, z.symbol_za)}</small>` : ''}</span>${cel}</div>`;
   }).join('') || '<p class="pusto">Nie ma ruchów w tym miesiącu.</p>'}</section>`;
 }
 
