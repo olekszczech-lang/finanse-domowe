@@ -92,6 +92,14 @@ Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wp
 6. Na każdym urządzeniu wybierz **Ustawienia → Pobierz kopię danych**, potem **Odłącz urządzenie** i połącz je z nowym adresem. Wpisy nowsze niż kopia odzyskasz przyciskiem **Wczytaj plik startowy albo kopię**, na jednym urządzeniu: doda tylko te, których brakuje.
 7. W nowym skrypcie dodaj od nowa właściwości z części 5 i 7 (`TELEGRAM_TOKEN`, `COINGECKO_KLUCZ`, `OKX_…`), uruchom **polaczTelegram** i **wlaczAlertyKrypto**. W starym skrypcie, jeśli jeszcze istnieje, usuń wyzwalacze (ikona zegara), bo przypomnienia przyjdą dwa razy.
 
+## 9. Wyciągi z Dysku Google
+
+Import pokaże pliki CSV z ostatnich 90 dni i wyciągi karty OKX w PDF z Twojego Dysku. Druga osoba ich nie widzi.
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
+2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
+3. W aplikacji otwórz **Import → Pokaż wyciągi z Dysku Google**. Nazwy plików PDF nie zmieniaj, bo po niej aplikacja poznaje wyciąg.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.

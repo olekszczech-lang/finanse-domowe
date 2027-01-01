@@ -4,12 +4,20 @@ import { kwotaTxt, kierunek, czyLiczySie } from '../pieniadze.js';
 import { esc, dzien, komunikat } from '../util.js';
 import { ikona } from '../ikony.js';
 import { zeSplatami, poStatusie } from '../odroczone.js';
-import { powtorka, czesciPlatnosci, pozaWyciagiem } from '../transakcje.js';
+import { powtorka, czesciPlatnosci, pozaWyciagiem, uprosc } from '../transakcje.js';
 import { dodajDni } from '../planowane.js';
 import { kluczKonta } from './ustawienia.js';
 
 export const kontoDomyslne = () => { const k = kontaAktywne(), id = ustawienie(kluczKonta()); return (k.find(x => x.id === id) || k[0])?.id; };
 export const osobyRozliczen = () => wiersze('OSOBY').filter(o => o.rola === 'rozliczenia');
+/** Id osoby o tym imieniu i ewentualny nowy wiersz OSOBY. Imię, które już jest na liście, nie tworzy drugiej osoby. */
+export function osobaZImienia(tekst) {
+  const imie = tekst.trim(), jest = wiersze('OSOBY').find(o => uprosc(o.nazwa) === uprosc(imie));
+  if (!imie) throw new Error('Podaj imię lub nazwę osoby.');
+  if (jest && jest.rola !== 'rozliczenia') throw new Error(jest.rola === 'dziecko' ? 'Pożyczki dzieci dodasz w Kieszonkowem.' : `${jest.nazwa} to domownik. Podaj inną nazwę.`);
+  const osoba_id = jest?.id || crypto.randomUUID();
+  return { osoba_id, imie: jest?.nazwa || imie, inne: jest ? [] : [{ tabela: 'OSOBY', id: osoba_id, pola: { nazwa: imie, rola: 'rozliczenia' } }] };
+}
 export const dlaKogo = o => /^mama$/i.test(o.nazwa) ? 'Dla mamy' : 'Dla: ' + o.nazwa;
 export const typWpisu = (rodzaj, osoba_id) => !osoba_id ? rodzaj : rodzaj === 'wydatek' ? 'pozyczka-udzielona' : 'splata-otrzymana';
 export const kategorieDla = rodzaj => wiersze('KATEGORIE').filter(k => !k.rodzic_id && !k.ukryta && (k.grupa === 'przychod') === (rodzaj === 'przychod'));

@@ -11,7 +11,7 @@ import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeria
 import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel } from './skrzynka.js';
-import { kontoDomyslne, osobyRozliczen, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt, uwagaWyciagu } from './wpisy.js';
+import { kontoDomyslne, osobyRozliczen, osobaZImienia, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt, uwagaWyciagu } from './wpisy.js';
 
 // Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
 const POZYCZKI = { pozyczyl: { wydatek: 'pozyczka-udzielona', przychod: 'splata-otrzymana' }, winien: { wydatek: 'splata-oddana', przychod: 'pozyczka-otrzymana' } };
@@ -133,17 +133,13 @@ function osoby() {
     ${s.osoba_id === NOWA ? `<input name="d_nowa" aria-label="Imię lub nazwa" placeholder="Imię lub nazwa" maxlength="40" value="${esc(s.nowa)}">` : ''}
     <small>${OPISY[typ()]} ${edytowany?.t.planowana_id ? '' : 'Nie wchodzi do budżetu 50/30/20.'}</small>`;
 }
-/** Id osoby i ewentualny nowy wiersz OSOBY. Imię, które już jest na liście, nie tworzy drugiej osoby. */
+/** Id osoby i ewentualny nowy wiersz OSOBY. */
 function wybranaOsoba() {
   if (s.osoba_id !== NOWA) {
     if (!s.osoba_id && edytowany?.t.typ !== typ()) throw new Error('Wybierz osobę albo dodaj nową.');
     return { osoba_id: s.osoba_id, imie: znajdz('OSOBY', s.osoba_id)?.nazwa || '', inne: [] };
   }
-  const imie = s.nowa.trim(), jest = wiersze('OSOBY').find(o => uprosc(o.nazwa) === uprosc(imie));
-  if (!imie) throw new Error('Podaj imię lub nazwę osoby.');
-  if (jest && jest.rola !== 'rozliczenia') throw new Error(jest.rola === 'dziecko' ? 'Pożyczki dzieci dodasz w Kieszonkowem.' : `${jest.nazwa} to domownik. Podaj inną nazwę.`);
-  const osoba_id = jest?.id || crypto.randomUUID();
-  return { osoba_id, imie: jest?.nazwa || imie, inne: jest ? [] : [{ tabela: 'OSOBY', id: osoba_id, pola: { nazwa: imie, rola: 'rozliczenia' } }] };
+  return osobaZImienia(s.nowa);
 }
 
 const opcje = (lista, wybrana) => lista.map(([w, n]) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`).join('');
