@@ -113,7 +113,7 @@ async function pdfOkx(spend = '-7.00') {
 test('karta OKX: PDF z polskimi znakami, przełom stron i roku, zwrot', async () => {
   const { liniePdf } = await import('../js/pdf.js');
   const w = wczytajWyciag((await liniePdf(await pdfOkx())).join('\n'));
-  assert.deepEqual([w.bank, w.doDnia, w.saldo], ['OKX', '2026-01-14', null]);
+  assert.deepEqual([w.bank, w.odDnia, w.doDnia, w.saldo], ['OKX', '2025-12-15', '2026-01-14', null]);
   assert.deepEqual(w.wiersze.map(x => [x.data, x.nazwa, x.kwota, x.zwrot, x.odcisk]), [['2026-01-02', 'Sklep (test)', 101290, true, 'okx|100000000000000000000002'], ['2025-12-31', 'ŻŁa', -4300, false, 'okx|100000000000000000000001']]);
   await assert.rejects(async () => wczytajWyciag((await liniePdf(await pdfOkx('-8.00'))).join('\n')), /podsumowaniem/);
   assert.throws(() => wczytajWyciag('OKX Card Statement\nMay 1, 2026 - May 31, 2026\nTRANSACTIONS\nMay 2\n1000000000\nSKLEP\n-1.00 EUR\nPERIOD SUMMARY'), /Nie rozumiem operacji/);
@@ -171,4 +171,20 @@ test('wyciąg karty OKX nie dubluje zakupów dodanych wcześniej ze screenów', 
   const wyciag = { bank: 'OKX', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [op(3, -1050, '2026-02-10'), op(2, -1000, '2026-02-10'), op(1, -2000, '2026-02-09')] };
   const { pozycje } = dopasuj(wyciag, konta[0], dane([ze('a', 1002, '2026-02-10'), ze('b', 1052, '2026-02-10'), ze('c', 2000, '2026-02-09')]));
   assert.deepEqual(pozycje.map(p => p.podobny?.id || p.co), ['b', 'a', 'wpis:c'], 'przeliczona kwota: najbliższa, dokładna: bez pytania');
+});
+
+test('podzielony zakup to jedna operacja z banku, także przy innych nazwach części i osobnych wpisach', () => {
+  const op = (nr, kwota, nazwa = 'Żabka Z1') => ({ data: '2026-02-10', kwota, opis: nazwa, nazwa, odcisk: 'okx|' + nr, sklep: true, zwrot: false });
+  const w = (id, kwota, r) => ({ id, konto_id: 'e', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Żabka', kwota, data: '2026-02-10', ...r });
+  const wyciag = { bank: 'OKX', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [op(1, -3000), op(2, -5000), op(3, -700, 'Lidl')] };
+  const t = [w('a', 2000, { platnosc_id: 'paragon:1', nazwa: 'Obiad' }), w('b', 1010, { platnosc_id: 'paragon:1' }), // przeliczone z euro
+    w('c', 4000, { platnosc_id: 'podzial:c', typ: 'pozyczka-udzielona', osoba_id: 'o', nazwa: 'Felek' }), w('d', 1000, { platnosc_id: 'podzial:c' }),
+    w('e', 500, { nazwa: 'Lidl' }), w('f', 200, { nazwa: 'Lidl' })];
+  const { pozycje } = dopasuj(wyciag, konta[0], dane(t)), mapa = new Map(t.map(x => [x.id, { ...x }]));
+  assert.deepEqual(pozycje.map(p => [p.co, p.podobny?.wpisy || p.wpisy]), [['pytaj', ['a', 'b']], ['wpis:c', ['c', 'd']], ['pytaj', ['e', 'f']]]);
+  const zmiany = doZapisu(pozycje.map(p => p.podobny ? { ...p, co: 'zamien:' + p.podobny.id } : p), 'e', [], mapa);
+  assert.equal(zmiany.filter(x => x.pola.typ).length, 0, 'nic nowego');
+  for (const x of zmiany) Object.assign(mapa.get(x.id), x.pola);
+  assert.deepEqual([...mapa.values()].map(x => x.kwota), [1990, 1010, 4000, 1000, 500, 200]);
+  assert.equal(dopasuj(wyciag, konta[0], dane([...mapa.values()])).juz, 3);
 });

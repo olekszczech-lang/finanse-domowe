@@ -98,7 +98,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 /** Miesięczny wyciąg karty OKX: linie z PDF. Każdy zakup to data, numer, sklep, kwota w EUR i kwota w PLN. */
 function okx(linie) {
   const okres = linie.map(l => l.match(/^[A-Z][a-z]+ \d+, \d{4} - ([A-Z][a-z]+) (\d+), (\d{4})$/)).find(Boolean);
-  const miesiac = okres ? MONTHS.indexOf(okres[1].toLowerCase()) : -1, dwie = n => String(n).padStart(2, '0');
+  const poczatek = okres?.[0].match(/^(\w+) (\d+), (\d{4})/), miesiac = okres ? MONTHS.indexOf(okres[1].toLowerCase()) : -1, dwie = n => String(n).padStart(2, '0');
   if (miesiac < 0) throw new Error('Nie widzę okresu w tym wyciągu OKX. Nic nie zostało zapisane.');
   const kwotaW = (l, waluta) => { const m = l?.match(/^([+-][\d,]+\.\d\d) ([A-Z]{3})$/); return m?.[2] === waluta ? grosze(m[1].replace(/[+,]/g, '')) : null; };
   const razem = n => kwotaW(linie[linie.indexOf(n) + 1], 'EUR');
@@ -116,7 +116,7 @@ function okx(linie) {
   }
   if (razem('Total fees') !== 0) throw new Error('W tym wyciągu są opłaty, których aplikacja jeszcze nie umie wczytać. Nic nie zostało zapisane.');
   if (razem('Total spend') === null || euro !== razem('Total spend') + razem('Total refund')) throw new Error('Suma operacji nie zgadza się z podsumowaniem wyciągu. Nic nie zostało zapisane.');
-  return { bank: 'OKX', waluta: 'PLN', doDnia: `${okres[3]}-${dwie(miesiac + 1)}-${dwie(okres[2])}`, saldo: null, wiersze: wiersze.reverse() };
+  return { bank: 'OKX', waluta: 'PLN', odDnia: `${poczatek[3]}-${dwie(MONTHS.indexOf(poczatek[1].toLowerCase()) + 1)}-${dwie(poczatek[2])}`, doDnia: `${okres[3]}-${dwie(miesiac + 1)}-${dwie(okres[2])}`, saldo: null, wiersze: wiersze.reverse() };
 }
 
 /** Tekst pliku (PDF jako linie) → { bank, waluta, doDnia, saldo, wiersze } od najnowszych. Rzuca błąd, gdy czegoś nie rozumie, żeby operacja nie zginęła po cichu. */
@@ -153,9 +153,9 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   const zajete = new Set(), waluta = id => konta.find(k => k.id === id)?.waluta || 'PLN';
   const wolne = transakcje.filter(t => czyLiczySie(t) && !t.odcisk);
   // Wpisy z jednej płatności (`platnosc_id`) bank pokazuje jako jedną operację na ich sumę.
-  const platnosci = lista => {
+  const platnosci = (lista, czego = t => t.platnosc_id || t.id) => {
     const razem = new Map();
-    for (const t of lista) if (t.import_id !== 'cashew') { const k = t.konto_id + '|' + (t.platnosc_id || t.id); razem.set(k, [...(razem.get(k) || []), t]); }
+    for (const t of lista) if (t.import_id !== 'cashew') { const k = t.konto_id + '|' + czego(t); razem.set(k, [...(razem.get(k) || []), t]); }
     return [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
   };
   const reczne = platnosci(wolne.filter(t => t.konto_id === konto.id));
@@ -230,11 +230,14 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   }
   // Paragon mógł dostać złe konto albo kwotę bez kaucji. Dopiero teraz, żeby nie zabrać wpisu operacji, do której pasuje dokładnie.
   const inne = platnosci(wolne.filter(t => !t.typ.startsWith('przelew') && !t.splata_id && (!t.id_pary || t.platnosc_id) && waluta(t.konto_id) === waluta(konto.id)));
-  const slowo = t => uprosc(t.nazwa).split(/\s+/)[0], tenSklep = (a, b) => slowo(a).length > 2 && slowo(a) === slowo(b);
+  const wgId = new Map(transakcje.map(t => [t.id, t])), slowo = t => uprosc(t.nazwa).split(/\s+/)[0], tenSklep = (t, p) => slowo(p).length > 2 && t.wpisy.some(id => slowo(wgId.get(id)) === slowo(p));
+  // Jeden zakup wpisany ręcznie w kilku osobnych wpisach: ten sam dzień, sklep i konto.
+  const osobno = platnosci(inne.filter(t => t.konto_id === konto.id && !t.platnosc_id), t => t.data + '|' + slowo(t)).filter(t => t.wpisy.length > 1);
   for (const p of pozycje) {
     if (/^(wpis|para|plan|konto):/.test(p.co)) continue;
     const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
-    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5));
+    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5))
+      || wez(osobno, t => t.id, t => !roznica(t) && tenSklep(t, p) && !t.wpisy.some(id => zajete.has(id)), 1, dni);
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
   }
   return { pozycje, juz, historia, historiaDo };

@@ -56,11 +56,12 @@ function brak(p) {
   return p.co === 'pytaj' ? 'wybierz, czy to ten sam zakup' : /^(osoba|winien):$/.test(p.co) ? 'wybierz osobę' : p.co.startsWith('osoba:') && p.znak < 0 && !p.kategoria_id ? 'wybierz kategorię pożyczki' : '';
 }
 
-const tenSam = t => `Ten sam zakup: ${t.nazwa}, ${dataTxt(t.data)}, ${kwotaTxt(Math.abs(t.suma), s.wyciag.waluta)}, ${znajdz('KONTA', t.konto_id)?.nazwa}`;
+const czesci = (w, przed = ', ') => w?.length > 1 ? przed + 'części: ' + w.length : '';
+const tenSam = t => `Ten sam zakup: ${t.nazwa}${czesci(t.wpisy)}, ${dataTxt(t.data)}, ${kwotaTxt(Math.abs(t.suma), s.wyciag.waluta)}, ${znajdz('KONTA', t.konto_id)?.nazwa}`;
 /** Ikona i nazwa wyboru: [ikona, klasa, nazwa, dopisek]. */
 function wybrane(c, p) {
   const [r, id] = c.co.split(/:(.*)/s), t = znajdz('TRANSAKCJE', id), k = znajdz('KATEGORIE', c.co), minus = p.znak < 0;
-  if (r === 'wpis') return ['ptaszek', 'k-majatek', `Już dodane: ${t.nazwa}`, dataTxt(t.data)];
+  if (r === 'wpis') return ['ptaszek', 'k-majatek', `Już dodane: ${t.nazwa}`, dataTxt(t.data) + czesci(p.wpisy)];
   if (r === 'zamien') return ['ptaszek', 'k-majatek', tenSam(p.podobny)];
   if (r === 'para') return ['przelew', 'k-majatek', `Przelew, druga strona: ${znajdz('KONTA', t.konto_id)?.nazwa}`];
   if (r === 'plan') return ['kalendarz', 'k-majatek', 'Zaplanowane: ' + znajdz('PLANOWANE', id.slice(0, id.lastIndexOf(':')))?.nazwa];
@@ -311,9 +312,9 @@ export const ekran = {
         pokazOtwarta();
         throw new Error(`${p.nazwa}: ${brak(p)}.`);
       }
-      const { wyciag: { bank, doDnia, wiersze: operacje }, plik, konto_id } = s, dni = operacje.map(x => x.zaksiegowano || x.data).sort();
+      const { wyciag: { bank, odDnia, doDnia, wiersze: operacje }, plik, konto_id } = s, dni = operacje.map(x => x.zaksiegowano || x.data).sort();
       // Według tego wiersza Skany.gs odkłada plik do folderu miesiąca i banku.
-      const odlozenie = plik ? [{ tabela: 'WYCIAGI', id: plik, pola: { status: 'zapisany', bank, od: dni[0] || doDnia, do: doDnia, konto_id }, gdyCofniete: { status: null } }] : [];
+      const odlozenie = plik ? [{ tabela: 'WYCIAGI', id: plik, pola: { status: 'zapisany', bank, od: odDnia || dni[0] || doDnia, do: doDnia, konto_id }, gdyCofniete: { status: null } }] : [];
       const n = nowe().length, bylo = s.pozycje.length, { cofnij } = await zapisz([...doZapisu(s.pozycje, konto_id, terminy, mapa('TRANSAKCJE')), ...odlozenie]);
       zamknij();
       komunikat(n ? 'Zaimportowane wpisy: ' + n : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
