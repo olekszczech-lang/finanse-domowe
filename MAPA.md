@@ -65,7 +65,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/wskazniki.js` | zakładka Analiza w Krypto: `analizaHtml(rynek, monety, instrukcja)`, `pobierzAnalize(idy)` | `wskazniki`, `api`, `db` |
 | `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników), `swiece` (15 min, 1 h, 4 h w EUR); alerty co 15 minut | `Kod.gs` |
-| `apps-script/Skany.gs` | trzeci plik serwera: co godzinę przenosi zatwierdzone skany z folderu „Paragony do sprawdzenia” do podfolderów `RRRR/MM miesiąc`, według daty dokumentu z pola `skany` w pliku mostu | `Kod.gs` (`most_`) |
+| `apps-script/Skany.gs` | trzeci plik serwera: co godzinę przenosi zatwierdzone pliki z folderu „Paragony i wyciągi”: paragony do `RRRR/MM miesiąc` (pole `skany` w pliku mostu), wyciągi do `RRRR/MM miesiąc/Bank` (tabela `WYCIAGI`) | `Kod.gs` (`most_`, `karta_`) |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), `wyciagi` (lista wyciągów z folderu „Paragony i wyciągi” albo treść jednego), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
