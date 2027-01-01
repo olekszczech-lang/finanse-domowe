@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
+import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, planKont, kartkaMiesiaca, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
 import { budzet } from '../js/budzet.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x]));
@@ -73,4 +73,16 @@ test('oś ma okrągłe wartości, zero i mieści dane', () => {
     const p = podzialka(min, max);
     assert.ok(p[0] <= min && p.at(-1) >= max && p.includes(0) && p.length <= 7, String(p));
   }
+});
+
+test('planKont: okres razem z zaległymi, obce konta pod pustym kluczem', () => {
+  const w = (typ, kiedy, konto_id = 'k') => ({ kiedy, zostalo: 1, p: { typ, konto_id } }), ile = m => [...m].map(([id, x]) => [id, x.zaplata.length, x.wplywy.length]);
+  const lista = [w('wydatek', '2026-01-02'), w('przychod', '2026-01-02'), w('wydatek', '2026-01-15'), w('wydatek', '2026-02-03'), w('przychod', '2026-02-04'), w('wydatek', '2026-02-05', 'obce'), w('wydatek', '2026-03-01')];
+  assert.deepEqual(ile(planKont(lista, { od: '2026-02-01', doDnia: '2026-02-28' }, '2026-01-10', ['k', 'o'])), [['k', 2, 1], ['o', 0, 0], ['', 1, 0]]);
+  assert.deepEqual(ile(planKont(lista, { doDnia: '2026-01-20' }, '2026-01-10', ['k'])), [['k', 2, 1]]);
+});
+
+test('kartkaMiesiaca zaczyna tydzień w poniedziałek i zna rok przestępny', () => {
+  const k = m => { const { puste, dni } = kartkaMiesiaca(m); return [puste, dni[0], dni.at(-1)]; };
+  assert.deepEqual([k('2027-01'), k('2027-02'), k('2027-08'), k('2028-02')], [[4, '2027-01-01', '2027-01-31'], [0, '2027-02-01', '2027-02-28'], [6, '2027-08-01', '2027-08-31'], [1, '2028-02-01', '2028-02-29']]);
 });

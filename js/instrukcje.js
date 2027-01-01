@@ -31,6 +31,8 @@ export const INSTRUKCJE = {
   ] },
   planowane: { tytul: 'Planowane', kroki: [
     ['Masz teraz', 'Suma i salda kont w tej chwili, bez kont dzieci, kont oszczędnościowych, Allegro Pay i pieniędzy odłożonych na cele. Tę samą sumę na laptopie widać pod napisem „Finanse”. Oszczędności oznaczysz w zakładce Konta: dotknij konta i wybierz „Rodzaj konta”.'],
+    ['W planie na koncie', 'Mniejszą czcionką pod saldem widać, ile zaległych i planowanych płatności czeka na tym koncie. „Najbliższe” liczy je do dnia przed wypłatą, a po zmianie zakresu dat liczy się wybrany okres. Dotknij konta, żeby zobaczyć te płatności, a potem płatności, żeby ją zapłacić, przełożyć albo edytować. „Pozostałe konta” to płatności z kont, których nie ma w sumie, albo bez konta.'],
+    ['Kalendarz', 'Przełącznik „Kalendarz” zamienia konta na kartkę miesiąca. W dniu jest suma do zapłaty w pełnych złotych, a wpływy mają plus. Zaległe dni są pomarańczowe. Dotknij dnia, żeby zobaczyć i edytować jego płatności. Zapłaconych tu nie ma.'],
     ['Co tu wpisać', 'Rachunki, raty, subskrypcje i wypłatę. Dotknij „Dodaj planowaną”, a otworzy się to samo okno co przy dodawaniu transakcji. Podaj kwotę, termin i powtarzanie. Przy ratach wybierz koniec „Po liczbie razy”.'],
     ['Zakres dat', '„Najbliższe” dzieli płatności na te przed wypłatą i późniejsze. „Ten miesiąc”, „Ten i następny”, „Następny kwartał” oraz „Od–do” pokazują sumę i listę z wybranych dni. Zaległe widać zawsze.'],
     ['Zapłacone', 'Tworzy wpis z dzisiejszą datą i zamyka termin. Inną datę, kwotę albo konto ustawisz pod „Część lub inna kwota”.'],

@@ -5,6 +5,8 @@ import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from 
 import { DALEKO, odstepTxt, skonczona, zakresPlanu } from '../serie.js';
 import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
 import { podReka } from '../majatek.js';
+import { planKont, kartkaMiesiaca } from '../analiza.js';
+import { sasiedni } from '../budzet.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, dodajWpisy, kropka, nazwaMiesiaca, zakresTxt } from './wpisy.js';
@@ -43,11 +45,38 @@ export function stanWydatkow() {
 
 /** Suma i salda bez kieszonkowych i oszczędności: góra Planowanych i napis „Finanse” w menu. */
 export const pieniadzePodReka = () => podReka({ konta: kontaAktywne().map(k => ({ ...k, saldo: saldoKonta(k) })), transakcje: wiersze('TRANSAKCJE'), cele: wiersze('CELE'), dane: { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() } });
-function kartaPieniedzy() {
+let naKarcie = '', kontoPlanu = null, miesiac = null, dzienPlanu = null; // naKarcie: '' (konta) | 'kalendarz'; kontoPlanu: id, '' to pozostałe konta
+function kartaPieniedzy(jestPlan = true) {
   const { konta, razem, naCele, bezKursu } = pieniadzePodReka();
   if (!konta.length) return '';
   return `<section class="karta"><div class="duza"><span class="etykieta">Masz teraz</span><strong>${kwotaTxt(razem)}</strong><small>Bez kieszonkowych i oszczędności${naCele ? `, w tym ${kwotaTxt(naCele)} odłożonych na cele` : ''}.${bezKursu.length ? ' Bez kursu, poza sumą: ' + esc(bezKursu.map(id => znajdz('KONTA', id).nazwa).join(', ')) + '.' : ''}</small></div>
-    <div class="kafelki">${konta.map(({ k, naCele, kwota }) => `<div><small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}</div>`).join('')}</div></section>`;
+    ${jestPlan ? wybor([['', 'Konta'], ['kalendarz', 'Kalendarz']], naKarcie, { akcja: 'naKarcie' }, 'Widok') : ''}
+    ${jestPlan && naKarcie ? kalendarz() : saldaKont(konta, jestPlan)}</section>`;
+}
+function saldaKont(konta, jestPlan) {
+  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont(otwarte(o.doDnia), o, dzien(), konta.map(({ k }) => k.id)), inne = plan.get('');
+  const kafelek = (id, tresc) => jestPlan ? `<button type="button" aria-expanded="${kontoPlanu === id}" data-akcja="kontoPlanu" data-id="${esc(id)}">${tresc}<small>w planie ${sumaTxt(plan.get(id).zaplata, id)}</small>${plan.get(id).wplywy.length ? `<small class="k-majatek">wpłynie ${sumaTxt(plan.get(id).wplywy, id)}</small>` : ''}</button>` : `<div>${tresc}</div>`;
+  const wybrane = jestPlan && plan.get(kontoPlanu), lista = wybrane ? [...wybrane.zaplata, ...wybrane.wplywy].sort(poTerminie) : [];
+  return `<div class="kafelki">${konta.map(({ k, naCele, kwota }) => kafelek(k.id, `<small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`)).join('')}${inne ? kafelek('', '<small>Pozostałe konta</small>') : ''}</div>
+    ${jestPlan ? `<small>W planie: zaległe i płatności ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}. Dotknij konta, żeby je zobaczyć.</small>` : ''}
+    ${wybrane ? `<div><div class="naglowek"><h2>${esc(kontoPlanu ? znajdz('KONTA', kontoPlanu).nazwa : 'Pozostałe konta')}</h2></div>${lista.map(w => platnosc(w, 'konto ')).join('') || '<p class="pusto">Nic nie czeka na tym koncie.</p>'}</div>` : ''}`;
+}
+/** Niezapłacone terminy na kartce miesiąca. Kwoty w polach są w pełnych złotych, dokładne widać po dotknięciu dnia. */
+function kalendarz() {
+  const m = miesiac || dzien().slice(0, 7), { puste, dni: dniMiesiaca } = kartkaMiesiaca(m), lista = [...otwarte(dniMiesiaca.at(-1)), ...zwrotyVat()].filter(w => w.kiedy.startsWith(m)).sort(poTerminie);
+  const wplyw = w => w.miesiac || czyWplyw(w.p.typ), wplywy = lista.filter(wplyw), wydatki = lista.filter(w => !wplyw(w)), dnia = lista.filter(w => w.kiedy === dzienPlanu);
+  const pole = d => {
+    const teraz = d === dzien() ? ' aria-current="date"' : '', nr = Number(d.slice(8)), z = wydatki.filter(w => w.kiedy === d), do_ = wplywy.filter(w => w.kiedy === d);
+    if (!z.length && !do_.length) return `<span${teraz}>${nr}</span>`;
+    const krotko = l => { const zl = l.map(w => wZlotych(w.zostalo, waluta(w.p), kursy())); return zl.includes(null) ? waluta(l[zl.indexOf(null)].p) : Math.round(zl.reduce((a, b) => a + b, 0) / 100).toLocaleString('pl-PL'); };
+    const opis = [dataTxt(d), z.length && 'do zapłaty ' + sumaTxt(z), do_.length && 'wpłynie ' + sumaTxt(do_)].filter(Boolean).join(', ');
+    return `<button type="button"${teraz} class="${z.some(zalega) ? 'zalega' : ''}" aria-pressed="${d === dzienPlanu}" aria-label="${esc(opis)}" data-akcja="dzienPlanu" data-id="${d}">${nr}${z.length ? `<small>${krotko(z)}</small>` : ''}${do_.length ? `<small class="k-majatek">+${krotko(do_)}</small>` : ''}</button>`;
+  };
+  const strzalka = (o, napis, znak) => `<button type="button" class="kwadrat ciemny" aria-label="${napis}" data-akcja="miesiac" data-o="${o}">${ikona(znak)}</button>`;
+  return `<div class="miesiac">${strzalka(-1, 'Poprzedni miesiąc', 'wstecz')}<h2 role="status">${esc(nazwaMiesiaca(m))}</h2>${strzalka(1, 'Następny miesiąc', 'prawo')}</div>
+    <div class="kalendarz">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(d => `<b>${d}</b>`).join('')}${'<i></i>'.repeat(puste)}${dniMiesiaca.map(pole).join('')}</div>
+    <small>Do zapłaty ${sumaTxt(wydatki)}, wpłynie ${sumaTxt(wplywy)}. ${lista.length ? 'Dotknij dnia z kwotą, żeby zobaczyć płatności.' : 'W tym miesiącu nic nie czeka.'}</small>
+    ${dzienPlanu ? `<div><div class="naglowek"><h2>${esc(dataTxt(dzienPlanu))}</h2></div>${dnia.map(w => wiersz(w, 'dzien ')).join('') || '<p class="pusto">Tego dnia nic już nie czeka.</p>'}</div>` : ''}`;
 }
 
 export const dataTxt = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', ...(Math.abs(ileDni(dzien(), d)) < 180 ? {} : { year: 'numeric' }) });
@@ -57,23 +86,24 @@ function kiedyTxt(d) {
   return n === 0 ? 'Dziś' : n === 1 ? 'Jutro' : `${dataTxt(d)}, ${n < 0 ? dni(-n) + ' po terminie' : 'za ' + dni(n)}`;
 }
 /** Suma po walutach, bo każdą płaci się osobno: „120,00 zł + 10,00 €”. */
-function sumaTxt(lista) {
-  const s = new Map([['PLN', 0]]);
+function sumaTxt(lista, konto_id) {
+  const s = new Map([[waluta({ konto_id }), 0]]);
   for (const w of lista) s.set(waluta(w.p), (s.get(waluta(w.p)) || 0) + w.zostalo);
-  return [...s].filter(([k, v]) => v || (k === 'PLN' && s.size === 1)).map(([k, v]) => kwotaTxt(v, k)).join(' + ');
+  return [...s].filter(([k, v]) => v || s.size === 1).map(([k, v]) => kwotaTxt(v, k)).join(' + ');
 }
 
 // ---------- jedna płatność ----------
 
 addEventListener('hashchange', () => { otwarta = tryb = null; });
-let otwarta = null, tryb = null; // klucz rozwiniętej płatności; tryb: null | 'czesc' | 'przeloz'
+let otwarta = null, tryb = null; // miejsce i klucz rozwiniętej płatności; tryb: null | 'czesc' | 'przeloz'
 
-export function platnosc(w) {
-  const { p } = w, on = otwarta === w.klucz, wplyw = czyWplyw(p.typ), k = znajdz('KATEGORIE', p.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
+/** gdzie: odróżnia tę samą płatność pokazaną drugi raz na ekranie, żeby rozwinęła się tylko dotknięta. */
+export function platnosc(w, gdzie = '') {
+  const { p } = w, on = otwarta === gdzie + w.klucz, wplyw = czyWplyw(p.typ), k = znajdz('KATEGORIE', p.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
   const uwagi = [w.zaplacono && `zostało z ${kwotaTxt(w.kwota, waluta(p))}`, p.liczba_rat && `rata ${w.numer} z ${p.liczba_rat}`].filter(Boolean).join(', ');
   const szczegoly = [w.kiedy !== w.termin && 'Pierwotny termin: ' + dataTxt(w.termin), znajdz('KONTA', p.konto_id)?.nazwa, p.osoba_id ? (wplyw ? 'Oddaje: ' : 'Oddajesz: ') + (znajdz('OSOBY', p.osoba_id)?.nazwa || '') : p.konto_do_id ? 'Spłata: ' + (znajdz('KONTA', p.konto_do_id)?.nazwa || '') + ', nie liczy się drugi raz jako wydatek' : k?.nazwa].filter(Boolean).join(', ');
   const dane = { id: w.klucz };
-  return `<div class="pozycja platnosc${w.kiedy < dzien() ? ' zalegle' : ''}"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(w.klucz)}">
+  return `<div class="pozycja platnosc${w.kiedy < dzien() ? ' zalegle' : ''}"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(gdzie + w.klucz)}">
     <span class="znak ${p.osoba_id ? 'uwaga' : p.konto_do_id ? 'cichy' : 'k-' + esc(glowna?.grupa)}">${ikona(p.osoba_id ? 'dlon' : p.konto_do_id ? 'przelew' : glowna?.ikona || 'kalendarz')}</span>
     <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(kiedyTxt(w.kiedy))}${uwagi ? '<br>' + esc(uwagi) : ''}</small></span>
     <strong${wplyw ? ' class="k-majatek"' : ''}>${wplyw ? '+' : ''}${kwotaTxt(w.zostalo, waluta(p))}</strong></button>
@@ -152,7 +182,7 @@ export const akcjePlatnosci = {
 export function kartaZaleglych(ile = Infinity) {
   const lista = otwarte().filter(zalega);
   return `<section class="karta lista"><div class="naglowek"><h2>Zaległe</h2>${lista.length ? `<strong class="uwaga">${sumaTxt(lista)}</strong>` : ''}</div>
-    ${lista.slice(0, ile).map(platnosc).join('') || '<p class="pusto">Nic nie zalega.</p>'}
+    ${lista.slice(0, ile).map(w => platnosc(w)).join('') || '<p class="pusto">Nic nie zalega.</p>'}
     ${ile < Infinity ? `<a class="link" href="#planowane">${lista.length > ile ? `Wszystkie zaległe (${lista.length}) i planowane` : 'Planowane płatności'}</a>` : ''}</section>`;
 }
 
@@ -185,12 +215,13 @@ export const wierszSerii = p => `<button type="button" class="rzad" data-akcja="
 const OKRESY = [['', 'Najbliższe'], ['miesiac', 'Ten miesiąc'], ['dwa', 'Ten i następny'], ['kwartal', 'Następny kwartał'], ['wlasny', 'Od–do']];
 let okres = '', wlasny = null; // wlasny: { od, doDnia }
 const zakres = () => okres === 'wlasny' ? wlasny : zakresPlanu(okres, dzien());
-const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(x => x.miesiac ? wierszVat(x) : platnosc(x)).join('')}</section>` : '';
+const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class="naglowek"><h2>${esc(tytul)}</h2><strong>${sumaTxt(w)}</strong></div>${w.map(x => wiersz(x)).join('')}</section>` : '';
 // Podaje je skrzynka.js. Import w tę stronę zrobiłby pętlę między ekranami.
 let zwrotyVat = () => [];
 export const ustawZwrotyVat = f => { zwrotyVat = f; };
 /** Zwrot VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia z mamą. */
 const wierszVat = w => `<a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}`)}</small></span><strong class="k-majatek">+${kwotaTxt(w.zostalo)}</strong>${ikona('prawo', 20)}</a>`;
+const wiersz = (w, gdzie) => w.miesiac ? wierszVat(w) : platnosc(w, gdzie);
 const poTerminie = (a, b) => a.kiedy.localeCompare(b.kiedy);
 function najblizsze() {
   const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
@@ -208,7 +239,7 @@ export const ekran = {
   render() {
     // Serie, w których jest jeszcze coś otwartego.
     const serie = [...new Set(wszystkie(dzien(DALEKO)).filter(w => w.otwarte).map(w => w.p))].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
-    if (!serie.length) return `${kartaPieniedzy()}<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
+    if (!serie.length) return `${kartaPieniedzy(false)}<section class="karta"><p class="pusto">Dodaj rachunki, raty i wypłatę. Aplikacja przypilnuje terminów i odejmie je od kwoty do wydania.</p></section>${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}`;
     return `${kartaPieniedzy()}${przycisk('Dodaj planowaną', { akcja: 'nowa' }, 'glowny')}
     ${wybor(OKRESY, okres, { akcja: 'okres' }, 'Zakres dat')}
     ${okres === 'wlasny' ? `<form class="karta waska" data-akcja="wlasny" novalidate><div class="dwa"><div><label for="p-od">Od</label><input id="p-od" name="p_od" type="date" value="${wlasny.od}"></div><div><label for="p-do">Do</label><input id="p-do" name="p_do" type="date" value="${wlasny.doDnia}"></div></div><div class="obok"><button class="glowny">Pokaż</button></div></form>` : ''}
@@ -221,6 +252,10 @@ export const ekran = {
       const od = ustawienie('fundusz_od', null), { cofnij } = await zapiszUstawienie('fundusz_od', od ? null : dzien());
       komunikat(od ? 'Fundusz wyłączony' : 'Fundusz włączony, kwota na Starcie jest teraz mniejsza', cofnij);
     },
+    naKarcie(el) { naKarcie = el.dataset.wartosc; },
+    kontoPlanu(el) { kontoPlanu = kontoPlanu === el.dataset.id ? null : el.dataset.id; otwarta = tryb = null; },
+    dzienPlanu(el) { dzienPlanu = dzienPlanu === el.dataset.id ? null : el.dataset.id; otwarta = tryb = null; },
+    miesiac(el) { miesiac = sasiedni(miesiac || dzien().slice(0, 7), Number(el.dataset.o)); dzienPlanu = null; },
     async nowa() { (await formularz()).nowaWPlanie(); },
     okres(el) {
       if (el.dataset.wartosc === 'wlasny') wlasny ||= zakresPlanu(okres && okres !== 'wlasny' ? okres : 'miesiac', dzien());
