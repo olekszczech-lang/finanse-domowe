@@ -103,11 +103,11 @@ Skrypt rusza tylko pliki leżące wprost w tym folderze. Skan odrzucony w panelu
 
 ## 10. Wyciągi z Dysku Google
 
-Import pokaże pliki CSV z ostatnich 90 dni i wyciągi karty OKX w PDF z Twojego Dysku. Druga osoba ich nie widzi.
+Wyciągi wrzucone do folderu „Paragony i wyciągi” same pojawiają się w Imporcie. Po zapisaniu skrypt z części 9 odkłada je do folderu miesiąca i banku. Druga osoba ich nie widzi.
 
 1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
 2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
-3. W aplikacji otwórz **Import → Pokaż wyciągi z Dysku Google**. Nazwy plików PDF nie zmieniaj, bo po niej aplikacja poznaje wyciąg.
+3. Wrzuć wyciąg wprost do folderu „Paragony i wyciągi” i otwórz w aplikacji **Import**. Aplikacja poznaje wyciąg po nazwie: każdy CSV oraz PDF, który ma w nazwie „stmt”, „statement” albo „wyciąg”.
 
 ## Później
 
