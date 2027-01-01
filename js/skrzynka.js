@@ -23,6 +23,7 @@ export function wczytajMost(tekst) {
   if (m?.format !== 'finanse-domowe-most' || m.wersja !== 1 || !Array.isArray(m.paragony) || !Array.isArray(m.mama)) throw new Error('Plik z panelu ma nieznany format.');
   for (const p of m.paragony) if (typeof p.id !== 'string' || zlaData(p.data) || zlaKwota(p.kwota) || !Array.isArray(p.czesci) || p.czesci.some(c => zlaKwota(c.kwota))) throw new Error('Plik z panelu ma nieprawidłowy paragon.');
   for (const r of m.mama) if (!/^\d{4}-\d\d$/.test(r.miesiac) || zlaKwota(r.vat) || zlaKwota(r.zakupy) || !Array.isArray(r.raty) || r.raty.some(x => zlaKwota(x.kwota) || typeof x.nazwa !== 'string')) throw new Error('Plik z panelu ma nieprawidłowe rozliczenie.');
+  for (const p of m.paragony) if (p.pliki !== undefined && (!Array.isArray(p.pliki) || p.pliki.some(id => typeof id !== 'string'))) delete p.pliki; // bez zdjęć paragon nadal jest ważny
   m.wpisy ??= []; // starszy panel ich nie wysyła
   if (!Array.isArray(m.wpisy) || m.wpisy.some(w => typeof w.id !== 'string' || typeof w.nazwa !== 'string' || zlaData(w.data) || zlaKwota(w.kwota) || !w.kwota || !TYPY.includes(w.typ) || w.typ.startsWith('przelew'))) throw new Error('Plik z panelu ma nieprawidłowy wpis.');
   m.serie ??= [];

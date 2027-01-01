@@ -29,8 +29,8 @@ function odlozSkany() {
       const z = zatwierdzone.get(plik.getId()) || {}, [, rok, mies] = /^(20\d\d)-(0[1-9]|1[0-2])-\d\d$/.exec(z.data) || [];
       if (!rok) return;
       const cel = podfolder_(podfolder_(z.krypto ? podfolder_(glowny, FOLDER_KRYPTO) : glowny, rok), mies + ' ' + MIESIACE_SKANOW[mies - 1]);
-      plik.moveTo(z.bank ? podfolder_(cel, z.bank) : cel);
-      ile++;
+      // Plik wrzucony przez inną osobę może nie dać się przenieść. Wtedy zostaje, a reszta idzie dalej.
+      try { plik.moveTo(z.bank ? podfolder_(cel, z.bank) : cel); ile++; } catch (e) { console.log('Nie przeniesiono: ' + plik.getName() + '. ' + e.message); }
     });
   }
   return ile;
