@@ -1,7 +1,7 @@
 // Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
 import { pasujeDoRaty, splata, splataZakupu } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
-import { podpowiedz, uprosc, poKolei } from './transakcje.js';
+import { podpowiedz, uprosc, poKolei, czyKaucja, kaucja } from './transakcje.js';
 import { czyWplyw, ileDni, dodajDni } from './planowane.js';
 
 export function csv(tekst) {
@@ -166,7 +166,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
     const k = klucz(t.nazwa, kierunek(t.typ));
     if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id && !(t.id_pary && t.osoba_id)) nauka.set(k, t);
-    if (!t.kategoria_id) continue;
+    if (!t.kategoria_id || czyKaucja(t.kategoria_id)) continue;
     // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
     const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;
     h.razy.set(t.kategoria_id, razy);
@@ -256,8 +256,8 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
 }
 
 /** Zostaje wpis z paragonu albo ręczny, z podziałem i kategoriami, ale na koncie i z kwotą z banku. Jego kopia z wyciągu znika. */
-export const poprawKonto = ({ wpis, bank }, transakcje) => [
-  ...doZapisu([{ co: 'zamien:' + wpis.id, podobny: wpis, kwota: Math.abs(bank.suma), znak: Math.sign(bank.suma), odcisk: bank.odcisk }], bank.konto_id, [], transakcje),
+export const poprawKonto = ({ wpis, bank }, transakcje, kategorie) => [
+  ...doZapisu([{ co: 'zamien:' + wpis.id, podobny: wpis, kwota: Math.abs(bank.suma), znak: Math.sign(bank.suma), odcisk: bank.odcisk }], bank.konto_id, [], transakcje, kategorie),
   ...bank.wpisy.map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status: 'anulowana', odcisk: null } })),
 ];
 
@@ -277,7 +277,7 @@ export function rodzajWpisu(co, znak, otwarte, kategoria_id) {
 
 /** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. transakcje: Map po id.
  * Pozycja z `czesci` ([{ co, kategoria_id, kwota }], razem kwota operacji) to kilka wpisów ze wspólnym `platnosc_id`. */
-export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
+export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map(), kategorie = new Map()) {
   const import_id = crypto.randomUUID(), teraz = Date.now(), zmiany = [];
   // Kopia, bo splata() odejmuje od terminów. Wskazane wprost nie są do wzięcia przez inne operacje.
   const wskazane = new Set(pozycje.map(p => p.co)), terminy = otwarte.map(w => ({ ...w })), wolne = terminy.filter(w => !wskazane.has('plan:' + w.klucz));
@@ -288,8 +288,15 @@ export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
     const [rodzaj, id] = p.co.includes(':') ? [p.co.slice(0, p.co.indexOf(':')), p.co.slice(p.co.indexOf(':') + 1)] : ['kategoria', p.co];
     if (rodzaj === 'wpis') return (p.wpisy || [id]).forEach(w => popraw(w, { odcisk: p.odcisk }));
     if (rodzaj === 'zamien') {
-      // Różnicę dostaje największa część, reszta podziału zostaje. Zakup dziecka na końcu, bo ma drugi wpis z tą samą kwotą.
+      // Wielokrotność 50 gr to kaucja, tak jak w doKwotyBanku(). Zakup ze zrzutu z OKX ma kwotę przeliczoną z euro, więc tam różnica to kurs.
+      // Inną różnicę dostaje największa część, reszta podziału zostaje. Zakup dziecka na końcu, bo ma drugi wpis z tą samą kwotą.
       const { wpisy, suma } = p.podobny, roznica = p.kwota - Math.abs(suma), czesci = wpisy.map(w => transakcje.get(w)).filter(t => kierunek(t.typ) === p.znak).sort((a, b) => !!a.id_pary - !!b.id_pary || b.kwota - a.kwota);
+      const znak = -Math.sign(roznica), kategoria_id = p.znak < 0 && roznica && roznica % 50 === 0 && !p.podobny.platnosc_id?.startsWith('paragon:okx-') && kaucja(znak, kategorie);
+      if (kategoria_id) {
+        const { data, nazwa } = p.podobny, platnosc_id = p.podobny.platnosc_id || 'podzial:' + id;
+        wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, platnosc_id }));
+        return nowy({ id: crypto.randomUUID(), typ: znak < 0 ? 'wydatek' : 'przychod', kategoria_id, konto_id, data, nazwa, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem', platnosc_id, odcisk: p.odcisk, dodano: new Date(teraz - i).toISOString() });
+      }
       return wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, ...(splataZakupu(p, p.podobny.data) ? { data: p.data } : {}), ...(roznica && w === czesci[0].id ? { kwota: czesci[0].kwota + roznica } : {}) }));
     }
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;

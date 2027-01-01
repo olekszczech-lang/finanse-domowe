@@ -154,7 +154,7 @@ const pozycjaZ = el => s.pozycje.find(p => p.odcisk === el.dataset.id);
 const przelicz = p => { p.czesci[0].kwota = p.kwota - p.czesci.slice(1).reduce((x, c) => x + c.kwota, 0); };
 
 const poprawki = () => s.pomylki.filter(m => m.tak);
-const zmiany = terminy => [...doZapisu(s.pozycje, s.konto_id, terminy, mapa('TRANSAKCJE')), ...poprawki().flatMap(m => poprawKonto(m, mapa('TRANSAKCJE')))];
+const zmiany = terminy => [...doZapisu(s.pozycje, s.konto_id, terminy, mapa('TRANSAKCJE'), mapa('KATEGORIE')), ...poprawki().flatMap(m => poprawKonto(m, mapa('TRANSAKCJE'), mapa('KATEGORIE')))];
 const nazwaKonta = id => znajdz('KONTA', id)?.nazwa;
 const pomylka = ({ wpis, bank, tak }) => `<div class="operacja"><span class="opis"><b>${esc(wpis.nazwa)}</b><small>${esc(`W aplikacji: ${nazwaKonta(wpis.konto_id)}, ${dataTxt(wpis.data)}, ${kwotaTxt(Math.abs(wpis.suma), s.wyciag.waluta)}${czesci(wpis.wpisy)}. W banku: ${nazwaKonta(bank.konto_id)}, ${dataTxt(bank.data)}, ${bank.nazwa}`)}</small></span>
     <strong>${kwotaTxt(Math.abs(bank.suma), s.wyciag.waluta)}</strong>
