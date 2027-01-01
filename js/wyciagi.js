@@ -1,5 +1,5 @@
 // Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
-import { pasujeDoRaty, splata } from './odroczone.js';
+import { pasujeDoRaty, splata, splataZakupu } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { czyWplyw, ileDni } from './planowane.js';
@@ -237,7 +237,8 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     if (/^(wpis|para|plan|konto):/.test(p.co)) continue;
     const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
     const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5))
-      || wez(osobno, t => t.id, t => !roznica(t) && tenSklep(t, p) && !t.wpisy.some(id => zajete.has(id)), 1, dni);
+      || wez(osobno, t => t.id, t => !roznica(t) && tenSklep(t, p) && !t.wpisy.some(id => zajete.has(id)), 1, dni)
+      || wez(inne, t => t.id, t => t.platnosc_id?.startsWith('paragon:') && !roznica(t) && splataZakupu(p, t.data), 45, dni);
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
   }
   return { pozycje, juz, historia, historiaDo };
@@ -272,7 +273,7 @@ export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
     if (rodzaj === 'zamien') {
       // Różnicę dostaje największa część, reszta podziału zostaje. Zakup dziecka na końcu, bo ma drugi wpis z tą samą kwotą.
       const { wpisy, suma } = p.podobny, roznica = p.kwota - Math.abs(suma), czesci = wpisy.map(w => transakcje.get(w)).filter(t => kierunek(t.typ) === p.znak).sort((a, b) => !!a.id_pary - !!b.id_pary || b.kwota - a.kwota);
-      return wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, ...(roznica && w === czesci[0].id ? { kwota: czesci[0].kwota + roznica } : {}) }));
+      return wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, ...(splataZakupu(p, p.podobny.data) ? { data: p.data } : {}), ...(roznica && w === czesci[0].id ? { kwota: czesci[0].kwota + roznica } : {}) }));
     }
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
     const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };

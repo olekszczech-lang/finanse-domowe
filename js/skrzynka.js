@@ -3,6 +3,7 @@ import { kierunek, czyLiczySie, zakupDziecka, TYPY, FILARY } from './pieniadze.j
 import { ileDni } from './planowane.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
+import { splataZakupu } from './odroczone.js';
 
 // Kategorie pozycji i budżetu z panelu → id z pliku startowego. Czego tu nie ma, zgadujemy po nazwie sklepu.
 const Z_PANELU = {
@@ -149,10 +150,23 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
 
 /** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw połączona w panelu (`wybrane`: id transakcji → klucz paragonu), potem konto rozpoznane na paragonie, potem podobna nazwa. */
 export function pasujacePlatnosci(p, transakcje, dzis) {
-  const wPanelu = t => p.wybrane?.get(t.id), blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 : ileDni(t.data, dzis) <= 45;
+  const wPanelu = t => p.wybrane?.get(t.id), blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 || splataZakupu(t, p.data) : ileDni(t.data, dzis) <= 45;
   const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (wPanelu(t) ? -1000 : 0) + (p.konto_id && t.konto_id !== p.konto_id ? 100 : 0) + (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
   return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && (wPanelu(t) ? wPanelu(t) === p.klucz : blisko(t)))
     .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
+}
+
+/** Spłaty Allegro Pay z wyciągu większe niż ten zakup, bo jedna spłata może zamykać kilka zakupów. */
+export const wiekszeSplaty = (p, transakcje) => p.rodzaj !== 'paragon' ? [] : transakcje.filter(t => czyLiczySie(t) && t.typ === 'wydatek' && t.odcisk && !t.platnosc_id && !t.planowana_id && t.kwota > -p.kwota && splataZakupu(t, p.data)).sort(poKolei);
+
+/**
+ * Zakup spłacony razem z innymi: dostaje własne wpisy z dnia spłaty, a wpis z banku maleje i czeka na resztę paragonów.
+ * Wspólny `odcisk` pilnuje, żeby ponowny import niczego nie dodał.
+ */
+export function zeSplaty(p, splata, otwarte, dzieci) {
+  const { odcisk, import_id, konto_id, data } = splata;
+  return [{ tabela: 'TRANSAKCJE', id: splata.id, pola: { kwota: splata.kwota + sumaCzesci(p.czesci) } },
+    ...rozpisz(p, { konto_id, data }, otwarte, dzieci).map(z => z.tabela === 'TRANSAKCJE' && z.pola.platnosc_id ? { ...z, pola: { ...z.pola, odcisk, ...(import_id ? { import_id } : {}) }, gdyCofniete: { ...z.gdyCofniete, odcisk: null } } : z)];
 }
 
 /**

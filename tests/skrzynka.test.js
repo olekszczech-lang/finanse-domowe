@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
@@ -208,4 +208,30 @@ test('koszt z planu z dwóch kont zamyka termin raz, a rabat nie zmienia kwot na
   const wyjatki = z.filter(x => x.tabela === 'PLANOWANE_WYJATKI');
   assert.ok(wyjatki.length <= 1);
   assert.equal(wystapienia(plan, wyjatki.map(x => ({ id: x.id, ...x.pola })), t, '2026-02-28').filter(w => w.otwarte).length, 0);
+});
+
+test('Allegro Pay: faktura łączy się z późniejszą spłatą, a jedna spłata z kilkoma zakupami', () => {
+  const faktura = (id, data, kwota) => ({ id, data, sklep: 'Części Testowe', kwota, czesci: [{ co: 'dom', kat: 'dairy', kwota, opis: 'Olej' }] });
+  const wpis = pola => ({ id: 's', typ: 'wydatek', status: 'zapisana', konto_id: 'e', data: '2026-01-30', kwota: 1000, nazwa: 'AllegroPay', opis: '', odcisk: 'o1', import_id: 'i1', kategoria_id: 'raty', ...pola });
+  const pozycje = (t, ...l) => doZatwierdzenia(wczytajMost(plik({ paragony: l })), dane(t));
+  const [p] = pozycje([], faktura('a', '2026-01-10', 1000)), pasuje = pola => pasujacePlatnosci(p, [wpis(pola)], '2026-02-01').length;
+  assert.deepEqual([pasuje(), pasuje({ nazwa: 'Inny sklep' }), pasuje({ data: '2026-01-05' }), pasuje({ data: '2026-03-10' }), pasuje({ kwota: 1001 })], [1, 0, 0, 0, 0]);
+  const po = zapisane(rozpisz(p, { wpis: wpis() }, []), [wpis()]);
+  assert.deepEqual(po.map(t => [t.kategoria_id, t.data, t.kwota]), [['kat-spozywcze', '2026-01-30', 1000]], 'wpis z banku dostaje kategorię z faktury');
+
+  const duza = wpis({ kwota: 2500 }), [x] = pozycje([duza], faktura('a', '2026-01-10', 1000));
+  assert.deepEqual(wiekszeSplaty(x, [duza, wpis({ id: 'bez', kwota: 2500, odcisk: '' })]).map(t => t.id), ['s']);
+  const jeden = zapisane(zeSplaty(x, duza, []), [duza]), [y] = pozycje(jeden, faktura('a', '2026-01-10', 1000), faktura('b', '2026-01-12', 1500));
+  assert.deepEqual([jeden.length, suma(jeden), jeden[0].kategoria_id, y.klucz], [2, -2500, 'raty', 'paragon:b']);
+  const [reszta] = pasujacePlatnosci(y, jeden, '2026-02-01'), dwa = zapisane(rozpisz(y, { wpis: reszta }, []), jeden);
+  assert.deepEqual([dwa.length, suma(dwa), new Set(dwa.map(t => t.odcisk)).size, pozycje(dwa, faktura('a', '2026-01-10', 1000), faktura('b', '2026-01-12', 1500)).length], [2, -2500, 1, 0]);
+});
+
+test('Allegro Pay: najpierw faktura, potem wyciąg ze spłatą, więc import pyta zamiast dodać drugi raz', () => {
+  const t = [{ id: 'f', typ: 'wydatek', status: 'zapisana', konto_id: 'e', data: '2026-01-02', kwota: 1000, nazwa: 'Części Testowe', platnosc_id: 'paragon:a', kategoria_id: 'kat-spozywcze' }];
+  const w = wczytajWyciag('2026-01-31,01-01-2026,x,JAN,PLN,"1,00","2,00",1,\n21-01-2026,19-01-2026,DOP. MC 111111******1111 PŁATNOŚĆ KARTĄ 10.00 PLN AllegroPay POZNAN,,,"-10,00","90,00",1,');
+  const { pozycje: [p] } = dopasuj(w, konta[0], { transakcje: t, konta, osoby, kategorie, otwarte: [], kto: 'osoba-1' });
+  assert.deepEqual([p.co, p.podobny?.id], ['pytaj', 'f']);
+  const po = zapisane(doZapisu([{ ...p, co: 'zamien:f' }], 'e', [], new Map(t.map(x => [x.id, x]))), t);
+  assert.deepEqual(po.map(x => [x.data, x.kwota, x.kategoria_id, !!x.odcisk]), [[p.data, 1000, 'kat-spozywcze', true]]);
 });

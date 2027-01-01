@@ -1,7 +1,7 @@
 // Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
@@ -9,7 +9,7 @@ import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, dlaKogo, kategorieDla, podkategorie, kafle, uwagaWyciagu } from './wpisy.js';
 import { kontoDziecka, kategoria as kategoriaKieszonkowego } from './kieszonkowe.js';
-import { zeSplatami } from '../odroczone.js';
+import { zeSplatami, splataZakupu } from '../odroczone.js';
 import { nowaSeriaDoZapisu, odstepTxt } from '../serie.js';
 import { czyWplyw } from '../planowane.js';
 import { otwarteDlaParagonow, wszystkieTerminy, dataTxt, ustawZwrotyVat } from './planowane.js';
@@ -145,10 +145,14 @@ function dobierz() {
   }
 }
 const wpisyNa = (kwota, poza) => kwota ? pasujacePlatnosci({ ...s, kwota }, wiersze('TRANSAKCJE'), dzien()).filter(t => 'wpis:' + t.id !== poza) : [];
+function splatyRazem(cel) {
+  const l = wiekszeSplaty(s, wiersze('TRANSAKCJE'));
+  return l.length ? `<optgroup label="Część spłaty Allegro Pay">${l.map(t => opcja('splata:' + t.id, `${kwotaTxt(t.kwota)}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : '';
+}
 function wyborPlatnosci(nazwa, etykieta, cel, pasujace) {
   return `<label for="${nazwa}">${etykieta}</label><select id="${nazwa}" name="${nazwa}" data-zmiana="${nazwa === 'sk-cel' ? 'cel' : 'celDrugiej'}">
       ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : ''}
-      <optgroup label="Nowy wpis z konta">${zlotowki().map(k => opcja('konto:' + k.id, k.nazwa, cel)).join('')}</optgroup></select>`;
+      ${nazwa === 'sk-cel' && !s.druga ? splatyRazem(cel) : ''}<optgroup label="Nowy wpis z konta">${zlotowki().map(k => opcja('konto:' + k.id, k.nazwa, cel)).join('')}</optgroup></select>`;
 }
 
 function formularz() {
@@ -162,7 +166,7 @@ function formularz() {
     ${s.wpis ? '' : `${wyborPlatnosci('sk-cel', s.druga ? `Pierwsza płatność: ${kwotaTxt(Math.abs(pierwsza))}` : 'Płatność', s.cel, wpisyNa(pierwsza, s.druga?.cel))}
       ${s.druga ? `<label for="sk-druga">Kwota drugiej płatności</label><input id="sk-druga" name="sk_druga" inputmode="decimal" value="${esc(s.druga.kwota)}">
         ${wyborPlatnosci('sk-cel2', 'Druga płatność', s.druga.cel, wpisyNa(druga, s.cel))}` : ''}
-      ${s.klucz.startsWith('mama:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
+      ${s.klucz.startsWith('mama:') || s.cel.startsWith('splata:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
       ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${[s.cel, s.druga?.cel].filter(c => c?.startsWith('konto:')).map(c => uwagaWyciagu({ platnosc_id: s.klucz, konto_id: c.slice(6), data: s.data })).join('')}` : ''}`}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
@@ -207,6 +211,8 @@ function pewne() {
   for (const p of doDecyzji()) {
     if (p.rodzaj === 'mama' || p.czesci.some(c => !c.co)) continue;
     const wpis = pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).find(t => !zajete.has(t.id) && (!p.konto_id || t.konto_id === p.konto_id));
+    // Sama kwota to za mało, żeby bez pytania uznać spłatę Allegro Pay za ten zakup. Wybór z panelu wystarcza.
+    if (wpis && p.data && splataZakupu(wpis, p.data) && !p.wybrane.get(wpis.id)) continue;
     if (wpis) zajete.add(wpis.id);
     if (wpis || (p.rodzaj === 'wpis' && p.data <= dzien() && kontaAktywne().some(k => k.id === p.konto_id))) wynik.push([p, wpis]);
   }
@@ -312,6 +318,14 @@ export const ekran = {
       const zDrugiej = s.druga?.cel.startsWith('wpis:') ? znajdz('TRANSAKCJE', s.druga.cel.slice(5)) : null;
       if (!wpis && !id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
       if ((!wpis || (s.druga && !zDrugiej)) && (!s.data || s.data > dzien())) throw new Error('Wybierz dzisiejszą albo wcześniejszą datę.');
+      if (rodzaj === 'splata') {
+        const splata = wiekszeSplaty(s, wiersze('TRANSAKCJE')).find(t => t.id === id);
+        if (!splata) throw new Error('Ta spłata się zmieniła. Wybierz płatność jeszcze raz.');
+        const { cofnij } = await zapisz(zeSplaty({ ...s, czesci: lista }, splata, otwarte(), kontaDzieci(lista)).map(z => ({ ...z, id: z.id || crypto.randomUUID() })));
+        komunikat('Zatwierdzono: ' + s.nazwa + `. Ze spłaty zostało ${kwotaTxt(splata.kwota + s.kwota)}.`, cofnij);
+        s = null;
+        return;
+      }
       const cele = [{ wpis, konto_id: id, data: s.data }, ...(s.druga ? [{ wpis: zDrugiej, konto_id: s.druga.cel.slice(6), data: s.data }] : [])];
       const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: lista }, cele[0], otwarte(), kontaDzieci(lista))];
       const { cofnij } = await zapisz(platnosci.flatMap((l, i) => {

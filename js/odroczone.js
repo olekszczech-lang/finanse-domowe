@@ -1,12 +1,18 @@
 // Zakupy z odroczoną płatnością (Allegro Pay). Bez DOM i bez bazy, żeby dało się je sprawdzić testem.
 // Konto ze `splata_z` to dług: zakup jest wydatkiem z tego konta, a spłata przelewem na nie z konta `splata_z`.
 import { kierunek, przelew, czyLiczySie } from './pieniadze.js';
-import { dodajDni } from './planowane.js';
+import { dodajDni, ileDni } from './planowane.js';
 
 /** Różnica z zaokrąglenia rat, która nie robi zaległości ani nadpłaty (w groszach). */
 const ZAOKRAGLENIE = 20;
 const bliskie = (a, b) => Math.abs(a - b) <= ZAOKRAGLENIE;
 export const pasujeDoRaty = (w, kwota) => w.p.konto_do_id ? bliskie(w.zostalo, kwota) : w.zostalo === kwota;
+
+/** Bez konta Allegro Pay spłata jest w wyciągu zwykłym wydatkiem u „AllegroPay”. Zakup był wcześniej: 30 dni odroczenia i zapas na spóźnienie. */
+export const splataZakupu = (t, dataZakupu) => {
+  const dni = ileDni(dataZakupu, t.data);
+  return /allegro\s*pay/i.test(t.nazwa + ' ' + (t.opis || '')) && dni >= 0 && dni <= 45;
+};
 
 /** Allegro Pay: raty płaci się 10. dnia miesiąca, pierwszą nie wcześniej niż 30 dni po zakupie. */
 export function pierwszaRata(dataZakupu, dzis) {
