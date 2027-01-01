@@ -244,3 +244,10 @@ test('kaucja: różnica z bankiem to osobna część, a przeliczenie z euro i zw
   assert.deepEqual(po(10033), [['wydatek', 'inna', 10033]]);
   assert.deepEqual(po(10050, { platnosc_id: 'paragon:okx-1' }), [['wydatek', 'inna', 10050]]);
 });
+
+test('wyciąg wczytany na nowe konto główne nie powtarza operacji, które zostały na subkoncie', () => {
+  const pierwszy = zapisane(doZapisu(dopasuj(erste(), konta[0], dane()).pozycje, 'e', []));
+  const d = dopasuj(erste(), { id: 'nowe', nazwa: 'Erste główne' }, dane(pierwszy));
+  assert.deepEqual([d.pozycje.length, d.juz], [0, 6]);
+  assert.equal(dopasuj(erste(), konta[1], dane(pierwszy.map(t => ({ ...t, status: 'anulowana' })))).pozycje.length, 6, 'po pomyłce w wyborze konta można anulować i wczytać na właściwe');
+});
