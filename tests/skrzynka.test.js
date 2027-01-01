@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
@@ -234,4 +234,17 @@ test('Allegro Pay: najpierw faktura, potem wyciąg ze spłatą, więc import pyt
   assert.deepEqual([p.co, p.podobny?.id], ['pytaj', 'f']);
   const po = zapisane(doZapisu([{ ...p, co: 'zamien:f' }], 'e', [], new Map(t.map(x => [x.id, x]))), t);
   assert.deepEqual(po.map(x => [x.data, x.kwota, x.kategoria_id, !!x.odcisk]), [[p.data, 1000, 'kat-spozywcze', true]]);
+});
+
+test('kaucja: płatność z banku o trochę innej kwocie to propozycja, a zostaje kwota z banku', () => {
+  const [p] = doZatwierdzenia(wczytajMost(plik()), dane());
+  const bank = pola => ({ id: 'b', typ: 'wydatek', status: 'zapisana', konto_id: 'e', data: '2026-01-20', kwota: 1050, nazwa: 'Lidl', opis: '', odcisk: 'o1', ...pola }), ile = (pola, x = p) => podobnePlatnosci(x, [bank(pola)]).length;
+  assert.equal(pasujacePlatnosci(p, [bank()], '2026-02-01').length, 0, 'sama się nie łączy');
+  assert.deepEqual([ile(), ile({ konto_id: 'r' }), ile({ kwota: 950 })], [1, 1, 1]);
+  assert.deepEqual([ile({ kwota: 1000 }), ile({ kwota: 1200 }), ile({ data: '2026-01-21' }), ile({ nazwa: 'Biedronka' }), ile({ odcisk: '' }), ile({ platnosc_id: 'paragon:x' }), ile({ typ: 'przychod' })], [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([ile({ nazwa: 'Inna' }, { ...p, wybrane: new Map([['b', p.klucz]]) }), ile({}, { ...p, wybrane: new Map([['b', 'paragon:inny']]) })], [1, 0], 'wybór z panelu');
+  const po = zapisane(rozpisz({ ...p, czesci: doKwotyBanku(p.czesci, 1050) }, { wpis: bank() }, []), [bank()]);
+  assert.deepEqual([suma(po), rozliczenie('o-mama', po).oddaje], [-1050, 400], 'dług mamy bez zmian');
+  assert.match(po[0].opis, /0,50.*kaucja, Mleko/);
+  assert.deepEqual(doKwotyBanku([{ co: 'x', znak: -1, kwota: 50, opis: '' }, { co: 'osoba:o', znak: -1, kwota: 950, opis: '' }], 900).map(c => c.kwota), [50, 850], 'mała własna część nie znika');
 });

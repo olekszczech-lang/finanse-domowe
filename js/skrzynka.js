@@ -1,5 +1,5 @@
 // Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
-import { kierunek, czyLiczySie, zakupDziecka, TYPY, FILARY } from './pieniadze.js';
+import { kierunek, czyLiczySie, kwotaTxt, zakupDziecka, TYPY, FILARY } from './pieniadze.js';
 import { ileDni } from './planowane.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
@@ -148,12 +148,28 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   return [...rozliczenia, ...[...wpisy, ...paragony].sort((a, b) => b.data.localeCompare(a.data))].map(p => ({ ...p, wybrane }));
 }
 
+const wolna = t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew');
 /** Zapisane już płatności, które mogą być tą pozycją: ta sama kwota, blisko w czasie, najpierw połączona w panelu (`wybrane`: id transakcji → klucz paragonu), potem konto rozpoznane na paragonie, potem podobna nazwa. */
 export function pasujacePlatnosci(p, transakcje, dzis) {
   const wPanelu = t => p.wybrane?.get(t.id), blisko = t => p.data ? Math.abs(ileDni(p.data, t.data)) <= 3 || splataZakupu(t, p.data) : ileDni(t.data, dzis) <= 45;
   const slowo = uprosc(p.nazwa).split(' ')[0], dalej = t => (wPanelu(t) ? -1000 : 0) + (p.konto_id && t.konto_id !== p.konto_id ? 100 : 0) + (uprosc(t.nazwa).includes(slowo) ? 0 : 10) + (p.data ? Math.abs(ileDni(p.data, t.data)) : 0);
-  return transakcje.filter(t => czyLiczySie(t) && !t.platnosc_id && !t.planowana_id && !t.id_pary && !t.typ.startsWith('przelew') && kierunek(t.typ) * t.kwota === p.kwota && (wPanelu(t) ? wPanelu(t) === p.klucz : blisko(t)))
+  return transakcje.filter(t => wolna(t) && kierunek(t.typ) * t.kwota === p.kwota && (wPanelu(t) ? wPanelu(t) === p.klucz : blisko(t)))
     .sort((a, b) => dalej(a) - dalej(b) || poKolei(a, b));
+}
+
+/** Płatności z wyciągu o trochę innej kwocie, np. przez kaucję: ten sam sklep, do 1 dnia i do 10%, jak w imporcie. Tylko do potwierdzenia, najpierw wybrana w panelu, potem najbliższa kwotą. */
+export function podobnePlatnosci(p, transakcje) {
+  if (p.rodzaj !== 'paragon') return [];
+  const slowo = t => uprosc(t.nazwa).split(/\s+/)[0], roznica = t => Math.abs(t.kwota + p.kwota), wPanelu = t => p.wybrane?.get(t.id);
+  return transakcje.filter(t => wolna(t) && t.odcisk && kierunek(t.typ) < 0 && roznica(t) && roznica(t) <= t.kwota / 10 && Math.abs(ileDni(p.data, t.data)) <= 1
+    && (wPanelu(t) ? wPanelu(t) === p.klucz : slowo(p).length > 2 && slowo(t) === slowo(p)))
+    .sort((a, b) => !!wPanelu(b) - !!wPanelu(a) || roznica(a) - roznica(b) || poKolei(a, b));
+}
+/** Części z sumą równą kwocie z banku. Różnicę bierze największy własny wydatek, a dopiero bez niego cudzy. */
+export function doKwotyBanku(czesci, kwota) {
+  const roznica = kwota + sumaCzesci(czesci), obca = c => c.co.startsWith('osoba:');
+  const cel = czesci.filter(c => c.znak < 0 && c.kwota + roznica > 0).sort((a, b) => obca(a) - obca(b) || b.kwota - a.kwota)[0];
+  return czesci.map(c => c === cel ? { ...c, kwota: c.kwota + roznica, opis: [`różnica z bankiem ${kwotaTxt(Math.abs(roznica))}, np. kaucja`, c.opis].filter(Boolean).join(', ') } : c);
 }
 
 /** Spłaty Allegro Pay z wyciągu większe niż ten zakup, bo jedna spłata może zamykać kilka zakupów. */
