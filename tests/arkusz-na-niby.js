@@ -52,7 +52,7 @@ export function serwer() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v) }) },
     DriveApp: { searchFiles: () => { const l = dysk.filter(f => !f.kosz); return { hasNext: () => l.length > 0, next: () => l.shift() }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => { if (siec.brakZgody) throw new Error('Brak zgody'); }, getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => { if (siec.brakZgody) throw new Error('Brak zgody'); }, getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, everyHours() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },
     UrlFetchApp: {
       fetch: (url, o) => {
         if (!url.startsWith('https://api.telegram.org/')) return odpowiedz(url, o);
@@ -68,7 +68,7 @@ export function serwer() {
       formatDate: (d, strefa) => new Intl.DateTimeFormat('sv-SE', { timeZone: strefa }).format(d),
     },
   });
-  for (const p of ['Kod.gs', 'Krypto.gs']) vm.runInContext(readFileSync(new URL('../apps-script/' + p, import.meta.url), 'utf8'), g);
+  for (const p of ['Kod.gs', 'Krypto.gs', 'Skany.gs']) vm.runInContext(readFileSync(new URL('../apps-script/' + p, import.meta.url), 'utf8'), g);
   g.przygotuj();
   const surowo = tresc => g.doPost({ postData: { contents: tresc } }).t;
   return {
