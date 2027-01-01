@@ -213,6 +213,7 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
 .kafelki strong{font-size:20px;line-height:28px}
 .kafelki>button{display:flex;flex-direction:column;text-align:left;margin:-6px -8px;padding:6px 8px;border-radius:14px}
 .kafelki>button[aria-expanded=true]{background:var(--guzik)}
+.kafelki small.uwaga{color:var(--uwaga)}
 .kafelki .k-majatek{color:var(--majatek)}
 .kalendarz{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:720px;text-align:center}
 .kalendarz b{font-size:12px;color:var(--cichy)}

@@ -56,3 +56,10 @@ test('zakresy dat i opis odstępu', () => {
   assert.equal(Object.values(zakresPlanu('kwartal', '2026-05-31')).join(' '), '2026-07-01 2026-09-30');
   assert.deepEqual([{}, { powtarzanie: 'miesiac' }, { powtarzanie: 'miesiac', co_ile: 3 }, { powtarzanie: 'tydzien', co_ile: 2 }, { powtarzanie: 'miesiac', co_ile: 12 }, { powtarzanie: 'rok', co_ile: 5 }].map(odstepTxt), ['Jednorazowo', 'Co miesiąc', 'Co kwartał', 'Co 2 tygodnie', 'Co 12 miesięcy', 'Co 5 lat']);
 });
+
+test('zmiana samego konta obejmuje serię i jej wyjątki, a plan zostaje', () => {
+  const p = { id: 'r', konto_id: 'a', typ: 'splata-oddana', kwota: 100, termin: '2026-11-15', powtarzanie: 'miesiac', co_ile: 1, liczba_rat: 6, status: 'aktywna' };
+  const wyjatki = [{ id: 'r:2026-11-15', planowana_id: 'r', termin: '2026-11-15', konto_id: 'a', kwota: 100 }], transakcje = [{ status: 'zapisana', planowana_id: 'r', planowany_termin: '2026-11-15', kwota: 40 }];
+  for (const dane of [{ wyjatki: [], transakcje: [] }, { wyjatki, transakcje }]) assert.deepEqual(zmianySerii(p, { konto_id: 'b' }, null, { ...dane, dzis: '2027-01-01' }),
+    [{ tabela: 'PLANOWANE', id: 'r', pola: { konto_id: 'b' } }, ...dane.wyjatki.map(x => ({ tabela: 'PLANOWANE_WYJATKI', id: x.id, pola: { konto_id: 'b' } }))]);
+});
