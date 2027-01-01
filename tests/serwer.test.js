@@ -93,11 +93,11 @@ test('odtworzenie z kopii: nowy skrypt oddaje te same dane, ma nowe tokeny i lic
 test('wyciągi z Dysku: tylko właściciel i tylko pliki wyglądające na wyciąg', () => {
   const s = serwer(), plik = (id, nazwa, dzien) => ({ getId: () => id, getName: () => nazwa, getLastUpdated: () => new Date(dzien), getSize: () => 3, getBlob: () => ({ getBytes: () => Buffer.from('a,b') }) });
   const lista = l => { const x = [...l]; return { hasNext: () => x.length > 0, next: () => x.shift() }; };
-  const folder = [plik('1', 'konto.csv', '2027-01-01'), plik('2', 'umowa.pdf', '2027-01-03'), plik('3', 'card-stmt-monthly-x-202612.pdf', '2027-01-02'), plik('4', 'Wycia\u0328g grudzien\u0301.pdf', '2026-12-31'), plik('5', 'paragon.jpg', '2027-01-04')];
+  const folder = [plik('1', 'konto.csv', '2027-01-01'), plik('2', 'umowa.pdf', '2027-01-03'), plik('3', 'card-stmt-monthly-x-202612.pdf', '2027-01-02'), plik('4', 'Wycia\u0328g grudzien\u0301.pdf', '2026-12-31'), plik('7', 'historia_2027-01-01_0000.pdf', '2026-12-30'), plik('5', 'paragon.jpg', '2027-01-04')];
   s.g.DriveApp.searchFolders = () => lista([{ searchFiles: () => lista(folder) }]);
   s.dysk.push(plik('6', 'poza-folderem.csv', '2027-01-05'));
   const w = s.tokeny.wlasciciel;
-  assert.deepEqual(s.wywolaj(w, 'wyciagi').pliki.map(f => f.id), ['3', '1', '4']);
+  assert.deepEqual(s.wywolaj(w, 'wyciagi').pliki.map(f => f.id), ['3', '1', '4', '7']);
   assert.equal(s.wywolaj(w, 'wyciagi', { id: '1' }).tresc, Buffer.from('a,b').toString('base64'));
   for (const id of ['2', '6']) assert.equal(s.wywolaj(w, 'wyciagi', { id }).ok, false, 'innego pliku z Dysku nie odda');
   assert.equal(s.wywolaj(s.tokeny.partner, 'wyciagi').ok, false);

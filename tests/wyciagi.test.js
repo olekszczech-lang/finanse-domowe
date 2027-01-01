@@ -164,3 +164,11 @@ test('pożyczka z kategorią, podział na części i nauka kierunku długu', () 
     assert.deepEqual([n.co, n.kategoria_id], [co, pola.kategoria_id || null]);
   }
 });
+
+test('wyciąg karty OKX nie dubluje zakupów dodanych wcześniej ze screenów', () => {
+  const op = (nr, kwota, data) => ({ data, kwota, opis: 'ŻABKA Z1, -1.00 EUR', nazwa: 'Żabka Z1', odcisk: 'okx|' + nr, sklep: true, zwrot: false });
+  const ze = (id, kwota, data) => ({ id, konto_id: 'e', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Żabka', kwota, data, platnosc_id: 'paragon:' + id });
+  const wyciag = { bank: 'OKX', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [op(3, -1050, '2026-02-10'), op(2, -1000, '2026-02-10'), op(1, -2000, '2026-02-09')] };
+  const { pozycje } = dopasuj(wyciag, konta[0], dane([ze('a', 1002, '2026-02-10'), ze('b', 1052, '2026-02-10'), ze('c', 2000, '2026-02-09')]));
+  assert.deepEqual(pozycje.map(p => p.podobny?.id || p.co), ['b', 'a', 'wpis:c'], 'przeliczona kwota: najbliższa, dokładna: bez pytania');
+});

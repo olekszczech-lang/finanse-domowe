@@ -234,7 +234,7 @@ function most_(kto) {
 
 /** Wyciągi z ostatnich 90 dni na Dysku właściciela, najnowsze pierwsze. Z `id`: treść jednego z nich w base64. */
 /** Ta sama reguła działa w panelu: czego nie ma tutaj, to paragon. */
-function czyWyciag_(nazwa) { return /\.(csv|txt|xlsx?)$|(stmt|statement|wyci[aą]g).*\.pdf$/i.test(nazwa.normalize('NFC')); }
+function czyWyciag_(nazwa) { return /\.(csv|txt|xlsx?)$|^historia_\d{4}-\d\d-\d\d|(stmt|statement|wyci[aą]g).*\.pdf$/i.test(nazwa.normalize('NFC')); }
 function wyciagi_(id, kto) {
   if (!kto.admin) throw new Error('Wyciągi z Dysku widzi tylko właściciel.');
   // Folder i nazwa decydują także przy odczycie, żeby token aplikacji nie otwierał innych plików z Dysku.

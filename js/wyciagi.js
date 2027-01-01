@@ -234,7 +234,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   for (const p of pozycje) {
     if (/^(wpis|para|plan|konto):/.test(p.co)) continue;
     const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
-    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 : 0) + (tenSklep(t, p) ? 0 : 0.5));
+    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5));
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
   }
   return { pozycje, juz, historia, historiaDo };

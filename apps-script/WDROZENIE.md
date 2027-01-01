@@ -108,7 +108,7 @@ Wyciągi wrzucone do folderu „Paragony i wyciągi” same pojawiają się w Im
 
 1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
 2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
-3. Wrzuć wyciąg wprost do folderu „Paragony i wyciągi” i otwórz w aplikacji **Import**. Aplikacja poznaje wyciąg po nazwie: każdy CSV oraz PDF, który ma w nazwie „stmt”, „statement” albo „wyciąg”.
+3. Wrzuć wyciąg wprost do folderu „Paragony i wyciągi” i otwórz w aplikacji **Import**. Aplikacja poznaje wyciąg po nazwie: każdy CSV, „historia_…” z Erste oraz PDF, który ma w nazwie „stmt”, „statement” albo „wyciąg”.
 
 ## Później
 
