@@ -193,7 +193,8 @@ async function wczytaj(bajty, plik) {
   else try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(bajty); } catch { tekst = new TextDecoder('windows-1250').decode(bajty); }
   s = { wyciag: wczytajWyciag(tekst), plik };
   const konta = pasujaceKonta().filter(k => uprosc(k.nazwa).includes(uprosc(s.wyciag.bank)));
-  dopasujDoKonta((konta.find(k => k.nadrzedne_id) || konta[0])?.id || ''); // wyciąg karty OKX dotyczy subkonta Pay
+  // Wyciąg karty OKX dotyczy subkonta Pay, a wyciąg banku konta do wydania, nie jego subkonta z oszczędnościami.
+  dopasujDoKonta((konta.find(k => k.nadrzedne_id && !k.oszczednosci && !znajdz('KONTA', k.nadrzedne_id)?.do_wydania) || konta.find(k => !k.nadrzedne_id && !k.oszczednosci) || konta[0])?.id || '');
 }
 /** Lista wyciągów z Dysku właściciela albo, z `id`, treść jednego w base64. */
 async function wyciagi(id) {

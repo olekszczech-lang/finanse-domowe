@@ -1,5 +1,8 @@
 // Subkonto: zwykłe konto z polem `nadrzedne_id`, np. „OKX Pay” w koncie OKX. Bez DOM i bez bazy.
 
+/** Puste subkonto, np. na krótki termin w banku. Konto główne zachowuje swoje wpisy i saldo. pola: z zmianaRodzaju(). */
+export const noweSubkonto = (k, nazwa, { dzis, ile, pola }) => ({ tabela: 'KONTA', pola: { nazwa: `${k.nazwa} ${nazwa}`, nadrzedne_id: k.id, waluta: k.waluta || 'PLN', saldo_startowe: 0, data_salda: dzis, wlasciciel_id: k.wlasciciel_id, ...pola, ukryte: false, kolejnosc: (k.kolejnosc ?? 0) + 0.5 + ile / 100 }, gdyCofniete: { ukryte: true } });
+
 /**
  * Zmiany dla dane.zapisz(): konto k staje się subkontem, a nad nim powstaje nowe konto główne o starej nazwie i saldzie 0.
  * Dzięki temu wpisy, saldo, plan i rozpoznawanie karty zostają przy subkoncie bez przepisywania transakcji. Do głównego przechodzą operacje krypto.

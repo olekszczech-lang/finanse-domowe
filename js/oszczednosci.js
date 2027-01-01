@@ -9,6 +9,11 @@ import { czyWplyw } from './planowane.js';
 export const OKRESY = ['krotko', 'srednio', 'dlugo'];
 const zera = () => Object.fromEntries(OKRESY.map(h => [h, 0]));
 
+/** Rodzaj konta: 'biezace', jeden z OKRESY albo '', gdy konto jest oszczędnościowe, ale nikt nie wybrał terminu. */
+export const rodzajKonta = k => !k.oszczednosci ? 'biezace' : OKRESY.includes(k.horyzont) ? k.horyzont : '';
+/** Pola konta po wyborze rodzaju. Oszczędności wychodzą z kwoty do wydania, a bieżące do niej wracają; potem można to przełączyć osobno. */
+export const zmianaRodzaju = (k, h) => ({ horyzont: h, oszczednosci: h !== 'biezace', ...(!!k.oszczednosci === (h === 'biezace') ? { do_wydania: h === 'biezace' } : {}) });
+
 /** Tylko podpowiedź przy wyborze, nigdy sama niczego nie przypisuje: do 12 miesięcy krótko, do 30 średnio. Bez daty null. */
 export function podpowiedz(kiedy, dzis) {
   const n = kiedy && nrMiesiaca(kiedy) - nrMiesiaca(dzis);
