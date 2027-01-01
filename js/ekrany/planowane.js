@@ -2,7 +2,7 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kontaAktywne, saldoKonta, doWydania, kursy, kto } from '../dane.js';
 import { grosze, kwotaTxt, kieszonkowe, przelew, wZlotych } from '../pieniadze.js';
 import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from '../planowane.js';
-import { DALEKO, odstepTxt, skonczona, zakresPlanu } from '../serie.js';
+import { DALEKO, odstepTxt, skonczona, zakresPlanu, zmianySerii } from '../serie.js';
 import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
 import { podReka } from '../majatek.js';
 import { planKont, kartkaMiesiaca } from '../analiza.js';
@@ -45,7 +45,7 @@ export function stanWydatkow() {
 
 /** Suma i salda bez kieszonkowych i oszczędności: góra Planowanych i napis „Finanse” w menu. */
 export const pieniadzePodReka = () => podReka({ konta: kontaAktywne().map(k => ({ ...k, saldo: saldoKonta(k) })), transakcje: wiersze('TRANSAKCJE'), cele: wiersze('CELE'), dane: { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() } });
-let naKarcie = '', kontoPlanu = null, miesiac = null, dzienPlanu = null; // naKarcie: '' (konta) | 'kalendarz'; kontoPlanu: id, '' to pozostałe konta
+let naKarcie = '', kontoPlanu = null, miesiac = null, dzienPlanu = null; // naKarcie: '' (konta) | 'kalendarz'; kontoPlanu: id, '' to ukryte albo brak
 function kartaPieniedzy(jestPlan = true) {
   const { konta, razem, naCele, bezKursu } = pieniadzePodReka();
   if (!konta.length) return '';
@@ -54,12 +54,14 @@ function kartaPieniedzy(jestPlan = true) {
     ${jestPlan && naKarcie ? kalendarz() : saldaKont(konta, jestPlan)}</section>`;
 }
 function saldaKont(konta, jestPlan) {
-  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont(otwarte(o.doDnia), o, dzien(), konta.map(({ k }) => k.id)), inne = plan.get('');
-  const kafelek = (id, tresc) => jestPlan ? `<button type="button" aria-expanded="${kontoPlanu === id}" data-akcja="kontoPlanu" data-id="${esc(id)}">${tresc}<small>w planie ${sumaTxt(plan.get(id).zaplata, id)}</small>${plan.get(id).wplywy.length ? `<small class="k-majatek">wpłynie ${sumaTxt(plan.get(id).wplywy, id)}</small>` : ''}</button>` : `<div>${tresc}</div>`;
+  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont(otwarte(o.doDnia), o, dzien(), [...konta.map(({ k }) => k.id), ...kontaAktywne().map(k => k.id)]), wSumie = new Set(konta.map(({ k }) => k.id));
+  const pozostale = [...plan].filter(([id, x]) => !wSumie.has(id) && (x.zaplata.length || x.wplywy.length)).map(([id]) => id);
+  const zalegle = id => plan.get(id).zaplata.filter(zalega);
+  const kafelek = (id, tresc) => jestPlan ? `<button type="button" aria-expanded="${kontoPlanu === id}" data-akcja="kontoPlanu" data-id="${esc(id)}">${tresc}<small>w planie ${sumaTxt(plan.get(id).zaplata, id)}</small>${zalegle(id).length ? `<small class="uwaga">w tym zaległe ${sumaTxt(zalegle(id), id)}</small>` : ''}${plan.get(id).wplywy.length ? `<small class="k-majatek">wpłynie ${sumaTxt(plan.get(id).wplywy, id)}</small>` : ''}</button>` : `<div>${tresc}</div>`;
   const wybrane = jestPlan && plan.get(kontoPlanu), lista = wybrane ? [...wybrane.zaplata, ...wybrane.wplywy].sort(poTerminie) : [];
-  return `<div class="kafelki">${konta.map(({ k, naCele, kwota }) => kafelek(k.id, `<small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`)).join('')}${inne ? kafelek('', '<small>Pozostałe konta</small>') : ''}</div>
+  return `<div class="kafelki">${konta.map(({ k, naCele, kwota }) => kafelek(k.id, `<small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`)).join('')}${jestPlan ? pozostale.map(id => kafelek(id, id ? `<small>${kropka(znajdz('KONTA', id))}${esc(znajdz('KONTA', id).nazwa)}</small><small>poza sumą</small>` : '<small>Ukryte albo brak konta</small>')).join('') : ''}</div>
     ${jestPlan ? `<small>W planie: zaległe i płatności ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}. Dotknij konta, żeby je zobaczyć.</small>` : ''}
-    ${wybrane ? `<div><div class="naglowek"><h2>${esc(kontoPlanu ? znajdz('KONTA', kontoPlanu).nazwa : 'Pozostałe konta')}</h2></div>${lista.map(w => platnosc(w, 'konto ')).join('') || '<p class="pusto">Nic nie czeka na tym koncie.</p>'}</div>` : ''}`;
+    ${wybrane ? `<div><div class="naglowek"><h2>${esc(kontoPlanu ? znajdz('KONTA', kontoPlanu).nazwa : 'Ukryte albo brak konta')}</h2></div>${lista.map(w => platnosc(w, 'konto ')).join('') || '<p class="pusto">Nic nie czeka na tym koncie.</p>'}</div>` : ''}`;
 }
 /** Niezapłacone terminy na kartce miesiąca. Kwoty w polach są w pełnych złotych, dokładne widać po dotknięciu dnia. */
 function kalendarz() {
@@ -105,9 +107,10 @@ export function platnosc(w, gdzie = '') {
   const dane = { id: w.klucz };
   return `<div class="pozycja platnosc${w.kiedy < dzien() ? ' zalegle' : ''}"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(gdzie + w.klucz)}">
     <span class="znak ${p.osoba_id ? 'uwaga' : p.konto_do_id ? 'cichy' : 'k-' + esc(glowna?.grupa)}">${ikona(p.osoba_id ? 'dlon' : p.konto_do_id ? 'przelew' : glowna?.ikona || 'kalendarz')}</span>
-    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(kiedyTxt(w.kiedy))}${uwagi ? '<br>' + esc(uwagi) : ''}</small></span>
+    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(kiedyTxt(w.kiedy))}${zalega(w) ? '<br>' + esc(znajdz('KONTA', p.konto_id)?.nazwa || 'Bez konta') : ''}${uwagi ? '<br>' + esc(uwagi) : ''}</small></span>
     <strong${wplyw ? ' class="k-majatek"' : ''}>${wplyw ? '+' : ''}${kwotaTxt(w.zostalo, waluta(p))}</strong></button>
   ${on ? `<div class="szczegoly"><small>${esc(szczegoly)}</small>
+    <label for="p-seria">${p.powtarzanie ? 'Konto wszystkich terminów tej płatności' : 'Konto'}</label><select id="p-seria" data-zmiana="kontoSerii" data-id="${esc(p.id)}">${kontaAktywne().some(k => k.id === p.konto_id) ? '' : '<option value="" selected>Wybierz konto</option>'}${opcjeKont(p.konto_id, kontaAktywne().filter(k => pasujeKonto(k, p)))}</select>
     <div class="obok">${przycisk(wplyw ? 'Wpłynęło' : 'Zapłacone', { akcja: 'zaplacone', ...dane }, 'glowny')}${przycisk('Część lub inna kwota', { akcja: 'tryb', wartosc: 'czesc', ...dane })}${przycisk('Przełóż', { akcja: 'tryb', wartosc: 'przeloz', ...dane })}${przycisk('Pomiń', { akcja: 'pomin', ...dane })}${przycisk('Edytuj albo usuń', { akcja: 'zmien', id: p.id })}</div>
     ${tryb === 'czesc' ? `<form data-akcja="czesc" data-id="${esc(w.klucz)}" novalidate autocomplete="off"><div class="dwa">
       <div><label for="p-ile">Kwota</label><input id="p-ile" name="p_ile" inputmode="decimal" placeholder="np. ${(w.zostalo / 100).toFixed(2).replace('.', ',')}"></div>
@@ -119,7 +122,9 @@ export function platnosc(w, gdzie = '') {
 }
 
 const kontoPlatnosci = p => kontaAktywne().some(k => k.id === p.konto_id) ? p.konto_id : kontoDomyslne();
-const opcjeKont = wybrane => kontaAktywne().map(k => `<option value="${esc(k.id)}"${k.id === wybrane ? ' selected' : ''}>${esc(k.nazwa)}</option>`).join('');
+/** Ta sama waluta, a płatność nie może iść z konta, które sama zasila albo spłaca. */
+const pasujeKonto = (k, p) => (k.waluta || 'PLN') === waluta(p) && k.id !== p.konto_dziecka_id && !(p.konto_do_id && k.splata_z);
+const opcjeKont = (wybrane, lista = kontaAktywne()) => lista.map(k => `<option value="${esc(k.id)}"${k.id === wybrane ? ' selected' : ''}>${esc(k.nazwa)}</option>`).join('');
 
 function znajdzOtwarta(el) {
   // Zakres dat pokazuje też odległe terminy, więc szukamy w całej serii.
@@ -159,6 +164,12 @@ const zFormularza = f => ({ kwota: grosze(f.p_ile.value), data: f.p_dnia.value, 
 const formularz = () => import('./dodaj.js');
 export const akcjePlatnosci = {
   async zmien(el) { (await formularz()).edytujSerie(el.dataset.id); },
+  async kontoSerii(el) {
+    const p = znajdz('PLANOWANE', el.dataset.id), konto = znajdz('KONTA', el.value);
+    if (!konto) return;
+    const { cofnij } = await zapisz(zmianySerii(p, { konto_id: konto.id }, null, { wyjatki: wiersze('PLANOWANE_WYJATKI'), transakcje: wiersze('TRANSAKCJE'), dzis: dzien() }));
+    komunikat(`${p.nazwa}: konto ${konto.nazwa}`, cofnij);
+  },
   otworz(el) { otwarta = otwarta === el.dataset.id ? null : el.dataset.id; tryb = null; },
   tryb(el) { tryb = tryb === el.dataset.wartosc ? null : el.dataset.wartosc; },
   async zaplacone(el) { const w = znajdzOtwarta(el); await wplac(w); },
