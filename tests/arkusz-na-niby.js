@@ -63,7 +63,7 @@ export function serwer() {
     },
     ContentService: { createTextOutput: wyjscie, MimeType: { JSON: 'json' } },
     Utilities: {
-      getUuid: () => crypto.randomUUID(), sleep() {}, base64Encode: b => b.toString('base64'),
+      getUuid: () => crypto.randomUUID(), sleep() {}, base64Encode: b => b.toString('base64'), base64Decode: t => Buffer.from(t, 'base64'), newBlob: (bajty, typ, nazwa) => ({ bajty, typ, nazwa }),
       computeHmacSha256Signature: (t, k) => createHmac('sha256', k).update(t).digest(),
       formatDate: (d, strefa) => new Intl.DateTimeFormat('sv-SE', { timeZone: strefa }).format(d),
     },

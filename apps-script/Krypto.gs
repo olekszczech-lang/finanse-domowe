@@ -1,7 +1,7 @@
 /**
  * Rynek krypto, alerty na Telegramie i odczyt konta OKX. Drugi plik tego samego projektu co Kod.gs.
  * Instrukcja: apps-script/WDROZENIE.md, część 7. Kluczy nie ma w kodzie: są we właściwościach skryptu.
- * Moduł tylko czyta. Nie składa zleceń i niczego nie wypłaca.
+ * Giełdy i rynek tylko czyta. Nie składa zleceń i niczego nie wypłaca. Zapisuje jedynie wgrane dowody na Dysku właściciela.
  */
 const COINGECKO = 'https://api.coingecko.com/api/v3/';
 const OKX = 'https://eea.okx.com'; // konta z Europejskiego Obszaru Gospodarczego
@@ -52,8 +52,35 @@ function krypto_(z, kto) {
       bledy: bledy,
     };
   }
+  if (z.co === 'dowod') return dowod_(z, kto);
   if (z.co === 'cenyOkx') return { ceny: cenyOkx_(z.pytania) };
   throw new Error('Nieznana akcja.');
+}
+
+// ---------- dowody transakcji ----------
+
+const TYPY_DOWODOW = { pdf: 'application/pdf', csv: 'text/csv', txt: 'text/plain', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic' };
+
+/** Zapisuje plik w „Paragony i wyciągi / Dowody krypto / RRRR / MM miesiąc”. Nazwy folderów i podfolder_() są w Skany.gs. */
+function dowod_(z, kto) {
+  if (!kto.admin) throw new Error('Dowody zapisuje tylko właściciel.');
+  const [, rok, mies] = /^(20\d\d)-(0[1-9]|1[0-2])$/.exec(z.miesiac) || [];
+  if (!rok) throw new Error('Nieprawidłowy miesiąc.');
+  const [, trzon, koncowka] = /^(.+)\.([a-z]+)$/i.exec(String(z.nazwa).replace(/[\u0000-\u001f\/\\]/g, ' ').trim()) || [], typ = koncowka && Object.keys(TYPY_DOWODOW).indexOf(koncowka.toLowerCase()) >= 0 && TYPY_DOWODOW[koncowka.toLowerCase()];
+  if (!typ) throw new Error('Ten rodzaj pliku się nie nadaje. Wybierz PDF, zdjęcie, CSV, TXT albo Excel.');
+  const bajty = Utilities.base64Decode(String(z.tresc || ''));
+  if (!bajty.length || bajty.length > 10e6) throw new Error('Plik jest pusty albo ma ponad 10 MB.');
+  const nazwa = trzon.slice(0, 150) + '.' + koncowka.toLowerCase();
+  const blokada = LockService.getScriptLock();
+  blokada.waitLock(30000);
+  try {
+    const glowne = DriveApp.searchFolders('(' + FOLDERY_SKANOW.map(n => "title = '" + n + "'").join(' or ') + ") and 'me' in owners and trashed = false");
+    if (!glowne.hasNext()) throw new Error('Nie ma na Dysku folderu „' + FOLDERY_SKANOW[0] + '”.');
+    const cel = podfolder_(podfolder_(podfolder_(glowne.next(), 'Dowody krypto'), rok), mies + ' ' + MIESIACE_SKANOW[mies - 1]);
+    // Powtórka po zerwanym połączeniu dostaje ten sam plik, a nie drugi egzemplarz.
+    for (const p = cel.getFilesByName(nazwa); p.hasNext();) { const f = p.next(); if (f.getSize() === bajty.length) return { id: f.getId(), nazwa: nazwa }; }
+    return { id: cel.createFile(Utilities.newBlob(bajty, typ, nazwa)).getId(), nazwa: nazwa };
+  } finally { blokada.releaseLock(); }
 }
 
 // ---------- rynek ----------

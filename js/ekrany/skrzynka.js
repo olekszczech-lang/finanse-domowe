@@ -50,6 +50,8 @@ document.addEventListener('visibilitychange', async () => {
 
 /** Adres panelu z aparatem, gdy panel choć raz przysłał dane. */
 export const adresPanelu = () => most?.panel;
+/** Kupno i sprzedaż monet, które panel odczytał ze screenów OKX. */
+export const screenyGieldy = () => most?.dowody || [];
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
 export const doDecyzji = () => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: pominiete(), otwarte: otwarte() });
 /** Zwrot VAT z niezatwierdzonych rozliczeń z mamą, w kształcie terminu z planu. Kwota jest zawsze z panelu, więc nic się tu nie zapisuje. */

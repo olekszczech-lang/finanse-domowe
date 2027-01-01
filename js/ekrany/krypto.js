@@ -10,10 +10,11 @@ import { nazwaDnia } from './wpisy.js';
 import { analizaHtml, pobierzAnalize } from './wskazniki.js';
 import { krotkoHtml, pobierzSwiece, akcjeKrotko } from './krotko.js';
 import { strategie } from './strategie.js';
+import { dowody, ileBezDowodu } from './dowody.js';
 import { INSTRUKCJA, kontaGield, kontoOkx, okxHtml, akcjeOkx, pobierzSamo, wczytajStan } from './okx.js';
 
 let termin = 'dlugi';
-const ZAKLADKI = [['rynek', 'Rynek'], ['analiza', 'Analiza'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['strategie', 'Strategie'], ['alerty', 'Alerty'], ['pit', 'PIT-38']];
+const ZAKLADKI = [['rynek', 'Rynek'], ['analiza', 'Analiza'], ['okx', 'OKX'], ['portfel', 'Portfel'], ['strategie', 'Strategie'], ['alerty', 'Alerty'], ['pit', 'PIT-38'], ['dowody', 'Dowody']];
 const OKRESY = [[1, '1 dzień'], [7, '7 dni'], [30, '30 dni'], [365, 'Rok']];
 const WALUTY = ['PLN', 'EUR', 'USD'].map(w => [w, w]);
 
@@ -276,7 +277,8 @@ function doPit() {
   const wybrane = new Set(kontaKart()), konta = new Set(wiersze('KONTA').filter(k => moje(k) && wybrane.has(k.id) && (k.waluta || 'PLN') === 'PLN').map(k => k.id));
   const { platnosci, bezPary } = zKarty(wiersze('TRANSAKCJE'), konta, new Map(wiersze('KATEGORIE').map(k => [k.id, k])), operacje()), kartaWRoku = new Map();
   for (const p of platnosci) kartaWRoku.set(Number(p.data.slice(0, 4)), (kartaWRoku.get(Number(p.data.slice(0, 4))) || 0) + p.kwota);
-  return { lista: [...operacje(), ...platnosci], bezPary, kartaWRoku };
+  const dokumentowane = wazneOperacje().filter(o => o.rodzaj === 'kupno' || o.rodzaj === 'sprzedaz' || o.rodzaj === 'platnosc' && (!konta.has(o.konto_id) || bezPary.includes(o)));
+  return { lista: [...operacje(), ...platnosci], bezPary, kartaWRoku, platnosci, operacje: dokumentowane };
 }
 
 /** Co uzupełnić, zanim przepiszesz liczby do zeznania. */
@@ -331,8 +333,8 @@ function stan() {
 
 /** Karta na Start, gdy portfel nie jest pusty. */
 export function kartaKrypto() {
-  const p = portfelKrypto();
-  return !p.wartosc ? '' : `<section class="karta lista"><a class="rzad" href="#krypto"><span class="znak">${ikona('wzrost')}</span><span class="opis"><b>Krypto</b><small>Wynik ${zeZnakiem(p.wynik)}</small></span><strong>${kwotaTxt(p.wartosc)}</strong>${ikona('prawo', 20)}</a></section>`;
+  const p = portfelKrypto(), bez = ileBezDowodu(doPit());
+  return !p.wartosc ? '' : `<section class="karta lista"><a class="rzad" href="#krypto"><span class="znak">${ikona('wzrost')}</span><span class="opis"><b>Krypto</b><small>Wynik ${zeZnakiem(p.wynik)}${bez ? `, bez dowodu: ${bez}` : ''}</small></span><strong>${kwotaTxt(p.wartosc)}</strong>${ikona('prawo', 20)}</a></section>`;
 }
 /** Zapamiętane ceny dla Start; świeże pobiera dopiero ekran Krypto. */
 export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null; await wczytajStan(); }
@@ -340,13 +342,14 @@ export async function wczytajCeny() { rynek ||= await db.meta('krypto') || null;
 const dodajMonety = lista => zapisz(lista.map(({ id, ...pola }) => ({ tabela: 'KRYPTO_MONETY', id, pola, gdyCofniete: { obserwowana: false } })));
 const zWaluty = (g, kurs) => Math.round(g * kurs);
 
+const zbiorDowodow = dowody({ pit: doPit, symbol });
 const planyZakupow = strategie({ rynek: () => rynek, notowanie, symbol, usd, monety, stanAlertow, instrukcja: INSTRUKCJA });
 
 export const ekran = {
   tytul: 'Krypto',
   render() {
     if (Date.now() - proba > 300000) setTimeout(odswiez); // po narysowaniu, nie w trakcie
-    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${zakladka === 'pit' ? '' : stan()}${{ rynek: rynekHtml, analiza: analizaZakladka, okx: () => okxHtml(cenaZl), portfel: portfelHtml, strategie: planyZakupow.html, alerty: alertyHtml, pit: pitHtml }[zakladka]()}`;
+    return `${wybor(ZAKLADKI, zakladka, { akcja: 'zakladka' }, 'Część modułu')}${['pit', 'dowody'].includes(zakladka) ? '' : stan()}${{ rynek: rynekHtml, analiza: analizaZakladka, okx: () => okxHtml(cenaZl), portfel: portfelHtml, strategie: planyZakupow.html, alerty: alertyHtml, pit: pitHtml, dowody: zbiorDowodow.html }[zakladka]()}`;
   },
   akcje: {
     odswiez() { if (zakladka === 'analiza') termin === 'krotki' ? pobierzSwiece(obserwowane()) : pobierzAnalize(obserwowane().map(m => m.id)); return odswiez(); },
@@ -469,6 +472,7 @@ export const ekran = {
     },
     ...akcjeOkx(monetaZOkx),
     ...planyZakupow.akcje,
+    ...zbiorDowodow.akcje,
 
     async nietypowe() { await zapiszUstawienie('krypto_nietypowe', !ustawienie('krypto_nietypowe', true)); },
     alertMoneta(el) { alert.moneta = el.value; },

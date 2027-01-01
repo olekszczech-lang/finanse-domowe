@@ -110,6 +110,13 @@ Wyciągi wrzucone do folderu „Paragony i wyciągi” same pojawiają się w Im
 2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
 3. Wrzuć wyciąg wprost do folderu „Paragony i wyciągi” i otwórz w aplikacji **Import**. Aplikacja poznaje wyciąg po nazwie: każdy CSV, „historia_…” z Erste oraz PDF, który ma w nazwie „stmt”, „statement” albo „wyciąg”.
 
+## 11. Dowody transakcji krypto
+
+W aplikacji w Krypto jest zakładka **Dowody**. Wgrany tam plik trafia na Dysk do „Paragony i wyciągi → Dowody krypto → 2026 → 12 grudzień”. Potrzebny jest też plik `Skany` z części 9.
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, otwórz plik `Krypto`, podmień całą zawartość na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Krypto.gs) i zapisz (Ctrl+S).
+2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Wystarczy jedno wdrożenie, jeśli robisz razem część 10.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.
