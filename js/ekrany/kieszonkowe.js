@@ -108,7 +108,7 @@ function dziecko(o) {
   const przyciskPanelu = (co, napis) => `<button type="button" class="ciemny" aria-expanded="${panel?.id === k.id && panel.co === co}" data-akcja="panel" data-co="${co}" data-id="${esc(k.id)}">${napis}</button>`;
   return `<section class="karta"><div class="naglowek"><h2>${esc(o.nazwa)}</h2><strong>${kwotaTxt(saldo, k.waluta)}</strong></div>
     ${cel(k, saldo, p)}
-    ${teraz.length ? `<div>${teraz.map(platnosc).join('')}</div>${przycisk('Wypłać ' + razem(teraz), { akcja: 'wyplac', id: k.id }, 'glowny')}${potracone ? przycisk(`Potrąć ${kwotaTxt(potracone, k.waluta)}, do ręki ${kwotaTxt(teraz.reduce((s, w) => s + w.zostalo, 0) - potracone, k.waluta)}`, { akcja: 'wyplac', id: k.id, potrac: 1 }) : ''}` : ''}
+    ${teraz.length ? `<div>${teraz.map(w => platnosc(w)).join('')}</div>${przycisk('Wypłać ' + razem(teraz), { akcja: 'wyplac', id: k.id }, 'glowny')}${potracone ? przycisk(`Potrąć ${kwotaTxt(potracone, k.waluta)}, do ręki ${kwotaTxt(teraz.reduce((s, w) => s + w.zostalo, 0) - potracone, k.waluta)}`, { akcja: 'wyplac', id: k.id, potrac: 1 }) : ''}` : ''}
     ${nastepna ? `<small>Następna wypłata: ${esc(nazwaDniaPrzyszlego(nastepna.kiedy))}, ${kwotaTxt(nastepna.zostalo, k.waluta)}</small>` : ''}
     <div class="obok">${p ? przycisk('Kwota i dzień', { akcja: 'zmien', id: p.id }) : przycisk('Ustaw kieszonkowe', { akcja: 'ustaw', id: o.id }, 'glowny')}${przyciskPanelu('zakup', 'Zapłacił rodzic')}${przyciskPanelu('ruch', 'Wydatek lub wpłata')}${przyciskPanelu('cel', k.kwota_celu ? 'Zmień cel' : 'Dodaj cel')}</div>
     ${kupione(k, przyciskPanelu)}

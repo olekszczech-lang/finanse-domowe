@@ -149,6 +149,28 @@ export function potrzebyKont(otwarte, { dzis, doDnia, saldo, konta, osoby }) {
   return wynik;
 }
 
+/**
+ * Niezapłacone terminy z okresu i wszystkie zaległe do jego końca: Map(konto_id → { zaplata: [], wplywy: [] }).
+ * Terminy z kont spoza `idy` trafiają razem pod klucz ''.
+ */
+export function planKont(otwarte, { od = '', doDnia }, dzis, idy) {
+  const w = new Map(idy.map(id => [id, { zaplata: [], wplywy: [] }]));
+  for (const o of otwarte) {
+    const wplyw = czyWplyw(o.p.typ);
+    if (o.kiedy > doDnia || (o.kiedy < od && (wplyw || o.kiedy >= dzis))) continue;
+    const id = w.has(o.p.konto_id) ? o.p.konto_id : '';
+    if (!w.has(id)) w.set(id, { zaplata: [], wplywy: [] });
+    w.get(id)[wplyw ? 'wplywy' : 'zaplata'].push(o);
+  }
+  return w;
+}
+
+/** "2027-01" → { puste, dni }: ile pól zostawić przed pierwszym dniem (tydzień od poniedziałku) i wszystkie dni miesiąca. */
+export function kartkaMiesiaca(miesiac) {
+  const [r, m] = miesiac.split('-').map(Number), ile = new Date(Date.UTC(r, m, 0)).getUTCDate();
+  return { puste: (new Date(Date.UTC(r, m - 1, 1)).getUTCDay() + 6) % 7, dni: Array.from({ length: ile }, (_, i) => `${miesiac}-${String(i + 1).padStart(2, '0')}`) };
+}
+
 /** Okrągłe wartości osi od co najwyżej `min` do co najmniej `max`, zawsze z zerem, w najwyżej 5 krokach. */
 export function podzialka(min, max) {
   const surowy = Math.max(max - min, 100) / 4, rzad = 10 ** Math.floor(Math.log10(surowy)), krok = [1, 2, 5, 10].find(x => x * rzad >= surowy) * rzad, wynik = [];
