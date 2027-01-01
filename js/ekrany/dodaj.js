@@ -10,7 +10,7 @@ import { czySubskrypcja } from '../odkladanie.js';
 import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeriaDoZapisu } from '../serie.js';
 import { splatyOdroczone, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
-import { adresPanelu, podziel } from './skrzynka.js';
+import { adresPanelu, podziel, zdjeciaParagonu } from './skrzynka.js';
 import { kontoDomyslne, osobyRozliczen, osobaZImienia, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt, uwagaWyciagu } from './wpisy.js';
 
 // Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
@@ -246,6 +246,7 @@ export const ekran = {
       ${dwieWaluty() ? `<label for="d-na">Ile dotarło (${esc(waluta(s.na_id))})</label><input id="d-na" name="d_kwota_na" inputmode="decimal" value="${esc(s.kwota_na)}">` : ''}
       ${edytowany && !edytowany.d ? uwagaWyciagu(edytowany.t) : ''}
       ${edytowany && !edytowany.d && !edytowany.t.splata_id && czescTxt(edytowany.t) ? `<small>To ${esc(czescTxt(edytowany.t))}, jednej płatności. Zmiana konta albo daty obejmie wszystkie jej części.</small>` : ''}
+      ${edytowany && !edytowany.d ? zdjeciaParagonu(edytowany.t.platnosc_id) : ''}
       ${wiecej()}
       ${edytowany ? przycisk(anulowany ? 'Przywróć wpis' : 'Anuluj wpis', { akcja: 'status' }) : ''}
       ${edytowany && !anulowany && !edytowany.d && !edytowany.t.planowana_id && waluta(edytowany.t.konto_id) === 'PLN' ? przycisk('Podziel na części', { akcja: 'podziel' }) : ''}

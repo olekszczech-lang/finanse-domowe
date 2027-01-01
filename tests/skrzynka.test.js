@@ -26,6 +26,8 @@ test('plik z panelu: obcy format i zła kwota nie przechodzą, obcy link znika',
   assert.throws(() => wczytajMost('{}'), /nieznany format/);
   assert.throws(() => wczytajMost(plik({ paragony: [{ id: 'a', data: '2026-01-01', kwota: 1.5, czesci: [] }] })), /nieprawidłowy paragon/);
   assert.equal(wczytajMost(plik({ panel: 'javascript:alert(1)' })).panel, null);
+  const zdjecia = pliki => wczytajMost(plik({ paragony: [{ id: 'a', data: '2026-01-01', kwota: 100, pliki, czesci: [] }] })).paragony[0].pliki;
+  assert.deepEqual([zdjecia(['x1']), zdjecia('x1'), zdjecia([{}])], [['x1'], undefined, undefined]);
 });
 
 test('paragon: kategorie razem, część dla mamy to pożyczka, suma zawsze równa kwocie', () => {

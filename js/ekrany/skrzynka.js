@@ -48,6 +48,11 @@ document.addEventListener('visibilitychange', async () => {
   if (stan() !== przed) dispatchEvent(new Event('odrysuj'));
 });
 
+/** Zdjęcia paragonu leżą na Dysku właściciela, a numer pliku nie zmienia się po przeniesieniu do folderu. */
+export function zdjeciaParagonu(klucz) {
+  const pliki = (most && most.paragony.find(p => 'paragon:' + p.id === klucz)?.pliki) || [];
+  return pliki.length ? `<div class="obok">${pliki.map((id, i) => `<a class="link" href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener">Zobacz paragon${pliki.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('')}</div>` : '';
+}
 /** Adres panelu z aparatem, gdy panel choć raz przysłał dane. */
 export const adresPanelu = () => most?.panel;
 /** Kupno i sprzedaż monet, które panel odczytał ze screenów OKX. */
@@ -148,7 +153,7 @@ function wyborPlatnosci(nazwa, etykieta, cel, pasujace) {
 
 function formularz() {
   const [pierwsza, druga] = naPlatnosci(), nowy = [s.cel, s.druga?.cel].some(c => c?.startsWith('konto:'));
-  return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">
+  return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">${zdjeciaParagonu(s.wpis?.platnosc_id || s.klucz)}
     ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
     ${s.czesci.map(c => `<div class="czesc">${naCo(c)}
       ${opisCzesci(c)}<span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">

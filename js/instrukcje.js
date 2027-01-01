@@ -77,6 +77,8 @@ export const INSTRUKCJE = {
   ] },
   skrzynka: { tytul: 'Paragony', kroki: [
     ['Skąd się biorą', 'Zdjęcia robisz w osobnym panelu w Claude. Panel czyta je w tle, a po sprawdzeniu i zapisaniu tam paragon trafia tutaj. Trafiają tu też wpisy dodane w panelu ręcznie: wydatki, przychody i pożyczki. Nowe dokumenty pojawiają się same, gdy wrócisz do aplikacji. Tu zatwierdzasz, co ma wejść do finansów.'],
+    ['Dla kogo jest produkt', 'Od razu po zakupach dopisz długopisem przy produkcie, najlepiej w kółku, „AN” dla mamy albo pierwszą literę imienia dziecka. Duży znak u góry dotyczy całego paragonu. Działa przy zdjęciu w panelu i przy skanie z folderu „Paragony i wyciągi” na Dysku. Panel zaproponuje podział, a gdy znaku nie da się odczytać, zapyta.'],
+    ['Zdjęcie paragonu', '„Zobacz paragon” jest przy paragonie do zatwierdzenia i w zapisanej transakcji. Otwiera zdjęcie albo PDF z Twojego Dysku Google.'],
     ['Zatwierdzanie', 'Dotknij paragonu, sprawdź części, kategorie i płatność, a potem wybierz „Zatwierdź”. Dotknij kategorii, żeby zmienić ją na kafelkach.'],
     ['Płatność znaleziona w panelu', 'Po odczytaniu zdjęcia panel szuka tej płatności wśród transakcji z aplikacji i bierze z niej konto. Połączenie możesz tam zmienić albo odłączyć przed zapisem. Tutaj ta płatność jest już wybrana w grupie „Już zapisana”.'],
     ['Konto', 'Podstawia się samo, gdy panel rozpoznał je na paragonie. Gdy na paragonie jest karta bez numeru, panel podpowiada konto wybrane ostatnio przy takiej płatności. Możesz je zmienić w polu „Płatność”. Gdy wyciąg z wybranego konta jest już wczytany, a nie ma w nim tej płatności, zobaczysz ostrzeżenie. To samo ostrzeżenie jest przy zapisanym wpisie w Transakcjach.'],
