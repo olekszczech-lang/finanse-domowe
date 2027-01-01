@@ -7,16 +7,18 @@ const folder = nazwa => ({ nazwa, foldery: [], pliki: [], getFiles() { return li
 const wloz = (f, id) => f.pliki.push({ getId: () => id, moveTo(cel) { f.pliki.splice(f.pliki.indexOf(this), 1); cel.pliki.push(this); } });
 const drzewo = f => [...f.pliki.map(p => p.getId()), ...f.foldery.flatMap(x => drzewo(x).map(p => x.nazwa + '/' + p))].sort();
 
-test('zatwierdzony skan trafia do roku i miesiąca z dokumentu, reszta zostaje', () => {
-  const s = serwer(), glowny = folder('Paragony do sprawdzenia');
+test('zatwierdzony paragon trafia do roku i miesiąca, wyciąg też do folderu banku, reszta zostaje', () => {
+  const s = serwer(), glowny = folder('Paragony i wyciągi');
   for (const id of ['a', 'b', 'c', 'nowy', 'zla-data']) wloz(glowny, id);
   s.g.DriveApp.searchFolders = () => lista([glowny]);
   assert.equal(s.g.odlozSkany(), 0, 'bez pliku z panelu nic nie rusza');
   const skany = [{ id: 'a', data: '2027-01-02' }, { id: 'b', data: '2027-01-30' }, { id: 'c', data: '2026-12-31' }, { id: 'zla-data', data: '../x' }, { id: 'spoza-folderu', data: '2027-01-01' }];
   s.dysk.push({ getDateCreated: () => 1, getBlob: () => ({ getDataAsString: () => JSON.stringify({ skany }) }) });
+  for (const id of ['w1', 'w2', 'w-czeka']) wloz(glowny, id);
+  s.wywolaj(s.tokeny.wlasciciel, 'zapisz', { zmiany: [['w1', 'Erste', 'zapisany'], ['w2', 'OKX', 'zapisany'], ['w-czeka', 'Erste', 'pominieta']].map(([id, bank, status]) => ({ tabela: 'WYCIAGI', id, pola: { bank, status, od: '2026-12-01', do: '2026-12-31' } })) });
   s.g.wlaczOdkladanieSkanow();
   s.g.wlaczOdkladanieSkanow();
-  assert.deepEqual(drzewo(glowny), ['2026/12 grudzień/c', '2027/01 styczeń/a', '2027/01 styczeń/b', 'nowy', 'zla-data']);
+  assert.deepEqual(drzewo(glowny), ['2026/12 grudzień/Erste/w1', '2026/12 grudzień/OKX/w2', '2026/12 grudzień/c', '2027/01 styczeń/a', '2027/01 styczeń/b', 'nowy', 'w-czeka', 'zla-data']);
   assert.equal(glowny.foldery.length, 2, 'nie powiela folderów');
   assert.equal(s.wyzwalacze.filter(t => t.getHandlerFunction() === 'odlozSkany').length, 1);
 });
