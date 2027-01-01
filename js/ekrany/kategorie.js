@@ -1,4 +1,5 @@
-import { wiersze, znajdz, zapisz, ustawienie } from '../dane.js';
+import { wiersze, znajdz, zapisz, ustawienie, kto } from '../dane.js';
+import { KAUCJE } from '../transakcje.js';
 import { FILARY } from '../pieniadze.js';
 import { esc, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -26,6 +27,10 @@ function kategoria(k) {
   </div>` : ''}</div>`;
 }
 
+/** Nowa podkategoria w danych sprzed wersji 0.49.0. Po synchronizacji, żeby nie nadpisać zmian z innego urządzenia. */
+export async function zalozKaucje() {
+  if (kto.admin && znajdz('KATEGORIE', 'kat-spozywcze') && !znajdz('KATEGORIE', KAUCJE)) await zapisz([{ tabela: 'KATEGORIE', id: KAUCJE, pola: { nazwa: 'Kaucje', rodzic_id: 'kat-spozywcze', ukryta: false, kolejnosc: podkategorie('kat-spozywcze').length } }]);
+}
 const zmien = (id, pola) => zapisz([{ tabela: 'KATEGORIE', id, pola }]);
 
 export const ekran = {

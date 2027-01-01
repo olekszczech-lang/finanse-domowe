@@ -171,7 +171,7 @@ function formularz() {
         ${wyborPlatnosci('sk-cel2', 'Druga płatność', s.druga.cel, wpisyNa(druga, s.cel))}` : ''}
       ${s.klucz.startsWith('mama:') || s.cel.startsWith('splata:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
       ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${[s.cel, s.druga?.cel].filter(c => c?.startsWith('konto:')).map(c => uwagaWyciagu({ platnosc_id: s.klucz, konto_id: c.slice(6), data: s.data })).join('')}` : ''}`}
-    ${inna ? `<p class="uwaga">W banku jest ${kwotaTxt(inna.kwota)}, a na paragonie ${kwotaTxt(-s.kwota)}. Jeśli to ten sam zakup, zostanie kwota z banku. Jeśli nie, wybierz inną płatność.</p>` : ''}
+    ${inna ? `<p class="uwaga">W banku jest ${kwotaTxt(inna.kwota)}, a na paragonie ${kwotaTxt(-s.kwota)}. Jeśli to ten sam zakup, zostanie kwota z banku, a różnica trafi do: ${esc(znajdz('KATEGORIE', doKwotyBanku(czesci(), inna.kwota, mapa('KATEGORIE'))[s.czesci.length]?.co)?.nazwa || 'największa część')}. Jeśli nie, wybierz inną płatność.</p>` : ''}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
 }
@@ -331,7 +331,7 @@ export const ekran = {
         return;
       }
       const inna = podobne().find(t => t.id === wpis?.id), cele = [{ wpis, konto_id: id, data: s.data }, ...(s.druga ? [{ wpis: zDrugiej, konto_id: s.druga.cel.slice(6), data: s.data }] : [])];
-      const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: inna ? doKwotyBanku(lista, inna.kwota) : lista }, cele[0], otwarte(), kontaDzieci(lista))];
+      const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: inna ? doKwotyBanku(lista, inna.kwota, mapa('KATEGORIE')) : lista }, cele[0], otwarte(), kontaDzieci(lista))];
       const { cofnij } = await zapisz(platnosci.flatMap((l, i) => {
         const zmiany = l.map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
         return cele[i].wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA'));

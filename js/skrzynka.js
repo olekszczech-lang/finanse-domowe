@@ -86,12 +86,12 @@ export const sumaCzesci = czesci => czesci.reduce((s, c) => s + c.znak * c.kwota
 function polacz(czesci, kwota) {
   const m = new Map();
   for (const c of czesci) {
-    const byla = m.get(c.co);
-    if (byla) { byla.kwota += c.kwota; byla.opis = [byla.opis, c.opis].filter(Boolean).join(', '); } else m.set(c.co, { ...c });
+    const klucz = c.znak + c.co, byla = m.get(klucz);
+    if (byla) { byla.kwota += c.kwota; byla.opis = [byla.opis, c.opis].filter(Boolean).join(', '); } else m.set(klucz, { ...c });
   }
   const lista = [...m.values()].filter(c => c.kwota).sort((a, b) => b.kwota - a.kwota), roznica = kwota + sumaCzesci(lista);
   if (!roznica) return lista;
-  const cel = lista.find(c => !c.co.startsWith('osoba:')) || lista[0];
+  const cel = lista.find(c => c.znak < 0 && !c.co.startsWith('osoba:')) || lista.find(c => c.znak < 0);
   if (!cel || cel.kwota + roznica <= 0) return [{ co: cel?.co ?? '', znak: -1, kwota, opis: '' }];
   cel.kwota += roznica;
   return lista;
@@ -108,9 +108,9 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   const czekajace = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)), wybrane = new Map(czekajace.filter(p => p.transakcja).map(p => [p.transakcja, 'paragon:' + p.id]));
   const paragony = czekajace.map(p => {
     const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
-    const co = c => planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
+    const co = c => c.kat === 'kaucja' && c.co !== 'dziecko' ? kaucja(c.zwrot ? 1 : -1, kategorie) || '' : planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
     return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
-      czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
+      czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: c.zwrot === true ? 1 : -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
   });
   const wpisy = most.wpisy.filter(w => nowe('wpis:' + w.id)).map(w => {
     const znak = kierunek(w.typ), zwykly = w.typ === 'wydatek' || w.typ === 'przychod', tekst = k => typeof w[k] === 'string' ? w[k].trim().slice(0, 200) : '';
@@ -165,11 +165,14 @@ export function podobnePlatnosci(p, transakcje) {
     && (wPanelu(t) ? wPanelu(t) === p.klucz : slowo(p).length > 2 && slowo(t) === slowo(p)))
     .sort((a, b) => !!wPanelu(b) - !!wPanelu(a) || roznica(a) - roznica(b) || poKolei(a, b));
 }
-/** Części z sumą równą kwocie z banku. Różnicę bierze największy własny wydatek, a dopiero bez niego cudzy. */
-export function doKwotyBanku(czesci, kwota) {
-  const roznica = kwota + sumaCzesci(czesci), obca = c => c.co.startsWith('osoba:');
+/** Kategoria kaucji: zapłacona to koszt, oddana w sklepie to wpływ. */
+const kaucja = (znak, kategorie) => podpowiedz('kaucja', znak < 0 ? 'wydatek' : 'przychod', [], kategorie);
+/** Części z sumą równą kwocie z banku. Wielokrotność 50 gr wygląda na kaucję. Inną różnicę bierze największy własny wydatek, a dopiero bez niego cudzy. */
+export function doKwotyBanku(czesci, kwota, kategorie) {
+  const roznica = kwota + sumaCzesci(czesci), obca = c => c.co.startsWith('osoba:'), znak = -Math.sign(roznica), co = roznica % 50 === 0 && kaucja(znak, kategorie);
+  if (co) return [...czesci, { co, znak, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem' }];
   const cel = czesci.filter(c => c.znak < 0 && c.kwota + roznica > 0).sort((a, b) => obca(a) - obca(b) || b.kwota - a.kwota)[0];
-  return czesci.map(c => c === cel ? { ...c, kwota: c.kwota + roznica, opis: [`różnica z bankiem ${kwotaTxt(Math.abs(roznica))}, np. kaucja`, c.opis].filter(Boolean).join(', ') } : c);
+  return czesci.map(c => c === cel ? { ...c, kwota: c.kwota + roznica, opis: [`różnica z bankiem ${kwotaTxt(Math.abs(roznica))}`, c.opis].filter(Boolean).join(', ') } : c);
 }
 
 /** Spłaty Allegro Pay z wyciągu większe niż ten zakup, bo jedna spłata może zamykać kilka zakupów. */

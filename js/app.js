@@ -7,7 +7,7 @@ import { kwotaTxt } from './pieniadze.js';
 import { ikona } from './ikony.js';
 import { ekran as start } from './ekrany/start.js';
 import { ekran as konta, odswiezKursy } from './ekrany/konta.js';
-import { ekran as kategorie } from './ekrany/kategorie.js';
+import { ekran as kategorie, zalozKaucje } from './ekrany/kategorie.js';
 import { ekran as ustawienia } from './ekrany/ustawienia.js';
 import { ekran as transakcje } from './ekrany/transakcje.js';
 import { ekran as dodaj } from './ekrany/dodaj.js';
@@ -115,10 +115,11 @@ function stanSynchronizacji() {
 }
 
 let zrobione = '';
-/** Raz dziennie, po udanej synchronizacji: kursy walut, a po nich punkt na wykresie majątku. */
+/** Raz dziennie, po udanej synchronizacji: brakująca podkategoria „Kaucje”, kursy walut, a po nich punkt na wykresie majątku. */
 async function razDziennie() {
   if (!sync.stan.ostatnio || sync.stan.trwa || zrobione === dzien()) return;
   zrobione = dzien();
+  await zalozKaucje();
   await odswiezKursy();
   await zapiszMigawke();
 }
