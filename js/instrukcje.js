@@ -133,7 +133,7 @@ export const INSTRUKCJE = {
     ['Priorytet celu i część puli', 'Wolne pieniądze z danego terminu dzielą się tylko na cele z tym samym terminem. „Wszystkie naraz” daje każdemu część: wysoki priorytet 3, zwykły 2, niski 1. „Najpierw najważniejsze” zapełnia cele po kolei. Procent przy celu mówi, jaka część puli na niego przypada. To tylko podział na ekranie: nie robi przelewów i zmienia się razem z saldem.'],
     ['Najpierw odłóż', 'Stała kwota na miesiąc znika z kwoty do wydania, dopóki jej nie odłożysz. Liczy się wszystko, co w tym miesiącu trafiło do Majątku. Podział idzie najpierw na najbliższe potrzeby, a nadwyżka na cel bez daty albo na długoterminowe.'],
     ['Zapisz przelew', 'Otwiera przelew między kontami. Włącz w nim „To oszczędności” albo wybierz cel, inaczej kwota nie policzy się jako odłożona.'],
-    ['Fundusz na rzadkie wydatki', 'Gdy jest włączony w Planowanych, sam zbiera na płatności z najbliższego roku. Widać je tu z dopiskiem, ale nie powiększają kwoty „Miesięcznie”, żeby nie odkładać na nie dwa razy.'],
+    ['Fundusz na rzadkie wydatki', 'Gdy jest włączony w Planowanych, sam zbiera na płatności z najbliższego roku. Widać je na dole terminu, osobno i poza sumami. Kwota, która powinna czekać, to wyliczenie: fundusz odejmuje ją na Starcie od „Bezpiecznie do wydania”, ale nigdzie jej nie przelewa. Jeśli wolisz odkładać na nie prawdziwe pieniądze w oszczędnościach, wyłącz fundusz w Planowanych.'],
   ] },
   cele: { tytul: 'Cele', kroki: [
     ['Nowy cel', 'Podaj nazwę, kwotę i ikonę. Datę możesz pominąć. Dobry pierwszy cel to poduszka finansowa na 3 miesiące wydatków.'],

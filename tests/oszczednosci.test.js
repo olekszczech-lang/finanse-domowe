@@ -51,7 +51,10 @@ test('wolne pokrywają najbliższe potrzeby, reszta dzieli się na miesiące, a 
     otwarte: [w(oc, '2027-01-20', 9000), w(oc, '2026-04-20', 9000), w(p('jutro'), '2026-01-12', 5000), w(p('dach', { horyzont: 'krotko' }), '2026-06-01', 10000), w(p('bez'), '2026-07-01', 700), w(p('tu', { horyzont: 'biezace' }), '2026-08-01', 800)] }).lista;
   assert.deepEqual(lista.map(x => [x.id, x.kiedy, x.h]), [['c', '2028-01-05', 'srednio'], ['poduszka', null, 'krotko'], ['oc', '2026-04-20', 'krotko'], ['dach', '2026-06-01', 'krotko'], ['bez', '2026-07-01', null], ['tu', '2026-08-01', 'biezace']]);
   const r = plan(lista, { krotko: 3000, srednio: 0, dlugo: 500 }, dzis);
-  assert.deepEqual(r.krotko.lista.map(x => [x.id, x.zWolnych, x.brakuje, x.miesiecznie]), [['oc', 3000, 6000, 2000], ['dach', 0, 9000, 1800], ['poduszka', 0, 50000, 0]]);
+  assert.deepEqual(r.krotko.lista.map(x => [x.id, x.zWolnych, x.brakuje, x.miesiecznie]), [['oc', 3000, 6000, 2000], ['poduszka', 0, 50000, 0]]);
+  assert.deepEqual(r.krotko.zFunduszu.map(x => [x.id, x.odlozone, x.fundusz.odlozone]), [['dach', 0, 1000]]); // wyliczenie funduszu nie udaje zebranych pieniędzy
+  assert.equal(r.krotko.lista.reduce((s, x) => s + x.kwota - x.brakuje, r.krotko.nadwyzka), 3000);
+  assert.equal(r.krotko.brakuje, 56000);
   assert.deepEqual([r.krotko.miesiecznie, r.srednio.miesiecznie, r.miesiecznie, r.dlugo.nadwyzka], [2000, 1000, 3000, 500]);
   assert.deepEqual(podzial(2500, r), { krotko: 2000, srednio: 500, dlugo: 0 });
   assert.deepEqual(podzial(4000, r), { krotko: 3000, srednio: 1000, dlugo: 0 });

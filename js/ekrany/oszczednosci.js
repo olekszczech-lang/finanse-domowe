@@ -47,27 +47,33 @@ function kartaMiesiaca(p) {
     <p class="cichy">${!cel ? 'Wpisz, ile chcesz odkładać co miesiąc. Zniknie z kwoty do wydania od razu, a nie dopiero, gdy coś zostanie.' : zostalo ? `W tym miesiącu odłożone ${kwotaTxt(odlozone)}. Pozostałe ${kwotaTxt(zostalo)} jest odjęte od kwoty do wydania.` : `W tym miesiącu odłożone ${kwotaTxt(odlozone)}. Plan wykonany.`}</p>
     ${cel ? `<progress class="k-majatek" max="${cel}" value="${Math.max(0, Math.min(cel, odlozone))}" aria-label="Odłożone w tym miesiącu"></progress>` : ''}
     ${jest ? `<span class="etykieta">Jak to podzielić</span><div class="kafelki">${OKRESY.map(h => `<div><small>${HORYZONTY[h]}</small><strong>${kwotaTxt(c[h])}</strong></div>`).join('')}</div>` : ''}
-    ${brakuje > 0 ? `<small${cel ? ' class="uwaga"' : ''}>Żeby zdążyć ze wszystkim, co ma datę i wybrany termin, trzeba odkładać ${kwotaTxt(p.miesiecznie)} miesięcznie${cel ? `, o ${kwotaTxt(brakuje)} więcej niż teraz` : ''}.</small>` : cel && p.miesiecznie ? '<small>Ta kwota wystarcza na wszystko, co ma datę i wybrany termin.</small>' : ''}
+    ${brakuje > 0 ? `<small${cel ? ' class="uwaga"' : ''}>Żeby zdążyć ze wszystkim, co ma datę i wybrany termin${OKRESY.some(h => p[h].zFunduszu.length) ? ', poza płatnościami z funduszu' : ''}, trzeba odkładać ${kwotaTxt(p.miesiecznie)} miesięcznie${cel ? `, o ${kwotaTxt(brakuje)} więcej niż teraz` : ''}.</small>` : cel && p.miesiecznie ? '<small>Ta kwota wystarcza na wszystko, co ma datę i wybrany termin.</small>' : ''}
     <div class="obok">${kto.admin && brakuje > 0 ? przycisk('Ustaw ' + kwotaTxt(p.miesiecznie), { akcja: 'ustaw', kwota: p.miesiecznie }, 'glowny') : ''}<a class="ciemny" href="#nowy-przelew">Zapisz przelew</a></div>
     ${kto.admin ? `<form data-akcja="najpierw" novalidate autocomplete="off"><label for="o-najpierw">Kwota na miesiąc</label><div class="obok"><input id="o-najpierw" name="o_najpierw" inputmode="decimal" placeholder="puste: nie odejmuj" value="${naTekst(cel)}"><button class="ciemny">Zapisz</button></div></form>` : ''}</section>`;
 }
 
 function wiersz(x) {
   const cel = x.rodzaj === 'cel', k = znajdz('KATEGORIE', x.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k, jest = x.kwota - x.brakuje;
-  const opis = [x.kiedy ? 'do ' + dataTxt(x.kiedy) : 'bez daty', !x.brakuje ? 'gotowe' : `brakuje ${kwotaTxt(x.brakuje)}${x.miesiecznie ? `, po ${kwotaTxt(x.miesiecznie)} miesięcznie` : ''}`, x.fundusz && 'zbiera fundusz na rzadkie wydatki'].filter(Boolean).join(', ');
-  const tresc = `<span class="znak k-${cel ? 'majatek' : esc(glowna?.grupa)}">${ikona(cel ? x.ikona : glowna?.ikona || 'kalendarz')}</span><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(opis)}</small><progress class="k-majatek" max="${x.kwota || 1}" value="${jest}" aria-label="${esc(x.nazwa)}: zebrane"></progress>${jest ? `<small>Zebrane ${kwotaTxt(jest)}, ${Math.round(x.udzial * 100)}% puli${cel && x.priorytet !== 'zwykly' ? `, priorytet ${PRIORYTETY[x.priorytet].toLowerCase()}` : ''}</small>` : ''}</span><strong>${kwotaTxt(x.kwota)}</strong>${ikona('prawo', 20)}`;
+  const opis = [x.kiedy ? 'do ' + dataTxt(x.kiedy) : 'bez daty', !x.brakuje ? 'gotowe' : `brakuje ${kwotaTxt(x.brakuje)}${x.miesiecznie ? `, po ${kwotaTxt(x.miesiecznie)} miesięcznie` : ''}`].join(', ');
+  const tresc = `<span class="znak k-${cel ? 'majatek' : esc(glowna?.grupa)}">${ikona(cel ? x.ikona : glowna?.ikona || 'kalendarz')}</span><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(opis)}</small><progress class="k-majatek" max="${x.kwota || 1}" value="${jest}" aria-label="${esc(x.nazwa)}: zebrane"></progress>${jest ? `<small>Zebrane ${kwotaTxt(jest)}, ${Math.round(x.udzial * 100)}% zebranych w tym terminie${cel && x.priorytet !== 'zwykly' ? `, priorytet ${PRIORYTETY[x.priorytet].toLowerCase()}` : ''}</small>` : ''}</span><strong>${kwotaTxt(x.kwota)}</strong>${ikona('prawo', 20)}`;
   return cel ? `<a class="rzad" href="#cele">${tresc}</a>` : `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(x.id)}">${tresc}</button>`;
 }
 
+const wierszFunduszu = x => `<button type="button" class="rzad" data-akcja="zmien" data-id="${esc(x.id)}"><span class="opis"><b>${esc(x.nazwa)}</b><small>do ${dataTxt(x.kiedy)}, powinno już czekać ${kwotaTxt(x.fundusz.odlozone)}, co miesiąc ${kwotaTxt(x.fundusz.miesiecznie)} więcej</small></span><strong>${kwotaTxt(x.kwota)}</strong>${ikona('prawo', 20)}</button>`;
+
 function kartaHoryzontu(h, { m, plan: p }) {
-  const { lista, brakuje, miesiecznie, nadwyzka } = p[h];
+  const { lista, zFunduszu, brakuje, miesiecznie, nadwyzka } = p[h], masz = m.naCele[h] + m.wolne[h];
+  // Cel liczy wpłaty, a „Masz” obecne salda i ceny monet, więc po wydaniu albo zmianie kursu mogą się różnić.
+  const roznica = lista.reduce((s, x) => s + x.kwota - x.brakuje, nadwyzka) - masz;
   return `<section class="karta lista"><div class="naglowek"><h2>${HORYZONTY[h]}</h2></div>
-    <div class="kafelki stopka"><div><small>Masz</small><strong>${kwotaTxt(m.naCele[h] + m.wolne[h])}</strong></div><div><small>Brakuje</small><strong>${kwotaTxt(brakuje)}</strong></div><div><small>Miesięcznie</small><strong>${kwotaTxt(miesiecznie)}</strong></div></div>
+    <div class="kafelki stopka"><div><small>Masz</small><strong>${kwotaTxt(masz)}</strong></div><div><small>Brakuje</small><strong>${kwotaTxt(brakuje)}</strong></div><div><small>Miesięcznie</small><strong>${kwotaTxt(miesiecznie)}</strong></div></div>
     ${lista.map(wiersz).join('') || '<p class="pusto">Nic tu jeszcze nie przypisano.</p>'}
-    ${nadwyzka ? `<p class="cichy stopka">Wolne, bez przeznaczenia: ${kwotaTxt(nadwyzka)}.</p>` : ''}</section>`;
+    ${roznica > 0 ? `<p class="cichy stopka">„Masz” jest o ${kwotaTxt(roznica)} mniejsze niż zebrane przy celach: część już wydano, leży przy innym terminie albo monety staniały.</p>` : roznica < 0 ? `<p class="cichy stopka">${kwotaTxt(-roznica)} z „Masz” jest na cele z innym terminem albo ponad ich kwotę.</p>` : ''}
+    ${nadwyzka ? `<p class="cichy stopka">Wolne, bez przeznaczenia: ${kwotaTxt(nadwyzka)}.</p>` : ''}
+    ${zFunduszu.length ? `<span class="etykieta">Zbiera fundusz na rzadkie wydatki</span><p class="cichy">Poza sumami wyżej. To wyliczenie, ile z pieniędzy na zwykłym koncie warto zostawić na te płatności, a nie odłożone pieniądze.</p>${zFunduszu.map(wierszFunduszu).join('')}` : ''}</section>`;
 }
 
-const zebrane = p => OKRESY.flatMap(h => p[h].lista);
+const zebrane = p => OKRESY.flatMap(h => [...p[h].lista, ...p[h].zFunduszu]);
 
 /** Pozycje, którym zostało mniej czasu, niż mówi ich termin. Zmienia go dopiero dotknięcie. */
 function kartaZbliza({ plan: p, m }) {
