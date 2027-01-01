@@ -29,6 +29,7 @@ export function wczytajMost(tekst) {
   const liczba = (n, max) => n === undefined || (Number.isInteger(n) && n > 0 && n <= max);
   if (!Array.isArray(m.serie) || m.serie.some(p => typeof p.id !== 'string' || typeof p.nazwa !== 'string' || zlaData(p.termin) || zlaKwota(p.kwota) || !p.kwota || !['wydatek', 'przychod'].includes(p.typ)
     || ![undefined, 'tydzien', 'miesiac', 'rok'].includes(p.powtarzanie) || !liczba(p.co_ile, 99) || !liczba(p.liczba_rat, 999) || (p.koniec !== undefined && zlaData(p.koniec)))) throw new Error('Plik z panelu ma nieprawidłową planowaną płatność.');
+  m.dowody = Array.isArray(m.dowody) ? m.dowody.filter(d => !zlaData(d?.data) && typeof d.symbol === 'string') : []; // screeny z giełdy, tylko podpowiedź
   m.plan ??= [];
   if (!Array.isArray(m.plan) || m.plan.some(g => !/^[\w:.-]{1,70}$/.test(g.id) || typeof g.nazwa !== 'string' || zlaData(g.termin) || zlaKwota(g.kwota) || !g.kwota)) throw new Error('Plik z panelu ma nieprawidłowy koszt auta.');
   if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;

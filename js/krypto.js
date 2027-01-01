@@ -69,7 +69,7 @@ export function stanKonta(operacje, konto_id) {
 
 /**
  * Zakupy z kart, które płacą monetami, jako płatności do PIT-38. Zwrot za zakup zmniejsza przychód. konta: Set, kategorie: Map.
- * Płatność dopisana też ręcznie w Portfelu (to samo konto i kwota, do 3 dni różnicy) liczy się raz. bezPary: ręczne, których nie ma wśród zakupów.
+ * Płatność dopisana też ręcznie w Portfelu (to samo konto i kwota, do 3 dni różnicy) liczy się raz. bezPary: ręczne, których nie ma wśród zakupów. `wpis` to wiersz z TRANSAKCJE.
  */
 export function zKarty(transakcje, konta, kategorie, operacje) {
   const bezPary = wazne(operacje).filter(o => o.rodzaj === 'platnosc' && konta.has(o.konto_id));
@@ -78,7 +78,7 @@ export function zKarty(transakcje, konta, kategorie, operacje) {
     const i = zwrot(t) ? -1 : bezPary.findIndex(o => o.konto_id === t.konto_id && o.kwota === t.kwota && Math.abs(Date.parse(o.data) - Date.parse(t.data)) <= 3 * 864e5);
     if (i >= 0) bezPary.splice(i, 1);
     return i < 0;
-  }).map(t => ({ rodzaj: 'platnosc', data: t.data, dodano: t.dodano, konto_id: t.konto_id, kwota: zwrot(t) ? -t.kwota : t.kwota }));
+  }).map(t => ({ rodzaj: 'platnosc', data: t.data, dodano: t.dodano, konto_id: t.konto_id, kwota: zwrot(t) ? -t.kwota : t.kwota, wpis: t }));
   return { platnosci, bezPary };
 }
 
