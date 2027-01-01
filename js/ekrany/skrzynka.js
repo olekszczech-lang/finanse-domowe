@@ -1,7 +1,7 @@
 // Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
@@ -75,7 +75,8 @@ export function podziel(id) {
   location.hash = '#skrzynka';
 }
 function otworz(p, wpis) {
-  const wpisy = wiersze('TRANSAKCJE'), pasujaca = wpis || pasujacePlatnosci(p, wpisy, dzien())[0];
+  const wpisy = wiersze('TRANSAKCJE'), podobna = podobnePlatnosci(p, wpisy)[0];
+  const pasujaca = wpis || (podobna && p.wybrane?.get(podobna.id) && podobna) || pasujacePlatnosci(p, wpisy, dzien())[0] || podobna;
   const poprzednia = [...wpisy].sort(poKolei).find(t => uprosc(t.nazwa) === uprosc(p.nazwa) && kontaAktywne().some(k => k.id === t.konto_id));
   const czynne = kontaAktywne().some(k => k.id === p.konto_id) && p.konto_id;
   s = { ...p, wpis, data: p.data || dzien(), cel: pasujaca ? 'wpis:' + pasujaca.id : 'konto:' + (czynne || poprzednia?.konto_id || kontoDomyslne() || ''),
@@ -149,14 +150,16 @@ function splatyRazem(cel) {
   const l = wiekszeSplaty(s, wiersze('TRANSAKCJE'));
   return l.length ? `<optgroup label="Część spłaty Allegro Pay">${l.map(t => opcja('splata:' + t.id, `${kwotaTxt(t.kwota)}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : '';
 }
+const podobne = () => s.druga || s.wpis ? [] : podobnePlatnosci(s, wiersze('TRANSAKCJE'));
 function wyborPlatnosci(nazwa, etykieta, cel, pasujace) {
   return `<label for="${nazwa}">${etykieta}</label><select id="${nazwa}" name="${nazwa}" data-zmiana="${nazwa === 'sk-cel' ? 'cel' : 'celDrugiej'}">
       ${pasujace.length ? `<optgroup label="Już zapisana">${pasujace.map(t => opcja('wpis:' + t.id, `${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : ''}
+      ${nazwa === 'sk-cel' && podobne().length ? `<optgroup label="Ten sam sklep, inna kwota">${podobne().map(t => opcja('wpis:' + t.id, `${kwotaTxt(t.kwota)}, ${t.nazwa}, ${dataTxt(t.data)}, ${znajdz('KONTA', t.konto_id)?.nazwa || ''}`, cel)).join('')}</optgroup>` : ''}
       ${nazwa === 'sk-cel' && !s.druga ? splatyRazem(cel) : ''}<optgroup label="Nowy wpis z konta">${zlotowki().map(k => opcja('konto:' + k.id, k.nazwa, cel)).join('')}</optgroup></select>`;
 }
 
 function formularz() {
-  const [pierwsza, druga] = naPlatnosci(), nowy = [s.cel, s.druga?.cel].some(c => c?.startsWith('konto:'));
+  const [pierwsza, druga] = naPlatnosci(), nowy = [s.cel, s.druga?.cel].some(c => c?.startsWith('konto:')), inna = podobne().find(t => 'wpis:' + t.id === s.cel);
   return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">${zdjeciaParagonu(s.wpis?.platnosc_id || s.klucz)}
     ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
     ${s.czesci.map(c => `<div class="czesc">${naCo(c)}
@@ -168,13 +171,14 @@ function formularz() {
         ${wyborPlatnosci('sk-cel2', 'Druga płatność', s.druga.cel, wpisyNa(druga, s.cel))}` : ''}
       ${s.klucz.startsWith('mama:') || s.cel.startsWith('splata:') ? '' : `<div class="obok">${przycisk(s.druga ? 'Zapłacone z jednego konta' : 'Zapłacone z dwóch kont', { akcja: 'dwaKonta' })}</div>`}
       ${nowy ? `<label for="sk-data">Data</label><input id="sk-data" name="sk_data" type="date" max="${dzien()}" value="${esc(s.data)}">${[s.cel, s.druga?.cel].filter(c => c?.startsWith('konto:')).map(c => uwagaWyciagu({ platnosc_id: s.klucz, konto_id: c.slice(6), data: s.data })).join('')}` : ''}`}
+    ${inna ? `<p class="uwaga">W banku jest ${kwotaTxt(inna.kwota)}, a na paragonie ${kwotaTxt(-s.kwota)}. Jeśli to ten sam zakup, zostanie kwota z banku, a różnica trafi do: ${esc(znajdz('KATEGORIE', doKwotyBanku(czesci(), inna.kwota, mapa('KATEGORIE'))[s.czesci.length]?.co)?.nazwa || 'największa część')}. Jeśli nie, wybierz inną płatność.</p>` : ''}
     <p id="sk-suma" role="status" class="cichy">${stanSumy()}</p>
     <div class="obok"><button class="glowny">${s.wpis ? 'Podziel' : 'Zatwierdź'}</button>${s.wpis ? przycisk('Zamknij', { akcja: 'zamknij' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>`;
 }
 
 function pozycja(p) {
   const on = s?.klucz === p.klucz, mama = p.rodzaj === 'mama';
-  const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : p.konto_id && znajdz('KONTA', p.konto_id) ? ', ' + znajdz('KONTA', p.konto_id).nazwa : '');
+  const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : podobnePlatnosci(p, wiersze('TRANSAKCJE')).length ? ', podobna płatność do sprawdzenia' : p.konto_id && znajdz('KONTA', p.konto_id) ? ', ' + znajdz('KONTA', p.konto_id).nazwa : '');
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(p.klucz)}"><span class="znak${mama ? ' uwaga' : ''}">${ikona(mama ? 'dlon' : p.rodzaj === 'wpis' ? 'portfel' : 'paragon')}</span>
     <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(opis)}</small></span><strong>${p.rodzaj === 'wpis' && p.kwota > 0 ? '+' : ''}${kwotaTxt(Math.abs(p.kwota))}</strong>${ikona('dol', 20)}</button>${on ? formularz() : ''}</div>`;
 }
@@ -326,8 +330,8 @@ export const ekran = {
         s = null;
         return;
       }
-      const cele = [{ wpis, konto_id: id, data: s.data }, ...(s.druga ? [{ wpis: zDrugiej, konto_id: s.druga.cel.slice(6), data: s.data }] : [])];
-      const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: lista }, cele[0], otwarte(), kontaDzieci(lista))];
+      const inna = podobne().find(t => t.id === wpis?.id), cele = [{ wpis, konto_id: id, data: s.data }, ...(s.druga ? [{ wpis: zDrugiej, konto_id: s.druga.cel.slice(6), data: s.data }] : [])];
+      const platnosci = s.druga ? rozpiszNaKonta({ ...s, czesci: lista }, cele.map((c, i) => ({ ...c, kwota: i ? kwotaDrugiej : kwota })), otwarte(), kontaDzieci(lista)) : [rozpisz({ ...s, czesci: inna ? doKwotyBanku(lista, inna.kwota, mapa('KATEGORIE')) : lista }, cele[0], otwarte(), kontaDzieci(lista))];
       const { cofnij } = await zapisz(platnosci.flatMap((l, i) => {
         const zmiany = l.map(z => ({ ...z, id: z.id || crypto.randomUUID() }));
         return cele[i].wpis ? zmiany : zeSplatami(zmiany, mapa('KONTA'));
