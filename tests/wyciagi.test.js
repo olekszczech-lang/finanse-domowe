@@ -188,3 +188,12 @@ test('podzielony zakup to jedna operacja z banku, także przy innych nazwach cz�
   assert.deepEqual([...mapa.values()].map(x => x.kwota), [1990, 1010, 4000, 1000, 500, 200]);
   assert.equal(dopasuj(wyciag, konta[0], dane([...mapa.values()])).juz, 3);
 });
+
+test('wpis drugiej osoby na innym koncie i bez kaucji to możliwy duplikat, a zakup o innej kwocie lub z innego dnia nie', () => {
+  const wyciag = { bank: 'Erste', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [{ data: '2026-02-10', kwota: -10050, opis: 'Lidl Testowo', nazwa: 'Lidl Testowo', odcisk: 'erste|1', sklep: true }] };
+  const w = r => ({ id: 'a', konto_id: 'r', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Zakupy Lidl', kwota: 10000, data: '2026-02-10', ...r });
+  const { pozycje } = dopasuj(wyciag, konta[0], dane([w()]));
+  assert.deepEqual([pozycje[0].co, pozycje[0].podobny.id], ['pytaj', 'a']);
+  assert.deepEqual(doZapisu([{ ...pozycje[0], co: 'zamien:a' }], 'e', [], new Map([['a', w()]])).map(z => [z.id, z.pola]), [['a', { odcisk: 'erste|1', konto_id: 'e', kwota: 10050 }]], 'jeden wpis z kontem i kwotą z banku');
+  for (const r of [{ kwota: 8000 }, { data: '2026-02-07' }, { nazwa: 'Biedronka' }]) assert.equal(dopasuj(wyciag, konta[0], dane([w(r)])).pozycje[0].podobny, undefined);
+});

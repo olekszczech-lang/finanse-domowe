@@ -228,15 +228,15 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     p.wpisy = wpis?.wpisy;
     pozycje.push(p);
   }
-  // Paragon mógł dostać złe konto albo kwotę bez kaucji. Dopiero teraz, żeby nie zabrać wpisu operacji, do której pasuje dokładnie.
+  // Paragon albo wpis ręczny, także drugiej osoby, mógł dostać złe konto i kwotę bez kaucji. Dopiero teraz, żeby nie zabrać wpisu operacji, do której pasuje dokładnie.
   const inne = platnosci(wolne.filter(t => !t.typ.startsWith('przelew') && !t.splata_id && (!t.id_pary || t.platnosc_id) && waluta(t.konto_id) === waluta(konto.id)));
-  const wgId = new Map(transakcje.map(t => [t.id, t])), slowo = t => uprosc(t.nazwa).split(/\s+/)[0], tenSklep = (t, p) => slowo(p).length > 2 && t.wpisy.some(id => slowo(wgId.get(id)) === slowo(p));
+  const wgId = new Map(transakcje.map(t => [t.id, t])), slowo = t => uprosc(t.nazwa).split(/\s+/)[0], tenSklep = (t, p) => slowo(p).length > 2 && t.wpisy.some(id => uprosc(wgId.get(id).nazwa).split(/\s+/).includes(slowo(p)));
   // Jeden zakup wpisany ręcznie w kilku osobnych wpisach: ten sam dzień, sklep i konto.
   const osobno = platnosci(inne.filter(t => t.konto_id === konto.id && !t.platnosc_id), t => t.data + '|' + slowo(t)).filter(t => t.wpisy.length > 1);
   for (const p of pozycje) {
     if (/^(wpis|para|plan|konto):/.test(p.co)) continue;
     const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
-    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || t.platnosc_id?.startsWith('paragon:') && tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5))
+    const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5))
       || wez(osobno, t => t.id, t => !roznica(t) && tenSklep(t, p) && !t.wpisy.some(id => zajete.has(id)), 1, dni)
       || wez(inne, t => t.id, t => t.platnosc_id?.startsWith('paragon:') && !roznica(t) && splataZakupu(p, t.data), 45, dni);
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });

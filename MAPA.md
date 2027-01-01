@@ -118,7 +118,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Nowy bank: funkcja w `js/wyciagi.js`, która zwraca `{ bank, waluta, doDnia, saldo, wiersze }`, i rozpoznanie w `wczytajWyciag`. Wiersz: `data`, `zaksiegowano` (gdy bank ją podaje), `kwota` ze znakiem, `saldo` po operacji, `nazwa`, `opis` oraz flagi `sklep`, `wlasny`, `gotowka`, `zwrot`. Gdy bank podaje numer operacji, `odcisk` ustaw od razu. Czego plik nie wyjaśnia, to błąd, a nie pominięty wiersz.
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
-- Ręczny wpis z tą samą kwotą na innym koncie albo paragon z tego samego sklepu z kwotą różną do 10% to możliwy duplikat (`co: 'pytaj'`). Bez decyzji import się nie zapisze.
+- Ręczny wpis z tą samą kwotą na innym koncie albo wpis lub paragon z tego samego sklepu, z dnia obok i z kwotą różną do 10% (na dowolnym koncie) to możliwy duplikat (`co: 'pytaj'`). Bez decyzji import się nie zapisze.
 - W podglądzie operacja zostaje w karcie i grupie z pierwszej propozycji (`start`, `karta`), żeby nie uciekała po wyborze. Podział (`czesci`) to kilka wpisów ze wspólnym `platnosc_id` i `odcisk`; pierwsza część bierze resztę kwoty.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
 
