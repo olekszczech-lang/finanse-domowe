@@ -34,14 +34,15 @@ function grupa(g, symbol) {
 export function dowody({ pit, symbol }) {
   function html() {
     if (!kto.admin) return '<section class="karta"><p class="pusto">Dowody zbiera właściciel aplikacji, bo pliki leżą na jego Dysku.</p></section>';
-    const wszystkie = lista(pit()), grupy = bezDowodu(wszystkie), braki = grupy.filter(poTerminie), czekaja = grupy.filter(g => !poTerminie(g));
+    const wszystkie = lista(pit()), grupy = bezDowodu(wszystkie), zApi = bezDowodu(wszystkie, 'api'), braki = grupy.filter(poTerminie), czekaja = grupy.filter(g => !poTerminie(g));
     const ile = co => wszystkie.filter(p => p.dowod === co).length, bez = braki.reduce((s, g) => s + g.pozycje.length, 0);
     const pliki = wiersze('DOWODY').filter(d => d.status === 'zapisany').sort((a, b) => a.dodano < b.dodano ? 1 : -1);
     return `<div class="siatka"><section class="karta lista"><div class="naglowek"><h2>Bez dowodu</h2><b class="${bez ? 'uwaga' : 'k-majatek'}">${bez}</b></div>
-      <p class="cichy" role="status">${wysylam ? 'Wysyłam plik na Dysk…' : `Potwierdzone: ${wszystkie.length - grupy.reduce((s, g) => s + g.pozycje.length, 0)} z ${wszystkie.length}. Wyciąg: ${ile('wyciag')}, paragon: ${ile('paragon')}, screen: ${ile('screen')}, wgrany plik: ${ile('plik')}.`}</p>
+      <p class="cichy" role="status">${wysylam ? 'Wysyłam plik na Dysk…' : `Potwierdzone: ${wszystkie.length - grupy.reduce((s, g) => s + g.pozycje.length, 0)} z ${wszystkie.length}. Wyciąg: ${ile('wyciag')}, paragon: ${ile('paragon')}, screen: ${ile('screen')}, dane z OKX: ${ile('api')}, wgrany plik: ${ile('plik')}.`}</p>
       ${polaczenie() ? '' : '<p class="uwaga">Żeby wgrywać pliki, połącz aplikację z Arkuszem w <a href="#ustawienia">Ustawieniach</a>.</p>'}
-      ${braki.map(g => grupa(g, symbol)).join('') || `<p class="pusto">${wszystkie.length ? 'Każda transakcja z zakończonych miesięcy ma dowód.' : 'Nie ma jeszcze transakcji krypto.'}</p>`}</section>
+      ${braki.map(g => grupa(g, symbol)).join('') || `<p class="pusto">${wszystkie.length ? 'Każda transakcja z zakończonych miesięcy jest potwierdzona.' : 'Nie ma jeszcze transakcji krypto.'}</p>`}</section>
     ${czekaja.length ? `<section class="karta lista"><h2>Ten miesiąc</h2><p class="cichy">Wyciąg będzie po końcu miesiąca. Do tego czasu możesz wgrać potwierdzenie jednej transakcji.</p>${czekaja.map(g => grupa(g, symbol)).join('')}</section>` : ''}
+    ${zApi.length ? `<section class="karta lista"><div class="naglowek"><h2>Dane z OKX, bez pliku</h2><b>${ile('api')}</b></div><p class="cichy">Te operacje pobrał przycisk „Pobierz z OKX”, więc nie są brakiem. Do PIT-38 warto mieć też oficjalną historię z OKX. Gdy ją wgrasz, miesiąc stąd zniknie.</p>${zApi.map(g => grupa(g, symbol)).join('')}</section>` : ''}
     <section class="karta lista"><h2>Wgrane pliki</h2><p class="cichy">Leżą na Dysku w folderze „Paragony i wyciągi → Dowody krypto”, według roku i miesiąca. Aplikacja nie czyta ich treści, więc sprawdź, czy obejmują cały miesiąc.</p>
       ${pliki.slice(0, ilePlikow).map(d => `<div class="rzad"><span class="opis"><b><a href="https://drive.google.com/file/d/${encodeURIComponent(d.id)}/view" target="_blank" rel="noopener">${esc(d.nazwa)}</a></b><small>${d.wpis_id ? 'Jedna transakcja' : esc(nazwaMiesiaca(d.od.slice(0, 7)))}, ${esc(nazwaKonta(d.konto_id))}</small></span><button type="button" class="kwadrat" data-akcja="odepnijDowod" data-id="${esc(d.id)}" aria-label="${esc('Odepnij: ' + d.nazwa)}">${ikona('krzyzyk', 20)}</button></div>`).join('') || '<p class="pusto">Nie ma jeszcze żadnych.</p>'}
       ${pliki.length > ilePlikow ? '<button type="button" class="link" data-akcja="starszeDowody">Pokaż starsze</button>' : ''}</section></div>`;

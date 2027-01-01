@@ -31,6 +31,13 @@ test('podzielony zakup to jedna płatność, a braki są w grupach miesiąca', (
   assert.equal(wynik(sprawdz([t('a', '2026-12-05', { platnosc_id: 'podzial:a' }), t('b', '2026-12-05', { platnosc_id: 'podzial:a' })], { dowody: [{ status: 'zapisany', wpis_id: 'b' }] })).a, 'plik');
 });
 
+test('kupno pobrane z OKX nie jest brakiem, a plik zastępuje dane z API', () => {
+  const operacje = [{ id: 'okx:zlecenie:1', rodzaj: 'kupno', konto_id: 'okx', data: '2026-12-10', kwota: 5000 }, { id: 'reczne', rodzaj: 'kupno', konto_id: 'okx', data: '2026-12-11', kwota: 5000 }], lista = sprawdz([], { operacje });
+  assert.deepEqual([bezDowodu(lista), bezDowodu(lista, 'api')].map(g => g.flatMap(x => x.pozycje.map(p => p.klucz))), [['reczne'], ['okx:zlecenie:1']]);
+  const okres = { status: 'zapisany', co: 'gielda', konto_id: 'okx', od: '2026-12-01', do: '2026-12-31' };
+  assert.deepEqual(wynik(sprawdz([], { operacje, dowody: [okres] })), { 'okx:zlecenie:1': 'plik', reczne: 'plik' });
+});
+
 test('screen z OKX potwierdza kupno tej samej monety i ilości, tylko na koncie OKX', () => {
   const o = (id, pola) => ({ id, rodzaj: 'kupno', konto_id: 'okx', data: '2026-12-10', moneta_id: 'bitcoin', ilosc: 0.01, kwota: 5000, ...pola });
   const lista = sprawdzDowody({ platnosci: [], wyciagi: [], dowody: [], kontaOkx: new Set(['okx']), symbol: id => ({ bitcoin: 'BTC' })[id], screeny: [{ id: 's', data: '2026-12-11', symbol: 'BTC', ilosc: 0.01 }, { id: 's2', data: '2026-12-20', symbol: 'BTC' }],
