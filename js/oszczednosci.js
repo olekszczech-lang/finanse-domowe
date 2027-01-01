@@ -35,7 +35,7 @@ export const doZbierania = (p, { kategorie, konta, osoby }) => !!okres(p) && !cz
 /**
  * Na co zbierać: [{ rodzaj: 'cel' | 'plan', id, nazwa, kiedy, h, kwota, odlozone, fundusz? }]. h: wybrany horyzont, 'biezace' albo null, gdy jeszcze nikt nie wybrał.
  * otwarte: niezapłacone terminy serii z doZbierania(). Z serii liczy się tylko najbliższy termin, a płatności do dnia `koniec` (przed wypłatą) odejmuje już Start.
- * zFunduszu: Map(klucz terminu → { odlozone, miesiecznie }) z fundusz(), gdy jest włączony; te pieniądze czekają na zwykłym koncie.
+ * zFunduszu: Map(klucz terminu → { odlozone, miesiecznie }) z fundusz(), gdy jest włączony. To wyliczenie, ile powinno czekać na zwykłym koncie, a nie odłożone pieniądze.
  */
 export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dane }) {
   const lista = cele.filter(c => c.status !== 'anulowana').map(c => ({ rodzaj: 'cel', id: c.id, nazwa: c.nazwa, ikona: c.ikona, kiedy: c.termin || null, h: c.horyzont || null, priorytet: c.priorytet || 'zwykly', kwota: c.kwota_celu, odlozone: Math.max(0, stanCelu(c, transakcje, dane).odlozone) }));
@@ -45,7 +45,7 @@ export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dane }) 
     serie.add(w.p.id);
     const kwota = naZlote(w.zostalo, w.p, dane.konta, dane.kursy), f = zFunduszu.get(w.klucz);
     if (kwota === null) bezKursu.push(w.p.nazwa);
-    else lista.push({ rodzaj: 'plan', id: w.p.id, nazwa: w.p.nazwa, kategoria_id: w.p.kategoria_id, kiedy: w.kiedy, h: w.p.horyzont || null, kwota, odlozone: f?.odlozone || 0, ...(f ? { fundusz: f } : {}) });
+    else lista.push({ rodzaj: 'plan', id: w.p.id, nazwa: w.p.nazwa, kategoria_id: w.p.kategoria_id, kiedy: w.kiedy, h: w.p.horyzont || null, kwota, odlozone: 0, ...(f ? { fundusz: f } : {}) });
   }
   return { lista, bezKursu };
 }
@@ -109,25 +109,25 @@ export function wedlugWag(pula, cele) {
 /**
  * Wolne oszczędności pokrywają potrzeby ze swojego horyzontu: najpierw płatności z planu, od najbliższej, bo te trzeba zapłacić, potem cele.
  * sposob: 'wagi' (każdy cel dostaje część według priorytetu) albo 'kolejno' (następny dopiero po uzbieraniu ważniejszego). Resztę rozkłada na miesiące do terminu.
- * { krotko: { lista: [{ …, zWolnych, brakuje, miesiecznie, udzial }], brakuje, miesiecznie, nadwyzka }, …, miesiecznie } — `miesiecznie` bez kwot, które odkłada fundusz, `udzial` to część puli tego horyzontu (0–1).
+ * { krotko: { lista: [{ …, zWolnych, brakuje, miesiecznie, udzial }], zFunduszu, brakuje, miesiecznie, nadwyzka }, …, miesiecznie } — `zFunduszu`: pozycje, na które zbiera fundusz, poza wszystkimi sumami; `udzial` to część puli tego horyzontu (0–1).
  */
 export function plan(lista, wolne, dzis, sposob = 'wagi') {
   const w = { miesiecznie: 0 };
   for (const h of OKRESY) {
     let zostaje = wolne[h];
     const kolej = x => x.rodzaj === 'plan' ? 0 : 4 - WAGI[x.priorytet], brakuje = x => Math.max(0, x.kwota - x.odlozone);
-    const poKolei = lista.filter(x => x.h === h).sort((a, b) => kolej(a) - kolej(b) || (a.kiedy || '9999').localeCompare(b.kiedy || '9999'));
+    const poKolei = lista.filter(x => x.h === h && !x.fundusz).sort((a, b) => kolej(a) - kolej(b) || (a.kiedy || '9999').localeCompare(b.kiedy || '9999'));
     const przydzial = new Map(), daj = (x, ile) => { przydzial.set(x, ile); zostaje -= ile; };
     const cele = poKolei.filter(x => x.rodzaj === 'cel');
-    for (const x of sposob === 'kolejno' ? poKolei : poKolei.filter(x => x.rodzaj === 'plan')) if (!x.fundusz) daj(x, Math.min(zostaje, brakuje(x)));
+    for (const x of sposob === 'kolejno' ? poKolei : poKolei.filter(x => x.rodzaj === 'plan')) daj(x, Math.min(zostaje, brakuje(x)));
     if (sposob !== 'kolejno') wedlugWag(zostaje, cele.map(x => ({ brak: brakuje(x), waga: WAGI[x.priorytet] }))).forEach((ile, i) => daj(cele[i], ile));
     const pula = poKolei.reduce((s, x) => s + x.odlozone + (przydzial.get(x) || 0), zostaje);
     const tu = poKolei.map(x => {
       const zWolnych = przydzial.get(x) || 0, brakuje = Math.max(0, x.kwota - x.odlozone - zWolnych);
-      return { ...x, zWolnych, brakuje, udzial: pula ? (x.odlozone + zWolnych) / pula : 0, miesiecznie: !brakuje ? 0 : x.fundusz ? x.fundusz.miesiecznie : x.kiedy ? Math.ceil(brakuje / Math.max(1, nrMiesiaca(x.kiedy) - nrMiesiaca(dzis))) : 0 };
+      return { ...x, zWolnych, brakuje, udzial: pula ? (x.odlozone + zWolnych) / pula : 0, miesiecznie: !brakuje ? 0 : x.kiedy ? Math.ceil(brakuje / Math.max(1, nrMiesiaca(x.kiedy) - nrMiesiaca(dzis))) : 0 };
     });
-    const suma = (pole, l = tu) => l.reduce((s, x) => s + x[pole], 0);
-    w[h] = { lista: tu, brakuje: suma('brakuje'), miesiecznie: suma('miesiecznie', tu.filter(x => !x.fundusz)), nadwyzka: zostaje };
+    const suma = pole => tu.reduce((s, x) => s + x[pole], 0);
+    w[h] = { lista: tu, zFunduszu: lista.filter(x => x.h === h && x.fundusz), brakuje: suma('brakuje'), miesiecznie: suma('miesiecznie'), nadwyzka: zostaje };
     w.miesiecznie += w[h].miesiecznie;
   }
   return w;
