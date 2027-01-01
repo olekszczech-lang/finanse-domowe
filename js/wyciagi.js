@@ -141,7 +141,8 @@ export function wczytajWyciag(tekst) {
 
 /**
  * Co zrobić z każdą operacją. `co` to id kategorii albo:
- * '' bez kategorii, 'konto:<id>' przelew własny (bez id: konto spoza aplikacji), 'osoba:<id>' pożyczka lub zwrot, 'plan:<klucz>' zaplanowana płatność,
+ * '' bez kategorii, 'konto:<id>' przelew własny (bez id: konto spoza aplikacji), 'osoba:<id>' pożyczam tej osobie albo ona oddaje (pożyczka ma kategorię w `kategoria_id`),
+ * 'winien:<id>' pożyczam od niej albo jej oddaję, 'plan:<klucz>' zaplanowana płatność,
  * 'wpis:<id>' jest już dodane ręcznie, 'para:<id>' druga strona zapisanego przelewu, 'pomin',
  * 'pytaj' może być duplikatem wpisu `podobny`: wybór to 'zamien:<id>' (ten sam zakup) albo `propozycja` (nowa płatność).
  * otwarte: niezapłacone terminy z planu. Zwraca też liczbę operacji już zaimportowanych i objętych historią z Cashew.
@@ -202,7 +203,10 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
         // Euro wpływa na konto główne giełdy, a do Pay przechodzi osobnym przelewem (js/okx.js). Dawna nauka wskazywałaby Pay i liczyła je dwa razy.
         return 'konto:' + (/^wymiana na eur/i.test(r.nazwa) && glowne && glowne !== konto.id ? glowne : id);
       }
-      if (t.osoba_id) return 'osoba:' + t.osoba_id;
+      if (t.osoba_id) {
+        p.kategoria_id = t.kategoria_id || null;
+        return (/^(pozyczka-otrzymana|splata-oddana)$/.test(t.typ) ? 'winien:' : 'osoba:') + t.osoba_id;
+      }
       return t.kategoria_id && kategorie.get(t.kategoria_id) && !kategorie.get(t.kategoria_id).ukryta ? t.kategoria_id : null;
     };
     const wlasny = () => {
@@ -236,10 +240,11 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   return { pozycje, juz, historia, historiaDo };
 }
 
-/** Pola wpisu dla `co` z dopasuj(): kategoria, osoba albo zaplanowana płatność. inne: zmiany w innych tabelach. */
-export function rodzajWpisu(co, znak, otwarte) {
+/** Pola wpisu dla `co` z dopasuj(): kategoria, osoba albo zaplanowana płatność. kategoria_id: tylko przy pożyczce. inne: zmiany w innych tabelach. */
+export function rodzajWpisu(co, znak, otwarte, kategoria_id) {
   const minus = znak < 0, rodzaj = co.slice(0, co.indexOf(':') + 1), id = co.slice(rodzaj.length);
-  if (rodzaj === 'osoba:') return { pola: { typ: minus ? 'pozyczka-udzielona' : 'splata-otrzymana', osoba_id: id }, inne: [] };
+  if (rodzaj === 'osoba:') return { pola: { typ: minus ? 'pozyczka-udzielona' : 'splata-otrzymana', osoba_id: id, ...(minus && kategoria_id ? { kategoria_id } : {}) }, inne: [] };
+  if (rodzaj === 'winien:') return { pola: { typ: minus ? 'splata-oddana' : 'pozyczka-otrzymana', osoba_id: id }, inne: [] };
   if (rodzaj !== 'plan:') return { pola: { typ: minus ? 'wydatek' : 'przychod', kategoria_id: id || null }, inne: [] };
   const w = otwarte.find(x => x.klucz === id);
   if (!w) throw new Error('Ta zaplanowana płatność jest już załatwiona. Wybierz coś innego.');
@@ -249,7 +254,8 @@ export function rodzajWpisu(co, znak, otwarte) {
     inne: [{ tabela: 'PLANOWANE_WYJATKI', id, pola: { planowana_id: p.id, termin, konto_id: p.konto_id, kwota }, gdyCofniete: { kwota: null } }] };
 }
 
-/** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. transakcje: Map po id. */
+/** Zmiany dla dane.zapisz(). Po cofnięciu odcisk znika, więc ten sam plik można wczytać drugi raz. transakcje: Map po id.
+ * Pozycja z `czesci` ([{ co, kategoria_id, kwota }], razem kwota operacji) to kilka wpisów ze wspólnym `platnosc_id`. */
 export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
   const import_id = crypto.randomUUID(), teraz = Date.now(), zmiany = [];
   // Kopia, bo splata() odejmuje od terminów. Wskazane wprost nie są do wzięcia przez inne operacje.
@@ -267,6 +273,10 @@ export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
     }
     const { nazwa, opis, data, kwota, odcisk } = p, minus = p.znak < 0;
     const pola = { konto_id, data, kwota, nazwa, opis: opis.slice(0, 200), odcisk, dodano: new Date(teraz - i).toISOString() };
+    if (p.czesci) {
+      const pierwszy = crypto.randomUUID();
+      return p.czesci.forEach((c, j) => nowy({ ...pola, ...rodzajWpisu(c.co, p.znak, otwarte, c.kategoria_id).pola, kwota: c.kwota, platnosc_id: 'podzial:' + pierwszy, id: j ? crypto.randomUUID() : pierwszy }));
+    }
     const raty = !minus && rodzaj === 'konto' ? [] : rodzaj === 'konto' ? wolne.filter(w => w.p.konto_do_id === id) : rodzaj === 'plan' ? terminy.filter(w => w.klucz === id && w.p.konto_do_id) : [];
     if (raty.length) {
       const s = splata({ z: konto_id, na: raty[0].p.konto_do_id, kwota, data, nazwa }, raty);
@@ -282,7 +292,7 @@ export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map()) {
       popraw(id, { id_pary });
       nowy({ ...pola, typ: minus ? 'przelew-wyplyw' : 'przelew-wplyw', id_pary });
     } else {
-      const { pola: rodzaju, inne } = rodzajWpisu(p.co, p.znak, otwarte);
+      const { pola: rodzaju, inne } = rodzajWpisu(p.co, p.znak, otwarte, p.kategoria_id);
       nowy({ ...pola, ...rodzaju });
       zmiany.push(...inne);
     }

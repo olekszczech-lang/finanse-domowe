@@ -190,6 +190,7 @@ function doPost(e) {
     else if (z.akcja === 'pobierz') odp = pobierz_(Number(z.od) || 0, kto);
     else if (z.akcja === 'zapisz') odp = zapisz_(z.zmiany, kto);
     else if (z.akcja === 'most') odp = most_(kto);
+    else if (z.akcja === 'wyciagi') odp = wyciagi_(z.id, kto);
     else if (z.akcja === 'krypto') odp = krypto_(z, kto); // plik Krypto.gs
     else throw new Error('Nieznana akcja.');
     odp.ok = true;
@@ -229,6 +230,21 @@ function most_(kto) {
   while (p.hasNext()) pliki.push(p.next());
   pliki.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(1).forEach(f => f.setTrashed(true));
   return { tresc: pliki.length ? pliki[0].getBlob().getDataAsString('UTF-8') : null };
+}
+
+/** Wyciągi z ostatnich 90 dni na Dysku właściciela, najnowsze pierwsze. Z `id`: treść jednego z nich w base64. */
+function wyciagi_(id, kto) {
+  if (!kto.admin) throw new Error('Wyciągi z Dysku widzi tylko właściciel.');
+  const od = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 19);
+  const p = DriveApp.searchFiles("(mimeType = 'application/pdf' or mimeType contains 'csv' or mimeType contains 'comma-separated' or mimeType contains 'excel' or mimeType = 'text/plain') and 'me' in owners and trashed = false and modifiedDate > '" + od + "'");
+  const pliki = [];
+  // Nazwa decyduje także przy odczycie, żeby token aplikacji nie otwierał innych plików z Dysku.
+  while (p.hasNext()) { const f = p.next(); if (/\.csv$|card-stmt.*\.pdf$/i.test(f.getName())) pliki.push(f); }
+  if (!id) return { pliki: pliki.sort((a, b) => b.getLastUpdated() - a.getLastUpdated()).slice(0, 30).map(f => ({ id: f.getId(), nazwa: f.getName(), czas: f.getLastUpdated().toISOString() })) };
+  const plik = pliki.filter(f => f.getId() === id)[0];
+  if (!plik) throw new Error('Nie ma już tego wyciągu na Dysku.');
+  if (plik.getSize() > 5e6) throw new Error('Ten plik jest za duży na wyciąg.');
+  return { tresc: Utilities.base64Encode(plik.getBlob().getBytes()) };
 }
 
 /** zmiany: [{ tabela, id, pola }]. Łączy same zmienione pola, więc dwie osoby nie nadpiszą sobie całego wpisu. */

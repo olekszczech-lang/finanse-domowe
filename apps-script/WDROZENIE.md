@@ -101,6 +101,14 @@ Panel sam pobiera zdjęcia i PDF-y z folderu „Paragony do sprawdzenia” na Tw
 
 Skrypt rusza tylko pliki leżące wprost w tym folderze. Skan odrzucony w panelu zostaje na miejscu.
 
+## 10. Wyciągi z Dysku Google
+
+Import pokaże pliki CSV z ostatnich 90 dni i wyciągi karty OKX w PDF z Twojego Dysku. Druga osoba ich nie widzi.
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script**, podmień całą zawartość `Kod.gs` na [aktualną](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Kod.gs) i zapisz (Ctrl+S).
+2. Wybierz **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres i tokeny zostają te same.
+3. W aplikacji otwórz **Import → Pokaż wyciągi z Dysku Google**. Nazwy plików PDF nie zmieniaj, bo po niej aplikacja poznaje wyciąg.
+
 ## Później
 
 - **Zmiana kodu serwera:** wklej nowy `Kod.gs`, potem **Wdróż → Zarządzaj wdrożeniami → Edytuj (ołówek) → Wersja: Nowa wersja → Wdróż**. Adres zostaje ten sam.

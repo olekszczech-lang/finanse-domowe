@@ -150,3 +150,17 @@ test('możliwy duplikat: zakup z innego konta i paragon bez kaucji czekają na d
   assert.equal(dopasuj(erste(w), konta[0], dane([...mapa.values()])).juz, 2);
   assert.equal(dopasuj(erste(w), konta[0], dane(t.map(x => ({ ...x, odcisk: 'z-banku', konto_id: 'r' })))).pozycje.filter(p => p.co === 'pytaj').length, 0, 'operacja z innego wyciągu to nie duplikat');
 });
+
+test('pożyczka z kategorią, podział na części i nauka kierunku długu', () => {
+  const [p] = dopasuj(erste([wierszeErste[0]]), konta[0], dane()).pozycje;
+  const zmiany = doZapisu([{ ...p, czesci: [{ co: 'inna', kwota: 300 }, { co: 'osoba:f', kategoria_id: 'kat-spozywcze', kwota: 700 }] }], 'e', []).map(z => ({ id: z.id, ...z.pola }));
+  assert.deepEqual(zmiany.map(t => [t.typ, t.kwota, t.kategoria_id, t.osoba_id, t.platnosc_id === 'podzial:' + zmiany[0].id, t.odcisk]),
+    [['wydatek', 300, 'inna', undefined, true, p.odcisk], ['pozyczka-udzielona', 700, 'kat-spozywcze', 'f', true, p.odcisk]]);
+  assert.equal(dopasuj(erste([wierszeErste[0]]), konta[0], dane(zmiany)).juz, 1, 'części nie wchodzą drugi raz');
+  for (const [co, typ] of [['osoba:f', 'pozyczka-udzielona'], ['winien:f', 'splata-oddana']]) {
+    const [{ id, pola }] = doZapisu([{ ...p, co, kategoria_id: 'inna' }], 'e', []);
+    assert.equal(pola.typ, typ);
+    const [n] = dopasuj(erste([wierszeErste[0]]), konta[0], dane([{ id, ...pola, odcisk: 'dawny', data: '2025-12-01' }])).pozycje;
+    assert.deepEqual([n.co, n.kategoria_id], [co, pola.kategoria_id || null]);
+  }
+});

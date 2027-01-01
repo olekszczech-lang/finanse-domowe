@@ -30,9 +30,9 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/api.js` | `wywolaj(akcja, dane)`, `polaczenie()` | nic |
 | `js/db.js` | obsługa IndexedDB, tylko dla `dane` i `sync` | nic |
 | `js/ekrany/*.js` | `ekran` | `dane`, `util`, `ikony`, `pieniadze` |
-| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte, transakcje)`, `rodzajWpisu(co, znak, otwarte)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
+| `js/wyciagi.js` | `wczytajWyciag(tekst)` (Erste, Revolut z konta i skonsolidowany, karta OKX), `dopasuj(wyciag, konto, dane)` (propozycja `co` dla każdej operacji), `doZapisu(pozycje, konto_id, otwarte, transakcje)`, `rodzajWpisu(co, znak, otwarte, kategoria_id)` (kategoria, osoba albo plan → pola wpisu) | `pieniadze`, `transakcje`, `planowane`, bez DOM |
 | `js/pdf.js` | `liniePdf(bajty)`: linie tekstu z PDF karty OKX | nic, bez DOM |
-| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `subkonta(konto)`, `wciecie(konto)`, `razemZSubkontem(konto)`, `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
+| `js/ekrany/wpisy.js` | `wpis(t, dane)` (wiersz listy), `dodajWpisy(pola[], inneZmiany[])`, `osobaZImienia(tekst)`, `mimoPowtorki(wpis)` (pyta przed drugim takim samym), `ustawStatus(idy, status)`, `kontoDomyslne()`, `opcjeKategorii(glowne, wybrana)`, `kafle(lista, wybrana, akcja)` (siatka ikon kategorii), `klasaKonta(konto)` i `kropka(konto)` (kolor konta), `subkonta(konto)`, `wciecie(konto)`, `razemZSubkontem(konto)`, `nazwaDnia(data)`, `nazwaMiesiaca(m)`, `zakresTxt({ od, doDnia })`, `tagiTxt(tagi)` | `dane`, `util`, `ikony`, `pieniadze` |
 | `js/ekrany/dodaj.js` | `ekran`, `edytuj(id)` (otwiera wpis z każdego ekranu), `edytujSerie(id)` (to samo dla `PLANOWANE`), `nowaWPlanie(pola, powiazania)`. Rodzaj wpisu wybiera typ albo zapis do `PLANOWANE`. `#nowy-wydatek`, `#nowy-przychod` i `#nowy-przelew` to skróty z `manifest.webmanifest` | `wpisy`, `transakcje`, `planowane`, `serie` |
 | `js/ekrany/szybkie.js` | `uruchom()`: pole u góry na laptopie | `wpisy`, `transakcje` |
 | `js/ekrany/planowane.js` | `ekran`, `platnosc(w)` (wiersz z przyciskami) i `akcjePlatnosci` (trzeba dodać do akcji ekranu), `kartaZaleglych(ile)`, `stanWydatkow()`, `pieniadzePodReka()`, `doOdlozenia()`, `ileZaleglych()`, `otwarte(doDnia)` (niezapłacone terminy), `otwarteDlaParagonow()`, `otwarteDlaImportu()`, `splatyOdroczone(konto_id)`, `wszystkieTerminy(serie, doDnia)`, `wplata(w)` (wpisy zamykające termin), `wierszSerii(p)`, `dataTxt(data)`. Edycję otwiera w `dodaj.js` przez `import()`, bo tamten plik importuje ten | `wpisy`, `planowane`, `serie` |
@@ -44,7 +44,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/analiza.js` | `ekran`: cashflow, wydatki, wpływy i plan na wykresach; `slupki(…)` i `akcjeWykresu` dla innych ekranów | `analiza`, `planowane`, `transakcje` |
 | `js/ekrany/majatek.js` | `ekran`, `zapiszMigawke()` (raz dziennie z `app.js`) | `majatek`, `pozyczki`, `krypto`, `analiza` |
 | `js/ekrany/konta.js` | `ekran`, `odswiezKursy()` (raz dziennie z `app.js`) | `dane`, `api` |
-| `js/ekrany/import.js` | `ekran`: podgląd wyciągu i zapis | `wyciagi`, `pdf`, `wpisy`, `planowane` |
+| `js/ekrany/import.js` | `ekran`: plik z urządzenia albo z Dysku, wybór typu, kategorii i podziału każdej operacji, zapis | `wyciagi`, `pdf`, `wpisy`, `planowane`, `api` |
 | `js/skrzynka.js` | `wczytajMost(tekst)` (plik z panelu), `doZatwierdzenia(most, dane)`, `pasujacePlatnosci(p, transakcje, dzis)`, `rozpisz(pozycja, cel, otwarte)` (jedna płatność na kilka wpisów), `rozpiszNaKonta(pozycja, cele, otwarte)` (jeden paragon zapłacony z kilku kont) | `pieniadze`, `planowane`, `transakcje`, `wyciagi`, bez DOM |
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
@@ -66,7 +66,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników), `swiece` (15 min, 1 h, 4 h w EUR); alerty co 15 minut | `Kod.gs` |
 | `apps-script/Skany.gs` | trzeci plik serwera: co godzinę przenosi zatwierdzone skany z folderu „Paragony do sprawdzenia” do podfolderów `RRRR/MM miesiąc`, według daty dokumentu z pola `skany` w pliku mostu | `Kod.gs` (`most_`) |
-| `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
+| `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), `wyciagi` (lista wyciągów z Dysku albo treść jednego), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
 ## Jak dodać ekran
@@ -115,6 +115,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Nie zmieniaj sposobu liczenia `odcisk`: stare operacje przestałyby być rozpoznawane i dodałyby się drugi raz.
 - Operacje do dnia ostatniego wpisu z `import_id: 'cashew'` na tym koncie są pomijane.
 - Ręczny wpis z tą samą kwotą na innym koncie albo paragon z tego samego sklepu z kwotą różną do 10% to możliwy duplikat (`co: 'pytaj'`). Bez decyzji import się nie zapisze.
+- W podglądzie operacja zostaje w karcie i grupie z pierwszej propozycji (`start`, `karta`), żeby nie uciekała po wyborze. Podział (`czesci`) to kilka wpisów ze wspólnym `platnosc_id` i `odcisk`; pierwsza część bierze resztę kwoty.
 - Przelew, którego drugiej strony nie znamy, to jeden wiersz bez `id_pary`. Import drugiego konta dopisuje mu parę.
 
 ## Paragony i mama z panelu

@@ -89,3 +89,13 @@ test('odtworzenie z kopii: nowy skrypt oddaje te same dane, ma nowe tokeny i lic
   n.wywolaj(A2, 'zapisz', { zmiany: [z('TRANSAKCJE', 't1', { kwota: 1 })] });
   assert.equal(idy(n.wywolaj(A2, 'pobierz', { od: po.kursor })), 't1');
 });
+
+test('wyciągi z Dysku: tylko właściciel i tylko pliki wyglądające na wyciąg', () => {
+  const s = serwer(), plik = (id, nazwa, dzien) => ({ getId: () => id, getName: () => nazwa, getLastUpdated: () => new Date(dzien), getSize: () => 3, getBlob: () => ({ getBytes: () => Buffer.from('a,b') }) });
+  s.dysk.push(plik('1', 'konto.csv', '2027-01-01'), plik('2', 'umowa.pdf', '2027-01-03'), plik('3', 'card-stmt-monthly-x-202612.pdf', '2027-01-02'));
+  const w = s.tokeny.wlasciciel;
+  assert.deepEqual(s.wywolaj(w, 'wyciagi').pliki.map(f => f.id), ['3', '1']);
+  assert.equal(s.wywolaj(w, 'wyciagi', { id: '1' }).tresc, Buffer.from('a,b').toString('base64'));
+  assert.equal(s.wywolaj(w, 'wyciagi', { id: '2' }).ok, false, 'innego pliku z Dysku nie odda');
+  assert.equal(s.wywolaj(s.tokeny.partner, 'wyciagi').ok, false);
+});
