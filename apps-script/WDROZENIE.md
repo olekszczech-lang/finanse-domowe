@@ -94,7 +94,7 @@ Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wp
 
 ## 9. Paragony i wyciągi z Dysku
 
-Do folderu „Paragony i wyciągi” na Dysku wrzucasz skany paragonów i wyciągi z banków. Panel sam pobiera zdjęcia i PDF-y paragonów, a wyciągi zostawia dla Importu w aplikacji. Ten skrypt co godzinę przenosi zatwierdzone pliki do podfolderów: paragon na przykład do „2027 → 01 styczeń”, a wyciąg do „2027 → 01 styczeń → Erste”. Decyduje data na paragonie i ostatni dzień wyciągu. Nowe wdrożenie nie jest potrzebne.
+Do folderu „Paragony i wyciągi” na Dysku wrzucasz skany paragonów i wyciągi z banków. Panel sam pobiera zdjęcia i PDF-y paragonów, a wyciągi zostawia dla Importu w aplikacji. Ten skrypt co godzinę przenosi zatwierdzone pliki do podfolderów: paragon na przykład do „2027 → 01 styczeń”, a wyciąg do „2027 → 01 styczeń → Erste”. Paragony i screeny płatności OKX mają osobny folder „Dowody krypto”. Decyduje data na paragonie i ostatni dzień wyciągu. Nowe wdrożenie nie jest potrzebne.
 
 1. W Arkuszu wybierz **Rozszerzenia → Apps Script**. Jeśli po lewej jest już plik `Skany`, otwórz go. Jeśli nie, przy napisie **Pliki** kliknij **+ → Skrypt** i nazwij go `Skany`.
 2. Usuń to, co w nim jest, i wklej [Skany.gs](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Skany.gs). Zapisz (Ctrl+S).
