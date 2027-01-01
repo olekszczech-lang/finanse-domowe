@@ -65,6 +65,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/wskazniki.js` | zakładka Analiza w Krypto: `analizaHtml(rynek, monety, instrukcja)`, `pobierzAnalize(idy)` | `wskazniki`, `api`, `db` |
 | `js/ekrany/zgloszenia.js` | `ekran` (podpowiada ekran, z którego ktoś przyszedł), `przyciskZgloszenia` (nagłówek każdego ekranu) | `planowane`, `ustawienia`, `instrukcje` |
 | `apps-script/Krypto.gs` | drugi plik serwera, akcja `krypto` z polem `co`: `rynek`, `wykres`, `szukaj`, `kurs` (NBP), `okx` (saldo, Earn, ruchy od `od`), `cenyOkx` (cena w EUR z podanej minuty), `analiza` (surowe dane do wskaźników), `swiece` (15 min, 1 h, 4 h w EUR); alerty co 15 minut | `Kod.gs` |
+| `apps-script/Skany.gs` | trzeci plik serwera: co godzinę przenosi zatwierdzone skany z folderu „Paragony do sprawdzenia” do podfolderów `RRRR/MM miesiąc`, według daty dokumentu z pola `skany` w pliku mostu | `Kod.gs` (`most_`) |
 | `apps-script/Kod.gs` | serwer: `ping`, `pobierz`, `zapisz`, `most` (plik z panelu na Dysku), `wyciagi` (lista wyciągów z Dysku albo treść jednego), nocna kopia, uprawnienia, przypomnienia na Telegramie | nic |
 | `tests/arkusz-na-niby.js` | `serwer()`: prawdziwy `Kod.gs` na udawanym Arkuszu | nic |
 
@@ -125,6 +126,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - `wpisy` to ręczne dodawanie w panelu, z polami jak w `TRANSAKCJE`. `osoba` to imię kogoś, kogo nie ma w `OSOBY`: zatwierdzenie zakłada wiersz z rolą `rozliczenia`. Panel czyta konta, kategorie i osoby sam z Arkusza.
 - `serie?: [{ id, nazwa, typ, kwota, termin, powtarzanie?, co_ile?, liczba_rat?, koniec?, subskrypcja?, kategoria_id?, konto?, filar?, cel_id?, tagi?, notatka? }]` to planowane płatności dodane ręcznie w panelu, z polami jak w `PLANOWANE`. Zatwierdzona seria ma `panel_id`, po którym znika z listy.
 - `plan?: [{ id, nazwa, kwota, termin, szacunek? }]` to koszty auta z Garażu. Zatwierdzony koszt to jednorazowa seria w `PLANOWANE` z `garaz_id` (auto, czynność i data ostatniego wykonania) i `garaz_stan` („kwota|termin” ostatnio uzgodnione z Garażem). Panel czyta te serie i wpłaty prosto z Arkusza. Część paragonu z `plan` zamyka pasujący koszt.
+- `skany?: [{ id, data }]` to pliki z Dysku, z których powstały zapisane dokumenty. Czyta je tylko `Skany.gs`, aplikacja je pomija.
 - `mama[].vat` widać w Planowanych jako wpływ (`ustawZwrotyVat`), dopóki rozliczenie miesiąca nie jest zatwierdzone, pominięte albo zamknięte w panelu. To tylko widok: nie ma wiersza w `PLANOWANE`, a zapis robi zatwierdzenie rozliczenia.
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
 - Paragon zapłacony kartą i gotówką to wpisy z tym samym `platnosc_id` na dwóch kontach. Import liczy sumę osobno dla każdego konta.

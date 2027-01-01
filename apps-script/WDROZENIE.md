@@ -92,6 +92,15 @@ Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wp
 6. Na każdym urządzeniu wybierz **Ustawienia → Pobierz kopię danych**, potem **Odłącz urządzenie** i połącz je z nowym adresem. Wpisy nowsze niż kopia odzyskasz przyciskiem **Wczytaj plik startowy albo kopię**, na jednym urządzeniu: doda tylko te, których brakuje.
 7. W nowym skrypcie dodaj od nowa właściwości z części 5 i 7 (`TELEGRAM_TOKEN`, `COINGECKO_KLUCZ`, `OKX_…`), uruchom **polaczTelegram** i **wlaczAlertyKrypto**. W starym skrypcie, jeśli jeszcze istnieje, usuń wyzwalacze (ikona zegara), bo przypomnienia przyjdą dwa razy.
 
+## 9. Skany paragonów z Dysku
+
+Panel sam pobiera zdjęcia i PDF-y z folderu „Paragony do sprawdzenia” na Twoim Dysku. Ten skrypt co godzinę przenosi zatwierdzone skany do podfolderów, na przykład „2027 → 01 styczeń”, według daty na paragonie. Nowe wdrożenie nie jest potrzebne.
+
+1. W Arkuszu wybierz **Rozszerzenia → Apps Script**. Przy napisie **Pliki** kliknij **+ → Skrypt**, nazwij go `Skany`, usuń to, co w nim jest, i wklej [Skany.gs](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Skany.gs). Zapisz (Ctrl+S).
+2. Wybierz funkcję **wlaczOdkladanieSkanow** i kliknij **Uruchom**. W dzienniku pojawi się „Odkładanie skanów włączone”.
+
+Skrypt rusza tylko pliki leżące wprost w tym folderze. Skan odrzucony w panelu zostaje na miejscu.
+
 ## 10. Wyciągi z Dysku Google
 
 Import pokaże pliki CSV z ostatnich 90 dni i wyciągi karty OKX w PDF z Twojego Dysku. Druga osoba ich nie widzi.
