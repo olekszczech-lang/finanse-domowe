@@ -65,6 +65,24 @@ test('cel zakupu: Pay schodzi z bieżących i niewybranych, sprzedaż od najkró
   assert.deepEqual(partie(doPay, 'okx').filter(p => p.moneta_id === 'usdg').map(p => [p.id, p.ilosc]), [['1', 50], ['2', 50]]);
 });
 
+test('zmiana terminu przepina część zakupu, a ilość, koszt i PIT zostają', () => {
+  const o = (id, rodzaj, pola) => ({ id, rodzaj, konto_id: 'okx', data: '2026-03-01', dodano: id, moneta_id: 'btc', ...pola });
+  const op = [o('1', 'kupno', { ilosc: 2, kwota: 1000, horyzont: 'dlugo' }), o('2', 'kupno', { ilosc: 1, kwota: 800, horyzont: 'krotko' })], termin = o('3', 'termin', { ilosc: 0.5, z_horyzontu: 'dlugo', horyzont: 'krotko' });
+  const czesci = l => partie(l, 'okx').map(p => [p.id, p.ilosc, p.horyzont]);
+  assert.deepEqual(czesci([...op, termin]), [['1', 1.5, 'dlugo'], ['2', 1, 'krotko'], ['3', 0.5, 'krotko']]);
+  assert.deepEqual(czesci([...op, { ...termin, ilosc: 9 }]), [['2', 1, 'krotko'], ['3', 2, 'krotko']]);
+  assert.deepEqual(czesci([...op, { ...termin, z_horyzontu: 'srednio' }]), czesci(op));
+  for (const f of [l => portfel(l, new Map([['btc', 10]])), l => [...stanKonta(l, 'okx')], podatek]) assert.deepEqual(f([...op, termin, { ...termin, id: '4', data: '2027-01-05', moneta_id: undefined, ilosc: undefined, kwota: 700 }]), f(op));
+  assert.deepEqual(czesci([...op, termin, o('5', 'sprzedaz', { ilosc: 1, kwota: 900, horyzont: 'dlugo' })]), [['1', 0.5, 'dlugo'], ['2', 1, 'krotko'], ['3', 0.5, 'krotko']]);
+  assert.deepEqual(czesci([...op, o('6', 'zamiana', { moneta_id: 'usdg', ilosc: 50, moneta_za_id: 'btc', ilosc_za: 1, z_horyzontu: 'dlugo' })]), [['1', 1, 'dlugo'], ['2', 1, 'krotko'], ['6', 50, null]]);
+});
+
+test('Pay: część salda można przepiąć na inny termin i z powrotem', () => {
+  const t = (kwota, z_horyzontu, horyzont) => ({ rodzaj: 'termin', konto_id: 'okx', data: '2026-03-02', kwota, z_horyzontu, horyzont }), pay = { rodzaj: 'pay', konto_id: 'okx', data: '2026-03-01', kwota: 1000 };
+  assert.deepEqual(wPay([pay, t(400, 'biezace', 'krotko')], 'okx', 900), { biezace: 500, dlugo: 0, srednio: 0, krotko: 400 });
+  assert.deepEqual(wPay([pay, t(400, 'biezace', 'krotko'), t(150, 'krotko', 'biezace')], 'okx', 900), { biezace: 650, dlugo: 0, srednio: 0, krotko: 250 });
+});
+
 test('Pay: zasilenie jest bieżące, dopóki nie wybrano inaczej, a wydatki zjadają najpierw bieżące', () => {
   const p = (kwota, horyzont) => ({ rodzaj: 'pay', konto_id: 'okx', data: '2026-03-01', kwota, horyzont }), op = [p(100), p(300, 'dlugo'), p(200, 'krotko'), { ...p(900, 'dlugo'), status: 'anulowana' }];
   assert.deepEqual(wPay(op, 'okx', 700), { biezace: 200, dlugo: 300, srednio: 0, krotko: 200 });

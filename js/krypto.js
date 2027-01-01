@@ -1,7 +1,7 @@
 // Portfel krypto i dziennik do PIT-38. Bez DOM i bazy. Kwoty w groszach PLN, ilości monet jako zwykłe liczby.
 import { czyLiczySie } from './pieniadze.js';
 
-export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38', pay: 'Przelew do OKX Pay', zpay: 'Powrót z OKX Pay' };
+export const RODZAJE = { kupno: 'Kupno', sprzedaz: 'Sprzedaż', platnosc: 'Płatność kartą', zamiana: 'Zamiana monet', nagroda: 'Nagroda lub cashback', przeniesienie: 'Przeniesienie między giełdami', koszty: 'Bilans z PIT-38', pay: 'Przelew do OKX Pay', zpay: 'Powrót z OKX Pay', termin: 'Zmiana terminu' };
 const ZBYCIE = ['sprzedaz', 'platnosc'];
 export const UBYWA = [...ZBYCIE, 'pay'];
 export const bezSzumu = x => Number(x.toPrecision(12)); // 0,1 + 0,2 ma dać 0,3
@@ -59,6 +59,7 @@ export function zysk(ilosc, koszt, cena) {
 export function stanKonta(operacje, konto_id) {
   const s = new Map(), ruch = (id, ile) => s.set(id, bezSzumu((s.get(id) || 0) + ile));
   for (const o of wazne(operacje)) {
+    if (o.rodzaj === 'termin') continue; // przepina część zakupu na inny termin, a monet nie rusza
     if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) ruch(o.moneta_id, -o.ilosc_za);
     if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
     ruch(o.moneta_id, UBYWA.includes(o.rodzaj) ? -o.ilosc : o.ilosc);
@@ -90,6 +91,7 @@ export function zKarty(transakcje, konta, kategorie, operacje) {
 export function podatek(operacje) {
   const lata = new Map();
   for (const o of wazne(operacje)) {
+    if (o.rodzaj === 'termin') continue; // sama zmiana terminu nie otwiera roku podatkowego
     const r = Number(o.data.slice(0, 4)), x = lata.get(r) || lata.set(r, { rok: r, przychod: 0, koszty: 0, bilans: null }).get(r);
     if (ZBYCIE.includes(o.rodzaj)) x.przychod += o.kwota;
     if (o.rodzaj === 'kupno') x.koszty += o.kwota;
@@ -134,7 +136,7 @@ export function rozdzielWplate(monety, wplata) {
 /** Dziennik do Excela: średnik i przecinek dziesiętny, bo tak czyta go polska wersja. */
 export function dziennikCsv(operacje, nazwaMonety) {
   const zl = g => g == null ? '' : (g / 100).toFixed(2).replace('.', ','), ile = x => x == null ? '' : String(x).includes('e') ? x.toFixed(18).replace(/0+$/, '').replace('.', ',') : String(x).replace('.', ',');
-  const wiersze = wazne(operacje).map(o => [o.data, RODZAJE[o.rodzaj], nazwaMonety(o.moneta_id), ile(o.ilosc), nazwaMonety(o.moneta_za_id), ile(o.ilosc_za), zl(o.kwota), zl(o.kwota_prowizji), o.waluta || '', ile(o.kurs)]);
+  const wiersze = wazne(operacje).filter(o => o.rodzaj !== 'termin').map(o => [o.data, RODZAJE[o.rodzaj], nazwaMonety(o.moneta_id), ile(o.ilosc), nazwaMonety(o.moneta_za_id), ile(o.ilosc_za), zl(o.kwota), zl(o.kwota_prowizji), o.waluta || '', ile(o.kurs)]);
   return '\ufeff' + [['Data', 'Rodzaj', 'Moneta', 'Ilość', 'Oddana moneta', 'Oddana ilość', 'Kwota PLN', 'Prowizja PLN', 'Waluta', 'Kurs NBP'], ...wiersze]
     .map(w => w.map(p => `"${String(p ?? '').replaceAll('"', '""')}"`).join(';')).join('\r\n');
 }

@@ -128,7 +128,7 @@ function gdziePieniadze(cenaZl, lista) {
     ${grupa('biezace').length ? rzad('Bieżące, jeszcze nie w Pay', grupa('biezace')) : ''}${['krotko', 'srednio', 'dlugo'].map(h => rzad(HORYZONTY[h], grupa(h), '', pieniadzePay[h])).join('')}${nierozdzielone.length ? rzad('Bez celu', nierozdzielone, ' class="uwaga"') : ''}</section>`;
 }
 
-const wyborCelu = (id, wybrany, opis, pusty = '') => `<select name="okx_cel_${esc(id)}" data-zmiana="horyzont" data-id="${esc(id)}" aria-label="${esc(opis)}">${pusty && `<option value="">${pusty}</option>`}${Object.entries(HORYZONTY).map(([k, n]) => `<option value="${k}"${k === wybrany ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+const wyborCelu = (id, wybrany, opis, pusty = '', pole = 'horyzont') => `<select name="okx_cel_${esc(id)}" data-zmiana="horyzont" data-pole="${pole}" data-id="${esc(id)}" aria-label="${esc(opis)}">${pusty && `<option value="">${pusty}</option>`}${Object.entries(HORYZONTY).map(([k, n]) => `<option value="${k}"${k === wybrany ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
 
 /** Zakupy, z których coś jeszcze zostało na OKX. Najpierw te bez celu. */
 function cele(lista) {
@@ -165,7 +165,8 @@ function historia(lista, bank) {
   return `<section class="karta lista"><div class="naglowek"><h2>Ruchy</h2><small>${esc(nazwaMiesiaca(miesiac))}</small></div>${w.map(z => {
     const o = znajdz('KRYPTO_OPERACJE', 'okx:' + z.id), k = z.co === 'zakup' ? o && kosztWymiany(o) : bank.get(z.id);
     const nazwa = z.co === 'zakup' ? `${z.symbol_za} → ${z.symbol}` : NAZWY[z.co] ? `${NAZWY[z.co]}: ${z.symbol}` : `Nierozpoznany ruch ${z.symbol}, kod ${z.typ_okx}`;
-    const cel = z.co === 'pay' && o && o.status !== 'anulowana' ? wyborCelu(o.id, o.horyzont || 'biezace', `Na co jest zasilenie Pay, ${nazwaDnia(z.data)}`) : '';
+    const cel = z.co === 'pay' && o && o.status !== 'anulowana' ? wyborCelu(o.id, o.horyzont || 'biezace', `Na co jest zasilenie Pay, ${nazwaDnia(z.data)}`)
+      : z.co === 'zakup' && o && o.status !== 'anulowana' && o.rodzaj !== 'kupno' ? (pole => wyborCelu(o.id, o[pole], `Z jakiego terminu: ${nazwa}, ${nazwaDnia(z.data)}`, 'Z jakiego terminu?', pole))(o.rodzaj === 'zamiana' ? 'z_horyzontu' : 'horyzont') : '';
     return `<div class="${cel ? 'operacja' : 'rzad'}"><span class="opis"><b>${esc(nazwa)}</b><small>${esc(nazwaDnia(z.data))}${k ? `, koszt ${kwotaTxt(k.koszt)} (${procent(k.koszt, k.oddane)})` : ''}${z.co === 'bezceny' ? ', dopisz go w Portfelu' : ''}</small></span><span class="kr-cena"><strong>${z.minus ? '−' : ''}${ilosc(z.ilosc, z.symbol)}</strong>${z.co === 'zakup' ? `<small>−${ilosc(z.ilosc_za, z.symbol_za)}</small>` : ''}</span>${cel}</div>`;
   }).join('') || '<p class="pusto">Nie ma ruchów w tym miesiącu.</p>'}</section>`;
 }
@@ -206,8 +207,8 @@ export const akcjeOkx = idMonety => ({
   async kontoOkx(el) { await zapiszUstawienie('krypto_konto_okx', el.value); },
   okxMiesiac(el) { miesiac = sasiedni(miesiac, Number(el.dataset.o)); },
   async horyzont(el) {
-    const { cofnij } = await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { horyzont: el.value || null } }]);
-    komunikat(el.value ? 'Cel: ' + HORYZONTY[el.value].toLowerCase() : 'Zakup bez celu', cofnij);
+    const { cofnij } = await zapisz([{ tabela: 'KRYPTO_OPERACJE', id: el.dataset.id, pola: { [el.dataset.pole]: el.value || null } }]);
+    komunikat(el.value ? 'Termin: ' + HORYZONTY[el.value].toLowerCase() : 'Bez terminu', cofnij);
   },
   async okx() {
     if (!kontoPay()) throw new Error('Najpierw oddziel OKX Pay.');
