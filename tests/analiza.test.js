@@ -6,13 +6,13 @@ import { budzet } from '../js/budzet.js';
 const mapa = l => new Map(l.map(x => [x.id, x]));
 const dane = {
   kategorie: mapa([{ id: 'jedzenie', grupa: 'potrzeby' }, { id: 'obiady', rodzic_id: 'jedzenie' }, { id: 'kino', grupa: 'zachcianki' }]),
-  konta: mapa([{ id: 'k', do_wydania: true }, { id: 'o' }, { id: 'eur', waluta: 'EUR' }, { id: 'd', wlasciciel_id: 'dz' }]), osoby: mapa([{ id: 'dz', rola: 'dziecko' }]),
+  konta: mapa([{ id: 'k', do_wydania: true }, { id: 'o', oszczednosci: true, horyzont: 'dlugo' }, { id: 'eur', waluta: 'EUR' }, { id: 'd', wlasciciel_id: 'dz' }]), osoby: mapa([{ id: 'dz', rola: 'dziecko' }]),
 };
 const t = (typ, kwota, o = {}) => ({ typ, kwota, konto_id: 'k', data: '2026-01-10', status: 'zapisana', nazwa: 'Sklep', ...o });
 
 test('analiza liczy to samo co budżet i zostawia pożyczki poza wydatkami', () => {
   const transakcje = [t('przychod', 9000), t('wydatek', 300, { kategoria_id: 'obiady' }), t('wydatek', 100, { kategoria_id: 'jedzenie', nazwa: 'sklep ' }), t('wydatek', 500, { kategoria_id: 'kino', data: '2026-01-31' }),
-    t('przychod', 200, { kategoria_id: 'kino' }), t('wydatek', 7), t('splata-oddana', 40, { planowana_id: 'p' }), t('przelew-wyplyw', 60, { filar: 'majatek' }),
+    t('przychod', 200, { kategoria_id: 'kino' }), t('wydatek', 7), t('splata-oddana', 40, { planowana_id: 'p' }), t('przelew-wyplyw', 60, { filar: 'majatek', id_pary: 'x' }), t('przelew-wplyw', 60, { konto_id: 'o', id_pary: 'x' }),
     t('pozyczka-udzielona', 80, { kategoria_id: 'kino', osoba_id: 'x' }), t('wydatek', 9, { konto_id: 'd' }), t('wydatek', 9, { konto_id: 'eur' }), t('wydatek', 9, { status: 'anulowana' }), t('wydatek', 9, { data: '2026-02-01' })];
   const a = analiza({ od: '2026-01-01', doDnia: '2026-01-31' }, { transakcje, ...dane });
   const b = budzet('2026-01', { transakcje, ...dane, otwarte: [], podzial: {}, dzis: '2026-03-01' });
