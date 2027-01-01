@@ -6,7 +6,7 @@ import { wystapienia, terminy, dodajDni } from './planowane.js';
 export const DALEKO = 3700;
 const NAJWIECEJ = { tydzien: 99, miesiac: 99, rok: 10 };
 const MIARY = { tydzien: ['tydzień', 'tygodnie', 'tygodni'], miesiac: ['miesiąc', 'miesiące', 'miesięcy'], rok: ['rok', 'lata', 'lat'] };
-const odmien = (co, n) => MIARY[co][n === 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 1 : 2];
+export const odmien = (co, n) => MIARY[co][n === 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? 1 : 2];
 /** [['tydzien', 'tygodnie'], …] odmienione do liczby, dla listy wyboru. */
 export const miary = n => Object.keys(MIARY).map(co => [co, odmien(co, n)]);
 export function odstepTxt({ powtarzanie: co, co_ile }) {

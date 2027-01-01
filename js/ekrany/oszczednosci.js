@@ -1,17 +1,22 @@
 // Oszczędności krótko-, średnio- i długoterminowe: na co, ile jest i ile dokładać. Cele i plan bierze z ich ekranów, a horyzont monet z zakładki OKX.
 import { wiersze, znajdz, mapa, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, saldoKonta, kursy, kto } from '../dane.js';
-import { grosze, kwotaTxt, wZlotych } from '../pieniadze.js';
+import { grosze, kwotaTxt, przelew, wZlotych } from '../pieniadze.js';
 import { kontaZMonetami } from '../majatek.js';
 import { HORYZONTY, partie, wPay } from '../okx.js';
-import { OKRESY, PRIORYTETY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial } from '../oszczednosci.js';
+import { OKRESY, PRIORYTETY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, zblizaSie, doPrzeniesienia } from '../oszczednosci.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
-import { kropka } from './wpisy.js';
+import { odmien } from '../serie.js';
+import { dodajWpisy, kropka } from './wpisy.js';
+import { kontaDoOdkladania } from './cele.js';
 import { cenyMonet } from './krypto.js';
 import { kontoOkx, kontoPay } from './okx.js';
 import { akcjePlatnosci, dataTxt, doOdlozenia, otwarte, terminyFunduszu, doKonca } from './planowane.js';
 
 const DALEKO_DNI = 366 * 30, RESZTKA = 100; // monety warte mniej niż złotówkę to zaokrąglenia po wymianie
+const ZMIEN_NA = { krotko: 'krótkoterminowych', srednio: 'średnioterminowych', dlugo: 'długoterminowych' };
+let przenosiny = null; // po zmianie terminu: { tabela, id, nowy, kwota, z, na }, dopóki ktoś nie zapisze przelewu albo nie zamknie
+
 const naTekst = g => g ? (g / 100).toFixed(2).replace('.', ',') : '';
 
 const sposob = () => ustawienie('podzial_puli', 'wagi');
@@ -60,6 +65,41 @@ function kartaHoryzontu(h, { m, plan: p }) {
     ${nadwyzka ? `<p class="cichy stopka">Wolne, bez przeznaczenia: ${kwotaTxt(nadwyzka)}.</p>` : ''}</section>`;
 }
 
+const zebrane = p => OKRESY.flatMap(h => p[h].lista);
+
+/** Pozycje, którym zostało mniej czasu, niż mówi ich termin. Zmienia go dopiero dotknięcie. */
+function kartaZbliza({ plan: p, m }) {
+  const lista = zblizaSie(zebrane(p), dzien());
+  if (!lista.length) return '';
+  return `<section class="karta lista"><div class="naglowek"><h2>Termin się zbliża</h2></div>${lista.map(x => {
+    const { kwota } = doPrzeniesienia(x, x.nowy, m.naKontach);
+    const czas = x.miesiecy < 0 ? 'Termin minął' : x.miesiecy ? `Jeszcze ${x.miesiecy} ${odmien('miesiac', x.miesiecy)}` : 'Mniej niż miesiąc';
+    return `<div class="operacja"><span class="opis"><b>${esc(x.nazwa)}</b><small>${czas}, do ${dataTxt(x.kiedy)}. Teraz: ${HORYZONTY[x.h].toLowerCase()}.${kwota ? ` Do przełożenia: ${kwotaTxt(kwota)}.` : ''}</small></span>${przycisk('Przenieś do ' + ZMIEN_NA[x.nowy], { akcja: 'horyzont', pole: x.rodzaj === 'cel' ? 'CELE' : 'PLANOWANE', id: x.id, wartosc: x.nowy }, 'ciemny')}</div>`;
+  }).join('')}</section>`;
+}
+
+/** Zmiana terminu nie rusza pieniędzy, więc tu widać, ile przełożyć, i można zapisać ten przelew. */
+function kartaPrzenosin() {
+  const x = przenosiny && znajdz(przenosiny.tabela, przenosiny.id);
+  if (x?.horyzont !== przenosiny?.nowy) przenosiny = null; // ktoś cofnął albo zmienił termin jeszcze raz
+  if (!przenosiny) return '';
+  przenosiny.na ||= kontoNa(przenosiny.nowy); // konto mogło powstać dopiero teraz
+  const { kwota, z, na, nowy } = przenosiny, konta = kontaDoOdkladania(), zGieldy = z && z === kontoOkx();
+  const ile = z && !zGieldy ? Math.min(kwota, Math.max(0, saldoKonta(znajdz('KONTA', z)))) : kwota; // saldo giełdy nie mówi, ile są warte monety
+  const lista = (pole, napis, wybrane) => `<div><label for="o-${pole}">${napis}</label><select id="o-${pole}" data-zmiana="kontoPrzenosin" data-pole="${pole}"><option value="">Wybierz konto</option>${konta.map(k => `<option value="${esc(k.id)}"${k.id === wybrane ? ' selected' : ''}>${esc(k.nazwa)}</option>`).join('')}</select></div>`;
+  return `<section class="karta"><div class="naglowek"><h2>Przełóż pieniądze</h2></div>
+    <p class="cichy">${esc(x.nazwa)} to teraz ${HORYZONTY[nowy].toLowerCase()}. Zebrane ${kwotaTxt(kwota)} leży jeszcze przy poprzednim terminie. Zrób przelew w banku albo na giełdzie, a potem zapisz go tutaj.</p>
+    ${ile < kwota ? `<p class="uwaga">Na koncie ${esc(znajdz('KONTA', z).nazwa)} jest z tego ${kwotaTxt(ile)}. Resztę przełożysz osobno, na przykład z monet.</p>` : ''}${zGieldy ? '<p class="uwaga">Najpierw sprzedaj monety i zapisz sprzedaż w Krypto. Ich wartość mogła się zmienić, więc wpisz kwotę, która naprawdę wyszła.</p>' : ''}
+    ${kontoNa(nowy) ? '' : `<p class="uwaga">Nie masz konta na termin ${HORYZONTY[nowy].toLowerCase()}. Dodaj je w <a href="#konta">Kontach</a>, oznacz jako oszczędnościowe i wybierz mu termin tutaj.</p>`}
+    <form data-akcja="przeloz" novalidate autocomplete="off"><label for="o-ile">Ile przekładasz</label><input id="o-ile" name="o_ile_${esc(x.id)}" inputmode="decimal" value="${naTekst(ile)}">
+      <div class="dwa">${lista('z', 'Z konta', z)}${lista('na', 'Na konto', na)}</div><div class="obok"><button class="glowny">Zapisz przelew</button>${przycisk('Zamknij', { akcja: 'bezPrzenosin' })}</div>
+      <small>Ten przelew nie policzy się drugi raz jako odłożony.</small></form></section>`;
+}
+
+// shortcut: tylko konta w złotych, przelew między walutami wpisuje się w Dodaj; dwie kwoty, gdy portfel oszczędności będzie w EUR.
+const wybieralne = id => kontaDoOdkladania().some(k => k.id === id) ? id : '';
+const kontoNa = h => kontaDoOdkladania().find(k => k.oszczednosci && k.horyzont === h && k.id !== kontoOkx())?.id || (h === 'dlugo' ? wybieralne(kontoOkx()) : '');
+
 /** Wszystko, czemu wybiera się termin. Najpierw to, co jeszcze czeka na wybór. */
 function kartaWyboru({ lista, m }) {
   const pozycja = (tabela, x, kiedy, kwota, opis) => ({ tabela, id: x.id, nazwa: x.nazwa, h: x.h, priorytet: x.priorytet, kwota, opis, hint: podpowiedz(kiedy, dzien()) });
@@ -93,7 +133,7 @@ export const ekran = {
   render() {
     const s = policz(), czeka = s.lista.some(x => !x.h) || s.m.konta.some(({ k }) => k.oszczednosci && !k.horyzont); // najpierw wybór, bo bez niego sumy są puste
     return `<div class="duza"><span class="etykieta">Odłożone razem</span><strong>${kwotaTxt(s.m.razem)}</strong><small>Konta oszczędnościowe, pieniądze na cele i monety z wybranym terminem.${s.m.nieprzypisane ? ` Bez terminu, poza sumą: ${kwotaTxt(s.m.nieprzypisane)}.` : ''}</small></div>
-    ${czeka ? kartaWyboru(s) : ''}${kartaMiesiaca(s.plan)}
+    ${kartaPrzenosin()}${kartaZbliza(s)}${czeka ? kartaWyboru(s) : ''}${kartaMiesiaca(s.plan)}
     <div class="siatka">${OKRESY.map(h => kartaHoryzontu(h, s)).join('')}</div>
     ${s.bezKursu.length ? `<p class="uwaga">Bez kursu, niepoliczone: ${esc(s.bezKursu.join(', '))}.</p>` : ''}
     <div class="siatka">${czeka ? '' : kartaWyboru(s)}${kartaMiejsc(s)}</div>`;
@@ -113,8 +153,23 @@ export const ekran = {
     },
     async sposob(el) { await zapiszUstawienie('podzial_puli', el.dataset.wartosc); },
     async horyzont(el) {
-      const { cofnij } = await zapisz([{ tabela: el.dataset.pole, id: el.dataset.id, pola: { horyzont: el.value } }]);
-      komunikat(`${znajdz(el.dataset.pole, el.dataset.id).nazwa}: ${HORYZONTY[el.value].toLowerCase()}`, cofnij);
+      const { pole: tabela, id } = el.dataset, nowy = el.dataset.wartosc || el.value, s = policz(), x = tabela !== 'KONTA' && zebrane(s.plan).find(x => x.id === id);
+      const p = x && OKRESY.includes(nowy) && doPrzeniesienia(x, nowy, s.m.naKontach);
+      if (p?.kwota) przenosiny = { tabela, id, nowy, kwota: p.kwota, z: wybieralne(p.z || kontoNa(x.h)), na: kontoNa(nowy) };
+      const { cofnij } = await zapisz([{ tabela, id, pola: { horyzont: nowy } }]);
+      komunikat(`${znajdz(tabela, id).nazwa}: ${HORYZONTY[nowy].toLowerCase()}`, cofnij);
+    },
+    kontoPrzenosin(el) { przenosiny[el.dataset.pole] = el.value; },
+    bezPrzenosin() { przenosiny = null; },
+    async przeloz(form) {
+      const { tabela, id, z, na, kwota: cala } = przenosiny, kwota = grosze(form.elements[0].value);
+      if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
+      if (!z || !na) throw new Error('Wybierz konto, z którego i na które przekładasz.');
+      const [wyplyw, wplyw] = przelew({ z, na, kwota, data: dzien(), nazwa: 'Zmiana terminu: ' + znajdz(tabela, id).nazwa });
+      // Bez filaru: te pieniądze policzyły się już przy odkładaniu. Cel mówi tylko, czyje są.
+      await dodajWpisy([{ ...wyplyw, ...(tabela === 'CELE' ? { cel_id: id } : {}) }, wplyw]);
+      form.reset();
+      przenosiny = kwota < cala ? { ...przenosiny, kwota: cala - kwota, z: '' } : null;
     },
   },
 };
