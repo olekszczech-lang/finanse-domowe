@@ -1,5 +1,5 @@
 // Przy każdej zmianie plików podbij WERSJA, inaczej telefon zostanie przy starych.
-const WERSJA = '0.49.1';
+const WERSJA = '0.49.2';
 const PLIKI = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/figtree-latin-wght-normal.woff2', 'fonts/figtree-latin-ext-wght-normal.woff2',

@@ -38,16 +38,21 @@ export function wczytajMost(tekst) {
   return m;
 }
 
+/** Auto i czynność z id kosztu, np. filtr oleju w danym aucie. Dokumenty (OC, przegląd) mają na końcu id zamiast daty i nie zastępują się nawzajem. */
+const czynnosc = id => /^(.+):(\d{4}-\d\d-\d\d|x)$/.exec(id)?.[1];
 /**
  * Koszty auta z Garażu do zatwierdzenia: nowe oraz te, które zmieniły się w Garażu po zatwierdzeniu (`w` = termin z planu).
+ * Id z Garażu kończy się datą ostatniej wymiany, więc po zakupie i po montażu jest inne. Otwarty termin tej samej czynności przechodzi na nowe id (`w`), a drugi otwarty to `podwojny`.
  * `garaz_stan` pamięta ostatnio uzgodnione „kwota|termin”: różnica po stronie aplikacji wraca do Garażu, różnica z Garażu czeka tutaj.
  */
 export function kosztyAuta(most, { planowane, terminy, pominiete }) {
   return (most?.plan || []).flatMap(g => {
     const poz = { klucz: 'garaz:' + g.id, rodzaj: 'garaz', nazwa: g.nazwa.slice(0, 120), kwota: g.kwota, termin: g.termin, garaz: g };
-    if (!planowane.some(p => p.garaz_id === g.id)) return pominiete.has(poz.klucz) ? [] : [poz];
+    const inny = czynnosc(g.id) && terminy.find(x => x.otwarte && !x.zaplacono && x.p.garaz_id !== g.id && czynnosc(x.p.garaz_id) === czynnosc(g.id));
+    if (!planowane.some(p => p.garaz_id === g.id)) return pominiete.has(poz.klucz) ? [] : [inny ? { ...poz, w: inny } : poz];
     const w = terminy.find(x => x.p.garaz_id === g.id && x.otwarte);
     if (!w) return [];
+    if (inny) return [{ ...poz, w, podwojny: inny }];
     const [kwota, termin] = String(w.p.garaz_stan || '').split('|');
     // Data liczona z przebiegu przesuwa się sama, więc nie jest zmianą.
     const inna = (g.kwota !== Number(kwota) && g.kwota !== w.kwota) || (!g.szacunek && g.termin !== termin && g.termin !== w.kiedy);
@@ -65,9 +70,14 @@ export function serieZPanelu(most, { planowane, kategorie, pominiete }) {
   });
 }
 export const stanGarazu = g => g.kwota + '|' + g.termin;
+/** Ten sam koszt dwa razy w planie: starszy znika, a jego termin oszczędności przechodzi na nowy, jeśli ten go nie ma. */
+export const zostawJeden = ({ w, podwojny }) => [
+  { tabela: 'PLANOWANE', id: podwojny.p.id, pola: { status: 'anulowana' } },
+  ...(podwojny.p.horyzont && !w.p.horyzont ? [{ tabela: 'PLANOWANE', id: w.p.id, pola: { horyzont: podwojny.p.horyzont } }] : []),
+];
 /** Przyjęcie zmiany z Garażu. Przełożony albo częściowo zapłacony termin zmienia się w wyjątku, żeby nie zgubić wpłat. */
 export function przyjmijZmiane({ garaz, w, kwota, termin }) {
-  const zmiany = [{ tabela: 'PLANOWANE', id: w.p.id, pola: { garaz_stan: stanGarazu(garaz), kwota, ...(w.ruszone ? {} : { termin }) } }];
+  const zmiany = [{ tabela: 'PLANOWANE', id: w.p.id, pola: { garaz_id: garaz.id, garaz_stan: stanGarazu(garaz), kwota, ...(w.ruszone ? {} : { termin }) } }];
   if (w.ruszone) zmiany.push({ tabela: 'PLANOWANE_WYJATKI', id: w.klucz, pola: { planowana_id: w.p.id, termin: w.termin, konto_id: w.p.konto_id, przelozono_na: termin, kwota } });
   return zmiany;
 }
