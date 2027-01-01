@@ -238,6 +238,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     const roznica = t => Math.abs(t.suma - p.znak * p.kwota), dni = t => Math.min(Math.abs(ileDni(t.data, p.kupiono)), Math.abs(ileDni(t.data, p.data)));
     const podobny = wez(inne, t => t.id, t => t.konto_id !== konto.id && !roznica(t) || tenSklep(t, p) && dni(t) <= 1 && roznica(t) <= p.kwota / 10, 3, t => dni(t) + (roznica(t) ? 1 + roznica(t) / p.kwota : 0) + (tenSklep(t, p) ? 0 : 0.5))
       || wez(osobno, t => t.id, t => !roznica(t) && tenSklep(t, p) && !t.wpisy.some(id => zajete.has(id)), 1, dni)
+      || wez(inne, t => t.id, t => t.konto_id === konto.id && !roznica(t) && tenSklep(t, p), 10, dni) // bank zaksięgował dużo później, np. po świętach
       || wez(inne, t => t.id, t => t.platnosc_id?.startsWith('paragon:') && !roznica(t) && splataZakupu(p, t.data), 45, dni);
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
   }

@@ -251,3 +251,12 @@ test('wyciąg wczytany na nowe konto główne nie powtarza operacji, które zost
   assert.deepEqual([d.pozycje.length, d.juz], [0, 6]);
   assert.equal(dopasuj(erste(), konta[1], dane(pierwszy.map(t => ({ ...t, status: 'anulowana' })))).pozycje.length, 6, 'po pomyłce w wyborze konta można anulować i wczytać na właściwe');
 });
+
+test('zakup ze screena z końca miesiąca nie powtarza się w wyciągu za następny miesiąc, także księgowany później', () => {
+  const t = [['a', 'Kaufland', 8000, '2026-01-31'], ['b', 'Lidl', 17000, '2026-01-31'], ['c', 'Żabka', 1500, '2026-02-01']].map(([id, nazwa, kwota, data]) => ({ id, nazwa, kwota, data, konto_id: 'e', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna' }));
+  const wyciag = dni => ({ bank: 'OKX', waluta: 'PLN', odDnia: '2026-02-01', doDnia: '2026-02-28', saldo: null, wiersze: t.map(x => ({ data: new Date(Date.parse(x.data) + dni * 864e5).toISOString().slice(0, 10), kwota: -x.kwota, nazwa: x.nazwa + ' 01', opis: '', odcisk: 'okx|' + x.id, sklep: true })) });
+  const co = dni => dopasuj(wyciag(dni), { id: 'e', nazwa: 'OKX Pay' }, dane(t)).pozycje.map(p => p.podobny ? 'pytaj:' + p.podobny.id : p.co);
+  for (const dni of [0, 1, 2, 3]) assert.deepEqual(co(dni), ['wpis:a', 'wpis:b', 'wpis:c'], 'dni: ' + dni);
+  for (const dni of [4, 7, 10]) assert.deepEqual(co(dni), ['pytaj:a', 'pytaj:b', 'pytaj:c'], 'dni: ' + dni);
+  assert.equal(co(11).filter(x => x.startsWith('pytaj')).length, 0);
+});
