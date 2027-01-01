@@ -1,6 +1,6 @@
 // Import wyciągu: wybór pliku, podgląd z propozycjami i zapis.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
-import { grosze, kwotaTxt, saldo, rozliczenie } from '../pieniadze.js';
+import { grosze, kwotaTxt, saldo, rozliczenie, czyLiczySie } from '../pieniadze.js';
 import { uprosc, wczesniejszeKategorie } from '../transakcje.js';
 import { liniePdf } from '../pdf.js';
 import { wczytajWyciag, dopasuj, doZapisu, poprawKonto } from '../wyciagi.js';
@@ -308,7 +308,7 @@ export const ekran = {
     zamknij,
     async zapisz() {
       // Synchronizacja mogła w międzyczasie przynieść te same wpisy z drugiego urządzenia.
-      const sa = new Set(wiersze('TRANSAKCJE').filter(t => t.konto_id === s.konto_id).map(t => t.odcisk)), terminy = otwarte();
+      const sa = new Set(wiersze('TRANSAKCJE').filter(t => t.konto_id === s.konto_id || czyLiczySie(t)).map(t => t.odcisk)), terminy = otwarte();
       const aktualny = ({ id }, zBanku) => { const t = znajdz('TRANSAKCJE', id); return t && t.status !== 'anulowana' && !!t.odcisk === zBanku; };
       if (poprawki().some(m => !aktualny(m.wpis, false) || !aktualny(m.bank, true)) || s.pozycje.some(p => sa.has(p.odcisk) || (p.co.startsWith('plan:') && !terminy.some(w => 'plan:' + w.klucz === p.co)))) {
         const wybory = new Map(s.pozycje.map(p => [p.odcisk, p]));
@@ -326,9 +326,9 @@ export const ekran = {
       const { wyciag: { bank, odDnia, doDnia, wiersze: operacje }, plik, konto_id } = s, dni = operacje.map(x => x.zaksiegowano || x.data).sort();
       // Według tego wiersza Skany.gs odkłada plik do folderu miesiąca i banku.
       const odlozenie = plik ? [{ tabela: 'WYCIAGI', id: plik, pola: { status: 'zapisany', bank, od: odDnia || dni[0] || doDnia, do: doDnia, konto_id }, gdyCofniete: { status: null } }] : [];
-      const n = nowe().length, bylo = s.pozycje.length, konta = poprawki().length, { cofnij } = await zapisz([...zmiany(terminy), ...odlozenie]);
+      const n = nowe().length, bylo = s.pozycje.length, znane = s.juz + s.pozycje.filter(p => /^(wpis|zamien):/.test(p.co)).length, konta = poprawki().length, { cofnij } = await zapisz([...zmiany(terminy), ...odlozenie]);
       zamknij();
-      komunikat(n ? 'Zaimportowane wpisy: ' + n : konta ? 'Poprawione konta: ' + konta : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
+      komunikat(n ? `Zaimportowane wpisy: ${n}${znane ? `. Już były w aplikacji: ${znane}` : ''}` : konta ? 'Poprawione konta: ' + konta : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
     },
   },
 };

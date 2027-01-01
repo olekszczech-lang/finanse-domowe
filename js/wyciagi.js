@@ -148,7 +148,7 @@ export function wczytajWyciag(tekst) {
  * otwarte: niezapłacone terminy z planu. Zwraca też liczbę operacji już zaimportowanych i objętych historią z Cashew.
  */
 export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, otwarte, kto }) {
-  const tuTaj = transakcje.filter(t => t.konto_id === konto.id), odciski = new Set(tuTaj.map(t => t.odcisk).filter(Boolean));
+  const tuTaj = transakcje.filter(t => t.konto_id === konto.id), odciski = new Set(transakcje.filter(t => t.konto_id === konto.id || czyLiczySie(t)).map(t => t.odcisk).filter(Boolean)); // także z innych kont, bo historia mogła zostać na subkoncie
   const historiaDo = tuTaj.filter(t => t.import_id === 'cashew').map(t => t.data).sort().at(-1) || '';
   const zajete = new Set(), waluta = id => konta.find(k => k.id === id)?.waluta || 'PLN';
   const wolne = transakcje.filter(t => czyLiczySie(t) && !t.odcisk);
