@@ -2,7 +2,7 @@
 import { pasujeDoRaty, splata, splataZakupu } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
 import { podpowiedz, uprosc, poKolei } from './transakcje.js';
-import { czyWplyw, ileDni } from './planowane.js';
+import { czyWplyw, ileDni, dodajDni } from './planowane.js';
 
 export function csv(tekst) {
   const wiersze = [[]];
@@ -241,8 +241,25 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
       || wez(inne, t => t.id, t => t.platnosc_id?.startsWith('paragon:') && !roznica(t) && splataZakupu(p, t.data), 45, dni);
     if (podobny) Object.assign(p, { podobny, propozycja: p.co, co: 'pytaj' });
   }
-  return { pozycje, juz, historia, historiaDo };
+  // Odwrotna kolejność: bank pokazał zakup na jednym koncie, a potem paragon albo ręczny wpis trafił na inne, więc żadna operacja z pliku go już nie szuka.
+  // shortcut: pomija wpis z banku, który ma już podział, osobę albo plan; obsłużyć, gdy trzeba będzie łączyć dwa podziały.
+  const uzyte = new Set(pozycje.flatMap(p => p.wpisy || p.podobny?.wpisy || [])), od = dodajDni(wyciag.wiersze.map(r => r.data).sort()[0] || wyciag.doDnia, -31);
+  const zBanku = platnosci(transakcje.filter(t => czyLiczySie(t) && t.odcisk && !t.typ.startsWith('przelew') && !t.platnosc_id && !t.osoba_id && !t.planowana_id && !t.id_pary && !t.splata_id && waluta(t.konto_id) === waluta(konto.id)));
+  const pomylki = [];
+  for (const wpis of inne) {
+    if (wpis.data < od || wpis.data > wyciag.doDnia || wpis.wpisy.some(id => uzyte.has(id))) continue;
+    const roznica = b => Math.abs(wpis.suma - b.suma), dni = b => Math.abs(ileDni(wpis.data, b.data));
+    const bank = wez(zBanku, b => b.id, b => b.konto_id !== wpis.konto_id && [b.konto_id, wpis.konto_id].includes(konto.id) && (tenSklep(wpis, b) ? !roznica(b) || dni(b) <= 1 && roznica(b) <= Math.abs(b.suma) / 10 : !roznica(b) && dni(b) <= 1), 3, b => dni(b) + (roznica(b) ? 1 + roznica(b) / Math.abs(b.suma) : 0) + (tenSklep(wpis, b) ? 0 : 0.5));
+    if (bank) pomylki.push({ wpis, bank });
+  }
+  return { pozycje, juz, historia, historiaDo, pomylki };
 }
+
+/** Zostaje wpis z paragonu albo ręczny, z podziałem i kategoriami, ale na koncie i z kwotą z banku. Jego kopia z wyciągu znika. */
+export const poprawKonto = ({ wpis, bank }, transakcje) => [
+  ...doZapisu([{ co: 'zamien:' + wpis.id, podobny: wpis, kwota: Math.abs(bank.suma), znak: Math.sign(bank.suma), odcisk: bank.odcisk }], bank.konto_id, [], transakcje),
+  ...bank.wpisy.map(id => ({ tabela: 'TRANSAKCJE', id, pola: { status: 'anulowana', odcisk: null } })),
+];
 
 /** Pola wpisu dla `co` z dopasuj(): kategoria, osoba albo zaplanowana płatność. kategoria_id: tylko przy pożyczce. inne: zmiany w innych tabelach. */
 export function rodzajWpisu(co, znak, otwarte, kategoria_id) {

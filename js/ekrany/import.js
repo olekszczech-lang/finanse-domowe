@@ -3,7 +3,7 @@ import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, saldo, rozliczenie } from '../pieniadze.js';
 import { uprosc, wczesniejszeKategorie } from '../transakcje.js';
 import { liniePdf } from '../pdf.js';
-import { wczytajWyciag, dopasuj, doZapisu } from '../wyciagi.js';
+import { wczytajWyciag, dopasuj, doZapisu, poprawKonto } from '../wyciagi.js';
 import { wywolaj, polaczenie } from '../api.js';
 import { esc, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -19,7 +19,7 @@ const zamknij = () => { s = otwarta = null; };
 
 const pasujaceKonta = () => kontaAktywne().filter(k => (k.waluta || 'PLN') === s.wyciag.waluta);
 function dopasujDoKonta(konto_id) {
-  s = { ...s, konto_id, pozycje: [], juz: 0, historia: 0 };
+  s = { ...s, konto_id, pozycje: [], pomylki: [], juz: 0, historia: 0 };
   otwarta = null;
   if (konto_id) Object.assign(s, dopasuj(s.wyciag, znajdz('KONTA', konto_id), { transakcje: wiersze('TRANSAKCJE'), konta: wiersze('KONTA'), osoby: wiersze('OSOBY'), kategorie: mapa('KATEGORIE'), otwarte: otwarte(), kto: kto.osoba_id }));
   // Karta i grupa zależą od pierwszej propozycji, żeby operacja nie uciekała po wyborze.
@@ -153,6 +153,13 @@ const pozycjaZ = el => s.pozycje.find(p => p.odcisk === el.dataset.id);
 /** Pierwsza część bierze to, czego nie wpisano w pozostałych, więc suma zawsze jest równa kwocie z banku. */
 const przelicz = p => { p.czesci[0].kwota = p.kwota - p.czesci.slice(1).reduce((x, c) => x + c.kwota, 0); };
 
+const poprawki = () => s.pomylki.filter(m => m.tak);
+const zmiany = terminy => [...doZapisu(s.pozycje, s.konto_id, terminy, mapa('TRANSAKCJE')), ...poprawki().flatMap(m => poprawKonto(m, mapa('TRANSAKCJE')))];
+const nazwaKonta = id => znajdz('KONTA', id)?.nazwa;
+const pomylka = ({ wpis, bank, tak }) => `<div class="operacja"><span class="opis"><b>${esc(wpis.nazwa)}</b><small>${esc(`W aplikacji: ${nazwaKonta(wpis.konto_id)}, ${dataTxt(wpis.data)}, ${kwotaTxt(Math.abs(wpis.suma), s.wyciag.waluta)}${czesci(wpis.wpisy)}. W banku: ${nazwaKonta(bank.konto_id)}, ${dataTxt(bank.data)}, ${bank.nazwa}`)}</small></span>
+    <strong>${kwotaTxt(Math.abs(bank.suma), s.wyciag.waluta)}</strong>
+    <div class="i-wybor">${wybor([['tak', 'Ten sam zakup, popraw konto na ' + nazwaKonta(bank.konto_id)], ['nie', 'To dwa różne zakupy']], tak === undefined ? null : tak ? 'tak' : 'nie', { akcja: 'pomylka', id: wpis.id }, 'Ten sam zakup czy dwa różne')}</div></div>`;
+
 const nowe = () => s.pozycje.filter(p => !/^(pomin$|pytaj$|wpis:|zamien:)/.test(p.co));
 
 /** Saldo konta po imporcie obok salda z wyciągu: najprostszy sprawdzian, czy niczego nie brakuje i nic się nie powtarza. */
@@ -166,14 +173,15 @@ function porownanie(zmiany) {
 }
 
 function podglad() {
-  const { wyciag, konto_id, pozycje, juz, historia, historiaDo } = s, konta = pasujaceKonta(), wszystkie = grupy(), n = nowe().length;
+  const { wyciag, konto_id, pozycje, pomylki, juz, historia, historiaDo } = s, konta = pasujaceKonta(), wszystkie = grupy(), n = nowe().length;
   const z = k => wszystkie.filter(([p]) => p.karta === k), zostalo = wszystkie.filter(doWyboru).length;
   const info = [juz && `Już zaimportowane wcześniej: ${juz}.`, historia && `Pominięte, bo do ${dataTxt(historiaDo)} masz historię z Cashew: ${historia}.`].filter(Boolean).join(' ');
   return `<section class="karta"><h2>${wyciag.bank}, wyciąg do ${dataTxt(wyciag.doDnia)}</h2>${wyciag.nierozliczone ? `<p class="cichy">Bank jeszcze nie rozliczył: ${wyciag.nierozliczone}. Te operacje wczytasz z następnym wyciągiem.</p>` : ''}
       <label for="i-konto">Konto w aplikacji</label><select id="i-konto" name="i_konto" data-zmiana="konto"><option value="">Wybierz konto</option>${konta.map(k => opcja(k.id, k.nazwa, konto_id)).join('')}</select>
-      ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}${zostalo ? ` Do wyboru: <b>${zostalo}</b>.` : ''}</p>${porownanie(doZapisu(pozycje, konto_id, otwarte(), mapa('TRANSAKCJE')))}` : ''}
-      <div class="obok">${konto_id && pozycje.length ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : konto_id && s.plik ? przycisk('Oznacz jako sprawdzony', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
+      ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}${zostalo ? ` Do wyboru: <b>${zostalo}</b>.` : ''}</p>${porownanie(zmiany(otwarte()))}` : ''}
+      <div class="obok">${konto_id && (pozycje.length || poprawki().length) ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : konto_id && s.plik ? przycisk('Oznacz jako sprawdzony', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
     ${karta('Możliwe duplikaty', 'Masz już podobny zakup z innego konta albo z trochę inną kwotą. „Ten sam zakup” przeniesie go na to konto i wpisze kwotę z banku.', z('pytaj'))}
+    ${pomylki.length ? `<section class="karta lista"><div class="naglowek"><h2>Być może złe konto</h2></div><p class="cichy">Te zakupy masz na jednym koncie z paragonu albo wpisane ręcznie, a bank pokazał je na innym. Po poprawce zostaje jeden wpis, z kategoriami, podziałem i paragonem. Możesz to też pominąć.</p>${pomylki.map(pomylka).join('')}</section>` : ''}
     ${karta('Do sprawdzenia', 'Tych operacji nie rozpoznaję. Dotknij wiersza i wybierz typ oraz kategorię, a po wyborze otworzy się następna. Wybór zapamiętam na następny raz. Bez wyboru też się zapiszą i znajdziesz je w Transakcjach.', z('sprawdz'))}
     ${karta('Połączone z tym, co już masz', 'Te operacje nie powstaną drugi raz albo zamkną zaplanowaną płatność.', z('apki'))}
     ${karta('Rozpoznane', 'Popraw tylko to, co się nie zgadza.', z('rozpoznane'))}`;
@@ -269,6 +277,7 @@ export const ekran = {
       if (/^(konto|zamien):/.test(el.dataset.wartosc)) idzDalej();
     },
     osoba(el) { for (const c of wybierane()) c.co = c.co.split(':')[0] + ':' + el.dataset.wartosc; },
+    pomylka(el) { s.pomylki.find(m => m.wpis.id === el.dataset.id).tak = el.dataset.wartosc === 'tak'; },
     async nowaOsoba() {
       const pole = document.getElementsByName('i_osoba')[0], { osoba_id, imie, inne } = osobaZImienia(pole.value);
       if (inne.length) { await zapisz(inne); komunikat(`Dodano osobę: ${imie}`); }
@@ -299,7 +308,8 @@ export const ekran = {
     async zapisz() {
       // Synchronizacja mogła w międzyczasie przynieść te same wpisy z drugiego urządzenia.
       const sa = new Set(wiersze('TRANSAKCJE').filter(t => t.konto_id === s.konto_id).map(t => t.odcisk)), terminy = otwarte();
-      if (s.pozycje.some(p => sa.has(p.odcisk) || (p.co.startsWith('plan:') && !terminy.some(w => 'plan:' + w.klucz === p.co)))) {
+      const aktualny = ({ id }, zBanku) => { const t = znajdz('TRANSAKCJE', id); return t && t.status !== 'anulowana' && !!t.odcisk === zBanku; };
+      if (poprawki().some(m => !aktualny(m.wpis, false) || !aktualny(m.bank, true)) || s.pozycje.some(p => sa.has(p.odcisk) || (p.co.startsWith('plan:') && !terminy.some(w => 'plan:' + w.klucz === p.co)))) {
         const wybory = new Map(s.pozycje.map(p => [p.odcisk, p]));
         dopasujDoKonta(s.konto_id);
         for (const p of s.pozycje) { const b = wybory.get(p.odcisk); if (b?.start === p.start) Object.assign(p, { co: b.co, kategoria_id: b.kategoria_id, czesci: b.czesci, osobno: b.osobno, gotowe: b.gotowe }); }
@@ -315,9 +325,9 @@ export const ekran = {
       const { wyciag: { bank, odDnia, doDnia, wiersze: operacje }, plik, konto_id } = s, dni = operacje.map(x => x.zaksiegowano || x.data).sort();
       // Według tego wiersza Skany.gs odkłada plik do folderu miesiąca i banku.
       const odlozenie = plik ? [{ tabela: 'WYCIAGI', id: plik, pola: { status: 'zapisany', bank, od: odDnia || dni[0] || doDnia, do: doDnia, konto_id }, gdyCofniete: { status: null } }] : [];
-      const n = nowe().length, bylo = s.pozycje.length, { cofnij } = await zapisz([...doZapisu(s.pozycje, konto_id, terminy, mapa('TRANSAKCJE')), ...odlozenie]);
+      const n = nowe().length, bylo = s.pozycje.length, konta = poprawki().length, { cofnij } = await zapisz([...zmiany(terminy), ...odlozenie]);
       zamknij();
-      komunikat(n ? 'Zaimportowane wpisy: ' + n : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
+      komunikat(n ? 'Zaimportowane wpisy: ' + n : konta ? 'Poprawione konta: ' + konta : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
     },
   },
 };
