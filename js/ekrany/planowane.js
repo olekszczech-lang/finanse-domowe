@@ -45,7 +45,7 @@ export function stanWydatkow() {
 
 /** Suma i salda bez kieszonkowych i oszczędności: góra Planowanych i napis „Finanse” w menu. */
 export const pieniadzePodReka = () => podReka({ konta: kontaAktywne().map(k => ({ ...k, saldo: saldoKonta(k) })), transakcje: wiersze('TRANSAKCJE'), cele: wiersze('CELE'), dane: { kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy() } });
-let naKarcie = '', kontoPlanu = null, miesiac = null, dzienPlanu = null; // naKarcie: '' (konta) | 'kalendarz'; kontoPlanu: id, '' to ukryte albo brak
+let naKarcie = '', kontoPlanu = null, miesiac = null, dzienPlanu = null; // naKarcie: '' (konta) | 'kalendarz'; kontoPlanu: id
 function kartaPieniedzy(jestPlan = true) {
   const { konta, razem, naCele, bezKursu } = pieniadzePodReka();
   if (!konta.length) return '';
@@ -54,14 +54,13 @@ function kartaPieniedzy(jestPlan = true) {
     ${jestPlan && naKarcie ? kalendarz() : saldaKont(konta, jestPlan)}</section>`;
 }
 function saldaKont(konta, jestPlan) {
-  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont(otwarte(o.doDnia), o, dzien(), [...konta.map(({ k }) => k.id), ...kontaAktywne().map(k => k.id)]), wSumie = new Set(konta.map(({ k }) => k.id));
-  const pozostale = [...plan].filter(([id, x]) => !wSumie.has(id) && (x.zaplata.length || x.wplywy.length)).map(([id]) => id);
+  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont(otwarte(o.doDnia), o, dzien(), konta.map(({ k }) => k.id)), inne = plan.get('')?.zaplata || [];
   const zalegle = id => plan.get(id).zaplata.filter(zalega);
   const kafelek = (id, tresc) => jestPlan ? `<button type="button" aria-expanded="${kontoPlanu === id}" data-akcja="kontoPlanu" data-id="${esc(id)}">${tresc}<small>w planie ${sumaTxt(plan.get(id).zaplata, id)}</small>${zalegle(id).length ? `<small class="uwaga">w tym zaległe ${sumaTxt(zalegle(id), id)}</small>` : ''}${plan.get(id).wplywy.length ? `<small class="k-majatek">wpłynie ${sumaTxt(plan.get(id).wplywy, id)}</small>` : ''}</button>` : `<div>${tresc}</div>`;
   const wybrane = jestPlan && plan.get(kontoPlanu), lista = wybrane ? [...wybrane.zaplata, ...wybrane.wplywy].sort(poTerminie) : [];
-  return `<div class="kafelki">${konta.map(({ k, naCele, kwota }) => kafelek(k.id, `<small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`)).join('')}${jestPlan ? pozostale.map(id => kafelek(id, id ? `<small>${kropka(znajdz('KONTA', id))}${esc(znajdz('KONTA', id).nazwa)}</small><small>poza sumą</small>` : '<small>Ukryte albo brak konta</small>')).join('') : ''}</div>
-    ${jestPlan ? `<small>W planie: zaległe i płatności ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}. Dotknij konta, żeby je zobaczyć.</small>` : ''}
-    ${wybrane ? `<div><div class="naglowek"><h2>${esc(kontoPlanu ? znajdz('KONTA', kontoPlanu).nazwa : 'Ukryte albo brak konta')}</h2></div>${lista.map(w => platnosc(w, 'konto ')).join('') || '<p class="pusto">Nic nie czeka na tym koncie.</p>'}</div>` : ''}`;
+  return `<div class="kafelki">${konta.map(({ k, naCele, kwota }) => kafelek(k.id, `<small>${kropka(k)}${esc(k.nazwa)}</small><strong>${kwotaTxt(kwota, k.waluta)}</strong>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`)).join('')}</div>
+    ${jestPlan ? `<small>W planie: zaległe i płatności ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}. Dotknij konta, żeby je zobaczyć.${inne.length ? ` Na innych kontach czeka jeszcze ${sumaTxt(inne)}: ${esc([...new Set(inne.map(w => znajdz('KONTA', w.p.konto_id)?.nazwa || 'bez konta'))].join(', '))}.` : ''}</small>` : ''}
+    ${wybrane ? `<div><div class="naglowek"><h2>${esc(znajdz('KONTA', kontoPlanu).nazwa)}</h2></div>${lista.map(w => platnosc(w, 'konto ')).join('') || '<p class="pusto">Nic nie czeka na tym koncie.</p>'}</div>` : ''}`;
 }
 /** Niezapłacone terminy na kartce miesiąca. Kwoty w polach są w pełnych złotych, dokładne widać po dotknięciu dnia. */
 function kalendarz() {
