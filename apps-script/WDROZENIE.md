@@ -92,7 +92,7 @@ Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wp
 6. Na każdym urządzeniu wybierz **Ustawienia → Pobierz kopię danych**, potem **Odłącz urządzenie** i połącz je z nowym adresem. Wpisy nowsze niż kopia odzyskasz przyciskiem **Wczytaj plik startowy albo kopię**, na jednym urządzeniu: doda tylko te, których brakuje.
 7. W nowym skrypcie dodaj od nowa właściwości z części 5 i 7 (`TELEGRAM_TOKEN`, `COINGECKO_KLUCZ`, `OKX_…`), uruchom **polaczTelegram** i **wlaczAlertyKrypto**. W starym skrypcie, jeśli jeszcze istnieje, usuń wyzwalacze (ikona zegara), bo przypomnienia przyjdą dwa razy.
 
-## 9. Wyciągi z Dysku Google
+## 10. Wyciągi z Dysku Google
 
 Import pokaże pliki CSV z ostatnich 90 dni i wyciągi karty OKX w PDF z Twojego Dysku. Druga osoba ich nie widzi.
 

@@ -189,7 +189,7 @@ async function wczytaj(bajty) {
 /** Lista wyciągów z Dysku właściciela albo, z `id`, treść jednego w base64. */
 async function wyciagi(id) {
   try { return await wywolaj('wyciagi', id ? { id } : {}); } catch (e) {
-    throw /Nieznana akcja/.test(e.message) ? new Error('Serwer nie zna jeszcze Dysku. Wklej nowy Kod.gs i wdróż nową wersję, kroki są w instrukcji wdrożenia, część 9.') : e;
+    throw /Nieznana akcja/.test(e.message) ? new Error('Serwer nie zna jeszcze Dysku. Wklej nowy Kod.gs i wdróż nową wersję, kroki są w instrukcji wdrożenia, część 10.') : e;
   }
 }
 
