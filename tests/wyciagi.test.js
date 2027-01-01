@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { csv, wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
+import { csv, wczytajWyciag, dopasuj, doZapisu, poprawKonto } from '../js/wyciagi.js';
 import { saldo } from '../js/pieniadze.js';
 
 // Zmyślone wyciągi w układzie prawdziwych plików.
@@ -187,4 +187,60 @@ test('podzielony zakup to jedna operacja z banku, także przy innych nazwach cz�
   for (const x of zmiany) Object.assign(mapa.get(x.id), x.pola);
   assert.deepEqual([...mapa.values()].map(x => x.kwota), [1990, 1010, 4000, 1000, 500, 200]);
   assert.equal(dopasuj(wyciag, konta[0], dane([...mapa.values()])).juz, 3);
+});
+
+test('wpis drugiej osoby na innym koncie i bez kaucji to możliwy duplikat, a zakup o innej kwocie lub z innego dnia nie', () => {
+  const wyciag = { bank: 'Erste', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [{ data: '2026-02-10', kwota: -10050, opis: 'Lidl Testowo', nazwa: 'Lidl Testowo', odcisk: 'erste|1', sklep: true }] };
+  const w = r => ({ id: 'a', konto_id: 'r', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Zakupy Lidl', kwota: 10000, data: '2026-02-10', ...r });
+  const { pozycje } = dopasuj(wyciag, konta[0], dane([w()]));
+  assert.deepEqual([pozycje[0].co, pozycje[0].podobny.id], ['pytaj', 'a']);
+  assert.deepEqual(doZapisu([{ ...pozycje[0], co: 'zamien:a' }], 'e', [], new Map([['a', w()]])).map(z => [z.id, z.pola]), [['a', { odcisk: 'erste|1', konto_id: 'e', kwota: 10050 }]], 'jeden wpis z kontem i kwotą z banku');
+  for (const r of [{ kwota: 8000 }, { data: '2026-02-07' }, { nazwa: 'Biedronka' }]) assert.equal(dopasuj(wyciag, konta[0], dane([w(r)])).pozycje[0].podobny, undefined);
+});
+
+test('paragon z panelu na złym koncie: każda kolejność kończy się jednym podzielonym wpisem na koncie z banku', () => {
+  const op = (bank, r) => ({ kwota: -10050, data: '2026-02-10', opis: 'Lidl Testowo', nazwa: 'Lidl Testowo', odcisk: bank + '|1', sklep: true, ...r });
+  const plik = (bank, ...wiersze) => ({ bank, waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze });
+  const tu = plik('erste', op('erste')), zly = plik('revolut', op('revolut', { kwota: -900, data: '2026-02-12', nazwa: 'Kiosk' }));
+  const czesc = (id, kwota, r) => ({ id, konto_id: 'r', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Lidl', kwota, data: '2026-02-10', platnosc_id: 'paragon:1', ...r });
+  const paragon = [czesc('a', 7000), czesc('b', 2000, { typ: 'pozyczka-udzielona', osoba_id: 'o', kategoria_id: 'kat-spozywcze' }), czesc('c', 1000, { id_pary: 'para' })];
+  const dziecko = czesc('d', 1000, { konto_id: 'g', platnosc_id: undefined, id_pary: 'para' });
+  const baza = lista => new Map([...lista, dziecko].map(t => [t.id, { ...t }]));
+  const wpisz = (m, zmiany) => zmiany.forEach((z, i) => { const id = z.id || 'n' + m.size + i; m.set(id, { ...m.get(id), id, ...z.pola }); });
+  const wczytaj = (m, p, konto) => {
+    const d = dopasuj(p, konto, dane([...m.values()]));
+    wpisz(m, [...doZapisu(d.pozycje.map(x => x.podobny ? { ...x, co: 'zamien:' + x.podobny.id } : x), konto.id, [], m), ...d.pomylki.flatMap(x => poprawKonto(x, m))]);
+    return d;
+  };
+  const dobrze = (m, opis) => {
+    const l = [...m.values()].filter(t => t.status !== 'anulowana' && t.nazwa.startsWith('Lidl') && t.id !== 'd');
+    assert.deepEqual(l.map(t => [t.id, t.konto_id, t.kwota, t.kategoria_id, t.platnosc_id, t.odcisk]), [['a', 'e', 7050, 'inna', 'paragon:1', 'erste|1'], ['b', 'e', 2000, 'kat-spozywcze', 'paragon:1', 'erste|1'], ['c', 'e', 1000, 'inna', 'paragon:1', 'erste|1']], opis);
+    assert.deepEqual([m.get('d').konto_id, m.get('d').kwota], ['g', 1000], 'strona dziecka bez zmian');
+    for (const [p, k] of [[tu, konta[0]], [zly, konta[1]]]) { const d = dopasuj(p, k, dane([...m.values()])); assert.deepEqual([d.pozycje.length, d.pomylki.length], [0, 0], opis); }
+  };
+  let m = baza(paragon); wczytaj(m, tu, konta[0]); wczytaj(m, zly, konta[1]); dobrze(m, 'najpierw właściwe konto');
+  m = baza(paragon); assert.equal(wczytaj(m, zly, konta[1]).pomylki.length, 0); wczytaj(m, tu, konta[0]); dobrze(m, 'najpierw złe konto');
+  for (const [p, k] of [[zly, konta[1]], [tu, konta[0]]]) { // paragon zatwierdzony po wczytaniu obu wyciągów
+    m = baza([]); wczytaj(m, tu, konta[0]); wczytaj(m, zly, konta[1]);
+    for (const t of paragon) m.set(t.id, { ...t });
+    assert.equal(wczytaj(m, p, k).pomylki.length, 1); dobrze(m, 'paragon na końcu, wyciąg ' + k.nazwa);
+  }
+});
+
+test('kaucja: różnica z bankiem to osobna część, a przeliczenie z euro i zwykła różnica nie', () => {
+  const [K, Z] = ['kat-spozywcze-kaucje', 'kat-inny-dochod-zwrot-za-kaucje'], kat = new Map([...kategorie, ['kat-inny-dochod', { id: 'kat-inny-dochod', grupa: 'przychod' }], [K, { id: K, rodzic_id: 'kat-spozywcze' }], [Z, { id: Z, rodzic_id: 'kat-inny-dochod' }]]);
+  const wyciag = kwota => ({ bank: 'Erste', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [{ data: '2026-02-10', kwota: -kwota, opis: 'Lidl', nazwa: 'Lidl', odcisk: 'erste|1', sklep: true }] });
+  const po = (kwota, r) => {
+    const t = { id: 'a', konto_id: 'r', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Lidl', kwota: 10000, data: '2026-02-10', ...r }, m = new Map([['a', { ...t }]]);
+    const { pozycje: [p] } = dopasuj(wyciag(kwota), konta[0], { ...dane([t]), kategorie: kat });
+    doZapisu([{ ...p, co: 'zamien:a' }], 'e', [], m, kat).forEach(z => m.set(z.id, { ...m.get(z.id), id: z.id, ...z.pola }));
+    const l = [...m.values()];
+    assert.equal(dopasuj(wyciag(kwota), konta[0], dane(l)).juz, 1);
+    assert.equal(new Set(l.map(x => x.platnosc_id + x.odcisk + x.konto_id)).size, 1);
+    return l.map(x => [x.typ, x.kategoria_id, x.kwota]);
+  };
+  assert.deepEqual(po(10050), [['wydatek', 'inna', 10000], ['wydatek', K, 50]]);
+  assert.deepEqual(po(9900, { platnosc_id: 'paragon:1' }), [['wydatek', 'inna', 10000], ['przychod', Z, 100]]);
+  assert.deepEqual(po(10033), [['wydatek', 'inna', 10033]]);
+  assert.deepEqual(po(10050, { platnosc_id: 'paragon:okx-1' }), [['wydatek', 'inna', 10050]]);
 });

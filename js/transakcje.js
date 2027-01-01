@@ -158,3 +158,6 @@ export function pozaWyciagiem(t, transakcje) {
   const jest = (od, do_) => transakcje.some(x => x.odcisk && x.konto_id === t.konto_id && x.data >= dodajDni(t.data, od) && x.data <= dodajDni(t.data, do_));
   return jest(-7, 0) && jest(3, 10);
 }
+
+/** Kategoria kaucji: zapłacona to koszt, oddana w sklepie to wpływ. */
+export const kaucja = (znak, kategorie) => podpowiedz('kaucja', znak < 0 ? 'wydatek' : 'przychod', [], kategorie);

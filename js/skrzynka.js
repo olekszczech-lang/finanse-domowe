@@ -1,7 +1,7 @@
 // Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
 import { kierunek, czyLiczySie, kwotaTxt, zakupDziecka, TYPY, FILARY } from './pieniadze.js';
 import { ileDni } from './planowane.js';
-import { podpowiedz, uprosc, poKolei } from './transakcje.js';
+import { podpowiedz, uprosc, poKolei, kaucja } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
 import { splataZakupu } from './odroczone.js';
 
@@ -165,8 +165,6 @@ export function podobnePlatnosci(p, transakcje) {
     && (wPanelu(t) ? wPanelu(t) === p.klucz : slowo(p).length > 2 && slowo(t) === slowo(p)))
     .sort((a, b) => !!wPanelu(b) - !!wPanelu(a) || roznica(a) - roznica(b) || poKolei(a, b));
 }
-/** Kategoria kaucji: zapłacona to koszt, oddana w sklepie to wpływ. */
-const kaucja = (znak, kategorie) => podpowiedz('kaucja', znak < 0 ? 'wydatek' : 'przychod', [], kategorie);
 /** Części z sumą równą kwocie z banku. Wielokrotność 50 gr wygląda na kaucję. Inną różnicę bierze największy własny wydatek, a dopiero bez niego cudzy. */
 export function doKwotyBanku(czesci, kwota, kategorie) {
   const roznica = kwota + sumaCzesci(czesci), obca = c => c.co.startsWith('osoba:'), znak = -Math.sign(roznica), co = roznica % 50 === 0 && kaucja(znak, kategorie);
