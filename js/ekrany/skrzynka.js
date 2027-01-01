@@ -1,7 +1,7 @@
 // Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden } from '../skrzynka.js';
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
@@ -58,11 +58,16 @@ export const adresPanelu = () => most?.panel;
 /** Kupno i sprzedaż monet, które panel odczytał ze screenów OKX. */
 export const screenyGieldy = () => most?.dowody || [];
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
-export const doDecyzji = () => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: pominiete(), otwarte: otwarte() });
+export const doDecyzji = (bez = pominiete()) => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: bez, otwarte: otwarte() });
 /** Zwrot VAT z niezatwierdzonych rozliczeń z mamą, w kształcie terminu z planu. Kwota jest zawsze z panelu, więc nic się tu nie zapisuje. */
 ustawZwrotyVat(() => doDecyzji().filter(p => p.vat).map(p => ({ klucz: p.klucz, miesiac: p.miesiac, wToku: p.wToku, kiedy: p.termin, zostalo: p.vat, p: { konto_id: null } })));
-const auta = () => kosztyAuta(most, { planowane: wiersze('PLANOWANE'), terminy: autaWPlanie(), pominiete: pominiete() });
-const serie = () => serieZPanelu(most, { planowane: wiersze('PLANOWANE'), kategorie: mapa('KATEGORIE'), pominiete: pominiete() });
+const auta = (bez = pominiete()) => kosztyAuta(most, { planowane: wiersze('PLANOWANE'), terminy: autaWPlanie(), pominiete: bez });
+const serie = (bez = pominiete()) => serieZPanelu(most, { planowane: wiersze('PLANOWANE'), kategorie: mapa('KATEGORIE'), pominiete: bez });
+/** Pominięte, które nadal są w danych z panelu. */
+function listaPominietych() {
+  const p = pominiete(), nic = new Set();
+  return p.size ? [...auta(nic), ...serie(nic), ...doDecyzji(nic)].filter(x => p.has(x.klucz)) : [];
+}
 export function kartaSkrzynki() {
   const n = doDecyzji().filter(p => p.rodzaj !== 'mama').length + auta().length + serie().length;
   return n ? `<section class="karta lista"><a class="rzad" href="#skrzynka"><span class="znak">${ikona('paragon')}</span><span class="opis"><b>Z panelu do zatwierdzenia: ${n}</b></span>${ikona('prawo', 20)}</a></section>` : '';
@@ -187,12 +192,12 @@ function pozycja(p) {
 function pozycjaAuta(p) {
   const on = s?.klucz === p.klucz;
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworzAuto" data-id="${esc(p.klucz)}"><span class="znak">${ikona('auto')}</span>
-    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(p.w ? `W planie ${kwotaTxt(p.w.kwota)}, ${dataTxt(p.w.kiedy)}. W Garażu ${dataTxt(p.termin)}` : (p.garaz.szacunek ? 'Około: ' : 'Termin: ') + dataTxt(p.termin))}</small></span><strong>${kwotaTxt(p.kwota)}</strong>${ikona('dol', 20)}</button>
+    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(p.podwojny ? `Dwa razy w Planowanych: ${dataTxt(p.podwojny.kiedy)} i ${dataTxt(p.w.kiedy)}` : p.w ? `W planie ${kwotaTxt(p.w.kwota)}, ${dataTxt(p.w.kiedy)}. W Garażu ${dataTxt(p.termin)}` : (p.garaz.szacunek ? 'Około: ' : 'Termin: ') + dataTxt(p.termin))}</small></span><strong>${kwotaTxt(p.kwota)}</strong>${ikona('dol', 20)}</button>
     ${on ? `<form class="szczegoly" data-akcja="zatwierdzAuto" novalidate autocomplete="off">
       ${p.w ? '' : `<div class="dwa"><div><label for="au-kwota">Kwota</label><input id="au-kwota" name="au_kwota" inputmode="decimal" value="${esc(s.kwota)}"></div>
       <div><label for="au-termin">Termin</label><input id="au-termin" name="au_termin" type="date" value="${esc(s.termin)}"></div></div>
       ${wyborKonta()}`}
-      <div class="obok"><button class="glowny">${p.w ? 'Przyjmij z Garażu' : 'Dodaj do Planowanych'}</button>${p.w ? przycisk('Zostaw moje', { akcja: 'zostawAuto' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>` : ''}</div>`;
+      <div class="obok"><button class="glowny">${p.podwojny ? 'Zostaw jeden: ' + dataTxt(p.w.kiedy) : p.w ? 'Przyjmij z Garażu' : 'Dodaj do Planowanych'}</button>${p.podwojny ? '' : p.w ? przycisk('Zostaw moje', { akcja: 'zostawAuto' }) : przycisk('Pomiń', { akcja: 'pomin' })}</div></form>` : ''}</div>`;
 }
 const wyborKonta = () => `<label for="au-konto">Konto</label><select id="au-konto" name="au_konto">${zlotowki().map(k => opcja(k.id, k.nazwa, s.konto_id)).join('')}</select>`;
 /** Planowana płatność dodana ręcznie w panelu. */
@@ -238,9 +243,10 @@ export const ekran = {
   tytul: 'Paragony',
   render() {
     if (s?.wpis) return `<section class="karta waska"><h2>Podziel wpis: ${esc(s.nazwa)}, ${kwotaTxt(Math.abs(s.kwota))}</h2>${formularz()}</section>`;
-    const p = doDecyzji(), a = auta(), z = serie(), nowe = a.filter(x => !x.w).length, ilePewnych = pewne().length, ilePominietych = pominiete().size;
+    const p = doDecyzji(), a = auta(), z = serie(), nowe = a.filter(x => !x.w).length, ilePewnych = pewne().length, pomin = listaPominietych();
     return `<section class="karta">${stanPanelu()}<div class="obok">${adresPanelu() ? `<a class="glowny" href="${esc(adresPanelu())}" target="_blank" rel="noopener">${ikona('aparat')} Zrób zdjęcie w panelu</a>` : ''}${kto.admin && polaczenie() ? przycisk('Odśwież', { akcja: 'odswiez' }) : ''}
-      ${ilePewnych ? przycisk('Zatwierdź gotowe: ' + ilePewnych, { akcja: 'pewne' }) : ''}${ilePominietych ? przycisk('Przywróć pominięte: ' + ilePominietych, { akcja: 'przywroc' }) : ''}</div></section>
+      ${ilePewnych ? przycisk('Zatwierdź gotowe: ' + ilePewnych, { akcja: 'pewne' }) : ''}</div>
+      ${pomin.length ? `<details><summary>Pominięte: ${pomin.length}</summary>${pomin.map(x => `<div class="rzad"><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc([x.miesiac ? nazwaMiesiaca(x.miesiac) : dataTxt(x.termin || x.data || x.pola.termin), kwotaTxt(Math.abs(x.kwota ?? x.pola.kwota))].join(', '))}</small></span>${przycisk('Przywróć', { akcja: 'przywroc', id: x.klucz })}</div>`).join('')}</details>` : ''}</section>
     ${a.length ? `<section class="karta lista"><div class="naglowek"><h2>Koszty auta z Garażu</h2>${nowe > 1 ? przycisk('Dodaj wszystkie: ' + nowe, { akcja: 'wszystkieAuta' }) : ''}</div>${a.map(pozycjaAuta).join('')}</section>` : ''}
     ${z.length ? `<section class="karta lista"><div class="naglowek"><h2>Planowane z panelu</h2></div>${z.map(pozycjaSerii).join('')}</section>` : ''}
     ${lista('Mama', p.filter(x => x.rodzaj === 'mama'))}${lista('Dodane ręcznie w panelu', p.filter(x => x.rodzaj === 'wpis'))}${lista('Paragony i faktury', p.filter(x => x.rodzaj === 'paragon'))}
@@ -271,12 +277,12 @@ export const ekran = {
       if (!p.w && !(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
       if (!p.w && !s.termin) throw new Error('Wybierz termin.');
       if (!p.w && !s.konto_id) throw new Error('Najpierw dodaj konto w zakładce Konta.');
-      const { cofnij } = await zapisz(p.w ? przyjmijZmiane(p) : [doPlanu(p, { ...s, kwota })]);
+      const { cofnij } = await zapisz(p.podwojny ? zostawJeden(p) : p.w ? przyjmijZmiane(p) : [doPlanu(p, { ...s, kwota })]);
       s = null;
-      komunikat((p.w ? 'Zmieniono w planie: ' : 'Dodano do Planowanych: ') + p.nazwa, cofnij);
+      komunikat((p.podwojny ? 'Został jeden termin: ' : p.w ? 'Zmieniono w planie: ' : 'Dodano do Planowanych: ') + p.nazwa, cofnij);
     },
     async zostawAuto() {
-      const p = otwartyKoszt(), { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.w.p.id, pola: { garaz_stan: stanGarazu(p.garaz) } }]);
+      const p = otwartyKoszt(), { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.w.p.id, pola: { garaz_id: p.garaz.id, garaz_stan: stanGarazu(p.garaz) } }]);
       s = null;
       komunikat('Bez zmian w planie: ' + p.nazwa, cofnij);
     },
@@ -346,7 +352,7 @@ export const ekran = {
       komunikat('Pominięto: ' + s.nazwa, cofnij);
       s = null;
     },
-    async przywroc() { await zapisz([...pominiete()].map(id => ({ tabela: 'SKRZYNKA', id, pola: { status: null } }))); },
+    async przywroc(el) { await zapisz([{ tabela: 'SKRZYNKA', id: el.dataset.id, pola: { status: null } }]); },
     async pewne() {
       const l = pewne(), { cofnij } = await zapisz(l.flatMap(([p, wpis]) => {
         const zmiany = rozpisz(p, { wpis, konto_id: p.konto_id, data: p.data }, otwarte(), kontaDzieci(p.czesci)).map(z => ({ ...z, id: z.id || crypto.randomUUID() }));

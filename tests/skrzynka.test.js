@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { podpowiedz } from '../js/transakcje.js';
@@ -170,6 +170,21 @@ test('koszty auta: zatwierdzenie, zmiana po obu stronach i rachunek zamykający 
   assert.equal(wystapienia([seria()], zmiany.filter(x => x.tabela === 'PLANOWANE_WYJATKI').map(x => x.pola), zapisane(zmiany), '9999-12-31')[0].otwarte, false);
   assert.ok(!doZatwierdzenia(rachunek('2026-01-10'), dane([], otwarte))[0].czesci[0].co.startsWith('plan:'));
   assert.throws(() => most({ id: 'a b' }), /koszt auta/);
+});
+
+test('koszty auta: zakup i montaż tej samej części to jeden termin', () => {
+  const g = { id: 'a1:filtr:2026-01-28', nazwa: 'Filtr, Auto', kwota: 3000, termin: '2027-01-28' }, most = wczytajMost(plik({ paragony: [], plan: [g] }));
+  const stary = { id: 's', typ: 'wydatek', nazwa: g.nazwa, kwota: 3000, termin: '2027-01-23', konto_id: 'e', status: 'aktywna', garaz_id: 'a1:filtr:2026-01-23', garaz_stan: '3000|2027-01-23', horyzont: 'krotko' };
+  const koszty = (planowane, t = [], m = most) => kosztyAuta(m, { planowane, terminy: wystapienia(planowane, [], t, '9999-12-31'), pominiete: new Set() });
+  const [z] = koszty([stary]), po = { ...stary, ...przyjmijZmiane(z)[0].pola };
+  assert.deepEqual([po.id, po.garaz_id, po.termin, po.horyzont, koszty([po]).length], ['s', g.id, g.termin, 'krotko', 0]);
+  const nowy = { ...stary, id: 'n', garaz_id: g.id, termin: g.termin, garaz_stan: stanGarazu(g) }, [d] = koszty([stary, nowy]);
+  assert.deepEqual([d.podwojny.p.id, d.w.p.id, koszty([{ ...stary, status: 'anulowana' }, nowy]).length], ['s', 'n', 0]);
+  assert.deepEqual(zostawJeden({ ...d, w: { p: { id: 'n' } } }).map(z => [z.id, z.pola]), [['s', { status: 'anulowana' }], ['n', { horyzont: 'krotko' }]]);
+  assert.equal(koszty([stary], [{ id: 't', typ: 'wydatek', status: 'zapisana', kwota: 3000, planowana_id: 's', planowany_termin: stary.termin }])[0].w, undefined, 'zapłacony termin zostaje, następny jest nowy');
+  assert.equal(koszty([{ ...stary, garaz_id: 'a1:olej:2026-01-23' }])[0].w, undefined, 'inna czynność');
+  const oc = id => ({ ...g, id: 'a1:oc:' + id });
+  assert.equal(koszty([{ ...stary, garaz_id: 'a1:oc:dok1' }], [], wczytajMost(plik({ paragony: [], plan: [oc('dok2')] })))[0].w, undefined, 'nowa polisa to osobny koszt');
 });
 
 test('serwer oddaje właścicielowi najnowszy plik z panelu, a starsze wyrzuca', () => {
