@@ -2,6 +2,7 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, mapa, kursy, kto } from '../dane.js';
 import { FILARY, grosze, kwotaTxt, rozliczenie } from '../pieniadze.js';
 import { budzet, sasiedni } from '../budzet.js';
+import { kontaZMonetami } from '../majatek.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { ikona } from '../ikony.js';
 import { osobyRozliczen } from './wpisy.js';
@@ -13,7 +14,7 @@ const teraz = () => dzien().slice(0, 7);
 let wybrany = null, otwarta = null, wszystkie = false, zmianaDochodu = false; // wybrany: null to bieżący miesiąc
 addEventListener('hashchange', () => { wybrany = otwarta = null; wszystkie = zmianaDochodu = false; });
 
-const policz = m => budzet(m, { transakcje: wiersze('TRANSAKCJE'), otwarte: otwarte(), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), podzial: ustawienie('podzial', PODZIAL), dochod: ustawienie('budzet_dochod', null), dzis: dzien(), kursy: kursy() });
+const policz = m => budzet(m, { transakcje: wiersze('TRANSAKCJE'), otwarte: otwarte(), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), podzial: ustawienie('podzial', PODZIAL), dochod: ustawienie('budzet_dochod', null), dzis: dzien(), kursy: kursy(), operacje: wiersze('KRYPTO_OPERACJE'), gieldy: kontaZMonetami(wiersze('KRYPTO_OPERACJE')) });
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
 const miara = (wydane, limit, klasa) => `<progress class="${klasa}" aria-hidden="true" max="${limit || 1}" value="${limit ? Math.min(wydane, limit) : 0}"></progress>`;
@@ -32,6 +33,7 @@ function filarHtml(f, b) {
 const ZBIORCZE = { raty: ['Raty pożyczek', 'dlon', 'pozyczki'], przelewy: ['Przelewy na oszczędności', 'przelew', 'przelewy'] };
 function kategoria(id, kwota, f) {
   if (id === 'bez') return `<div class="rzad"><span class="opis"><b>Bez kategorii</b></span><strong>${kwotaTxt(kwota)}</strong></div>`;
+  if (id === 'monety') return `<a class="rzad" href="#krypto"><span class="znak k-${f}">${ikona('wzrost')}</span><span class="opis"><b>Zakupy na długi termin</b><small>Monety z terminem długoterminowym</small></span><strong>${kwotaTxt(kwota)}</strong>${ikona('prawo', 20)}</a>`;
   if (id in ZBIORCZE) {
     const [nazwa, znak, rodzaj] = ZBIORCZE[id];
     return `<button type="button" class="rzad" data-akcja="wpisy" data-rodzaj="${rodzaj}"><span class="znak k-${f}">${ikona(znak)}</span><span class="opis"><b>${nazwa}</b></span><strong>${kwotaTxt(kwota)}</strong>${ikona('prawo', 20)}</button>`;
@@ -52,11 +54,11 @@ function kategorie(f, b) {
 }
 
 function podsumowanie(b, m) {
-  const pop = sasiedni(m, -1), p = policz(pop), jest = p.wplywy || p.wydatki || p.odlozone;
-  const zostalo = x => x.wplywy - x.wydatki - x.odlozone;
+  const pop = sasiedni(m, -1), p = policz(pop), jest = p.wplywy || p.wydatki || p.odlozone || p.naPozniej;
+  const zostalo = x => x.wplywy - x.wydatki - x.odlozone - x.naPozniej;
   const rzad = (nazwa, f) => `<div class="rzad"><span class="opis"><b>${nazwa}</b>${jest ? `<small>${esc(nazwaMiesiaca(pop))}: ${kwotaTxt(f(p))}</small>` : ''}</span><strong${f(b) < 0 ? ' class="uwaga"' : ''}>${kwotaTxt(f(b))}</strong></div>`;
   return `<section class="karta lista"><div class="naglowek"><h2>Podsumowanie miesiąca</h2></div>
-    ${rzad('Wpływy', x => x.wplywy)}${rzad('Wydatki', x => x.wydatki)}${rzad('Odłożone', x => x.odlozone)}${rzad('Zostało z wpływów', zostalo)}</section>`;
+    ${rzad('Wpływy', x => x.wplywy)}${rzad('Wydatki', x => x.wydatki)}${rzad('Odłożone do Majątku', x => x.odlozone)}${b.naPozniej || p.naPozniej ? rzad('Odłożone na później, poza Majątkiem', x => x.naPozniej) : ''}${rzad('Zostało z wpływów', zostalo)}</section>`;
 }
 
 function dochod(b) {

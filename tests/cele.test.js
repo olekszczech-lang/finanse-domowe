@@ -7,12 +7,12 @@ import { przelew } from '../js/pieniadze.js';
 const mapa = l => new Map(l.map(x => [x.id, x]));
 const dane = {
   kategorie: mapa([{ id: 'kino', grupa: 'zachcianki' }, { id: 'lokata', grupa: 'majatek' }, { id: 'pensja', grupa: 'przychod' }]),
-  konta: mapa([{ id: 'k' }, { id: 'o' }, { id: 'eur', waluta: 'EUR' }]), osoby: new Map(),
+  konta: mapa([{ id: 'k' }, { id: 'o', oszczednosci: true, horyzont: 'dlugo' }, { id: 'eur', waluta: 'EUR' }]), osoby: new Map(),
 };
 const cel = { id: 'c', kwota_celu: 10000 };
 const t = (typ, kwota, o = {}) => ({ typ, kwota, konto_id: 'k', data: '2026-01-10', status: 'zapisana', cel_id: 'c', ...o });
 
-test('na cel liczy się to samo, co w budżecie jako Majątek, i każda złotówka raz', () => {
+test('na cel na długi termin liczy się to samo, co w budżecie jako Majątek, i każda złotówka raz', () => {
   const [wyplyw, wplyw] = przelew({ z: 'k', na: 'o', kwota: 4000, data: '2026-01-10' });
   const transakcje = [{ ...wyplyw, filar: 'majatek', cel_id: 'c' }, wplyw, t('wydatek', 1000, { kategoria_id: 'lokata' }),
     t('wydatek', 3000, { kategoria_id: 'kino' }), t('przychod', 500, { kategoria_id: 'kino' }), t('przychod', 700, { kategoria_id: 'pensja' }),
