@@ -115,7 +115,7 @@ function stanSynchronizacji() {
 }
 
 let zrobione = '';
-/** Raz dziennie, po udanej synchronizacji: brakująca podkategoria „Kaucje”, kursy walut, a po nich punkt na wykresie majątku. */
+/** Raz dziennie, po udanej synchronizacji: brakujące podkategorie kaucji, kursy walut, a po nich punkt na wykresie majątku. */
 async function razDziennie() {
   if (!sync.stan.ostatnio || sync.stan.trwa || zrobione === dzien()) return;
   zrobione = dzien();

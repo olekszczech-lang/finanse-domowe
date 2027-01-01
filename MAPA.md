@@ -137,7 +137,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 - Jedna płatność na kilka rzeczy to kilka wpisów ze wspólnym `platnosc_id`, a ich suma to kwota z banku. Import porównuje sumę całej grupy i wpisuje wszystkim ten sam `odcisk`.
 - Paragon zapłacony kartą i gotówką to wpisy z tym samym `platnosc_id` na dwóch kontach. Import liczy sumę osobno dla każdego konta.
 - Płatność z wyciągu w tym samym sklepie, do 1 dnia i do 10% różnicy (np. kaucja) to tylko propozycja (`podobnePlatnosci`). Po zatwierdzeniu zostaje kwota z banku (`doKwotyBanku`).
-- Kaucja za butelki ma podkategorię `KAUCJE` (js/transakcje.js), którą `zalozKaucje` dodaje po synchronizacji. Oddana kaucja to wpływ w „Zwrot za zakupy”. W pliku z panelu to część z `kat: 'kaucja'`, a oddana ma też `zwrot: true`.
+- Kaucja za butelki ma podkategorie z `KAUCJE` (js/transakcje.js): „Kaucje” w kosztach i „Zwrot za kaucje” we wpływach. `zalozKaucje` dodaje je po synchronizacji. W pliku z panelu to część z `kat: 'kaucja'`, a oddana ma też `zwrot: true`.
 - Spłata Allegro Pay bez konta ze `splata_z` to zwykły wydatek „AllegroPay”. `splataZakupu` łączy ją z paragonem do 45 dni po zakupie, a import pyta, czy to zatwierdzony już paragon. Spłata za kilka zakupów maleje o każdy z nich (`zeSplaty`), a wszystkie jej wpisy mają ten sam `odcisk`.
 - Paragon nigdy nie tworzy drugiego wydatku: gdy płatność już jest, dzieli jej wpis.
 

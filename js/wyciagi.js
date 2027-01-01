@@ -1,7 +1,7 @@
 // Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
 import { pasujeDoRaty, splata, splataZakupu } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
-import { podpowiedz, uprosc, poKolei, KAUCJE } from './transakcje.js';
+import { podpowiedz, uprosc, poKolei, czyKaucja } from './transakcje.js';
 import { czyWplyw, ileDni } from './planowane.js';
 
 export function csv(tekst) {
@@ -166,7 +166,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
     const k = klucz(t.nazwa, kierunek(t.typ));
     if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id && !(t.id_pary && t.osoba_id)) nauka.set(k, t);
-    if (!t.kategoria_id || t.kategoria_id === KAUCJE) continue;
+    if (!t.kategoria_id || czyKaucja(t.kategoria_id)) continue;
     // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
     const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;
     h.razy.set(t.kategoria_id, razy);

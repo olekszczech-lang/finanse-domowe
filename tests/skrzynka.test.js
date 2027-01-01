@@ -237,7 +237,7 @@ test('Allegro Pay: najpierw faktura, potem wyciąg ze spłatą, więc import pyt
   assert.deepEqual(po.map(x => [x.data, x.kwota, x.kategoria_id, !!x.odcisk]), [[p.data, 1000, 'kat-spozywcze', true]]);
 });
 
-const ZWROT = '3af0ad8e-19fa-432c-977a-4d97033f392c';
+const ZWROT = 'kat-inny-dochod-zwrot-za-kaucje';
 test('kaucja z paragonu: zapłacona w kosztach, oddana we wpływach, a nauka sklepu jej nie widzi', () => {
   const kat = new Map([...kategorie, ['kat-spozywcze-kaucje', { id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze' }], ['d', { id: 'd', grupa: 'przychod' }], [ZWROT, { id: ZWROT, rodzic_id: 'd' }]]);
   const czesci = [{ co: 'dom', kat: 'drink', kwota: 1000, opis: 'Woda' }, { co: 'dom', kat: 'kaucja', kwota: 150, opis: 'Kaucja' }, { co: 'dom', kat: 'kaucja', kwota: 300, opis: 'Zwrot kaucji', zwrot: true }];

@@ -5,12 +5,13 @@ import { ileDni, dodajDni } from './planowane.js';
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Podkategoria na kaucję za butelki. Zakłada ją `zalozKaucje`. */
-export const KAUCJE = 'kat-spozywcze-kaucje';
+/** Podkategorie na kaucję za butelki, zapłaconą i oddaną. Zakłada je `zalozKaucje`. */
+export const KAUCJE = [{ id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze', nazwa: 'Kaucje' }, { id: 'kat-inny-dochod-zwrot-za-kaucje', rodzic_id: 'kat-inny-dochod', nazwa: 'Zwrot za kaucje' }];
+export const czyKaucja = id => KAUCJE.some(k => k.id === id);
 // id kategorii z pliku startowego → początki słów. Krótkie słowa (do 4 liter) muszą pasować w całości.
 const SLOWNIK = {
-  [KAUCJE]: 'kaucj',
-  '3af0ad8e-19fa-432c-977a-4d97033f392c': 'kaucj butelkomat', // „Zwrot za zakupy”, dodana ręcznie w aplikacji
+  [KAUCJE[0].id]: 'kaucj',
+  [KAUCJE[1].id]: 'kaucj butelkomat',
   'kat-spozywcze': 'biedron lidl zabka auchan kaufland carrefour netto dino aldi lewiatan stokrotk intermarche piekarni warzywniak spozywcz transgourmet zakupy',
   'kat-auto-i-transport': 'paliw orlen shell circle moya benzyn parking myjni mechanik wulkaniz autostrad amic mobilet bp carpark',
   'kat-auto-i-transport-komunikacja-miejska': 'bilet mpk ztm uber bolt taxi jakdojade tramwaj autobus',
@@ -44,7 +45,7 @@ function widoczna(id, rodzaj, kategorie) {
 /** Kategorie używane dotąd z tą nazwą, od ostatnio wybranej. Kaucja to dodatek do zakupów, więc nie jest kategorią sklepu. */
 export function wczesniejszeKategorie(nazwa, rodzaj, transakcje, kategorie) {
   const cel = uprosc(nazwa);
-  return !cel ? [] : [...new Set(transakcje.filter(t => t.kategoria_id && t.kategoria_id !== KAUCJE && czyLiczySie(t) && uprosc(t.nazwa) === cel).sort(poKolei).map(t => widoczna(t.kategoria_id, rodzaj, kategorie)).filter(Boolean))];
+  return !cel ? [] : [...new Set(transakcje.filter(t => t.kategoria_id && !czyKaucja(t.kategoria_id) && czyLiczySie(t) && uprosc(t.nazwa) === cel).sort(poKolei).map(t => widoczna(t.kategoria_id, rodzaj, kategorie)).filter(Boolean))];
 }
 
 /** Id kategorii dla nazwy albo null. Najpierw to, co ostatnio wybrano dla tej nazwy, potem słownik i nazwy kategorii. */

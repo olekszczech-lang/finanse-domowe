@@ -27,9 +27,10 @@ function kategoria(k) {
   </div>` : ''}</div>`;
 }
 
-/** Nowa podkategoria w danych sprzed wersji 0.49.0. Po synchronizacji, żeby nie nadpisać zmian z innego urządzenia. */
+/** Podkategorie kaucji w danych sprzed wersji 0.49.0. Po synchronizacji, żeby nie nadpisać zmian z innego urządzenia. */
 export async function zalozKaucje() {
-  if (kto.admin && znajdz('KATEGORIE', 'kat-spozywcze') && !znajdz('KATEGORIE', KAUCJE)) await zapisz([{ tabela: 'KATEGORIE', id: KAUCJE, pola: { nazwa: 'Kaucje', rodzic_id: 'kat-spozywcze', ukryta: false, kolejnosc: podkategorie('kat-spozywcze').length } }]);
+  const brak = kto.admin ? KAUCJE.filter(k => znajdz('KATEGORIE', k.rodzic_id) && !znajdz('KATEGORIE', k.id)) : [];
+  if (brak.length) await zapisz(brak.map(({ id, rodzic_id, nazwa }) => ({ tabela: 'KATEGORIE', id, pola: { nazwa, rodzic_id, ukryta: false, kolejnosc: podkategorie(rodzic_id).length } })));
 }
 const zmien = (id, pola) => zapisz([{ tabela: 'KATEGORIE', id, pola }]);
 
