@@ -4,8 +4,10 @@ import { grosze, kwotaTxt } from '../pieniadze.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { KOLORY, kropka, subkonta, wciecie, razemZSubkontem } from './wpisy.js';
-import { kontoOkx } from './okx.js';
-import { wydziel } from '../subkonta.js';
+import { kontoOkx, kontoPay } from './okx.js';
+import { wydziel, noweSubkonto } from '../subkonta.js';
+import { HORYZONTY } from '../okx.js';
+import { rodzajKonta, zmianaRodzaju } from '../oszczednosci.js';
 
 let otwarte = null, dodawanie = false;
 
@@ -17,18 +19,24 @@ function wlasciciele() {
   return [...idy].map(id => [id, nazwaOsoby(id)]);
 }
 
+const opcjeRodzaju = wybrany => Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === wybrany ? ' selected' : ''}>${n}</option>`).join('');
+
 function konto(k) {
   const on = otwarte === k.id, w = k.waluta || 'PLN';
-  const opis = nazwaOsoby(k.wlasciciel_id) + (k.oszczednosci ? ', oszczędności' : '') + (k.do_wydania ? '' : ', poza kwotą do wydania'), razem = razemZSubkontem(k);
-  const mozna = kto.admin && !k.ukryte && !k.nadrzedne_id && !k.splata_z && !subkonta(k).length && znajdz('OSOBY', k.wlasciciel_id)?.rola !== 'dziecko';
+  const opis = nazwaOsoby(k.wlasciciel_id) + (k.oszczednosci ? ', ' + (HORYZONTY[rodzajKonta(k)]?.toLowerCase() || 'oszczędności bez terminu') : '') + (k.do_wydania ? '' : ', poza kwotą do wydania'), razem = razemZSubkontem(k);
+  const dziecka = znajdz('OSOBY', k.wlasciciel_id)?.rola === 'dziecko', okx = [kontoOkx(), kontoPay()?.id].includes(k.id), rodzaj = rodzajKonta(k);
+  const mozna = kto.admin && !k.ukryte && !k.nadrzedne_id && !k.splata_z && !(okx && subkonta(k).length) && !dziecka;
   return `<div class="pozycja${wciecie(k)}"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(k.id)}">
     <span class="opis"><b>${kropka(k)}${esc(k.nazwa)}</b><small>${esc(opis)}${razem && '. ' + razem}</small></span><strong>${kwotaTxt(saldoKonta(k), w)}</strong>${ikona('dol', 20)}</button>
   ${on ? `<div class="szczegoly">
     <form data-akcja="nazwa" data-id="${esc(k.id)}"><label for="kn">Nazwa</label><div class="obok"><input id="kn" name="nazwa" maxlength="60" required value="${esc(k.nazwa)}"><button class="ciemny">Zmień</button></div></form>
     <form data-akcja="popraw" data-id="${esc(k.id)}"><label for="ks">Saldo się nie zgadza?</label><div class="obok"><input id="ks" name="saldo" inputmode="decimal" autocomplete="off" placeholder="Prawdziwe saldo" required><button class="ciemny">Popraw saldo</button></div></form>
-    ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' }) + przelacznik('Konto oszczędnościowe, poza sumą w Planowanych', k.oszczednosci, { akcja: 'przelacz', id: k.id, pole: 'oszczednosci' })}
-    ${mozna ? `<form data-akcja="subkonto" data-id="${esc(k.id)}"><label for="kp">Wydziel subkonto</label><div class="obok"><input id="kp" name="subkonto" maxlength="30" required placeholder="np. Pay" aria-describedby="kp-opis"><button class="ciemny">Wydziel</button></div>
-      <small id="kp-opis">Dotychczasowe wpisy i saldo przejdą do subkonta. ${esc(k.nazwa)} zostanie kontem głównym z saldem 0, a operacje krypto zostaną przy nim.</small></form>` : ''}
+    ${k.splata_z ? '<small>Zakupy na tym koncie to dług. Od „bezpiecznie do wydania” odejmują się jego spłaty z Planowanych.</small>' : przelacznik('Licz do „bezpiecznie do wydania”', k.do_wydania, { akcja: 'przelacz', id: k.id, pole: 'do_wydania' }) + (okx ? przelacznik('Konto oszczędnościowe, poza sumą w Planowanych', k.oszczednosci, { akcja: 'przelacz', id: k.id, pole: 'oszczednosci' }) + '<small>Termin monet i części OKX Pay wybierasz w Oszczędnościach, w „Przesuń środki”.</small>' : '')}
+    ${k.splata_z || okx || dziecka ? '' : `<label for="kr">Rodzaj konta</label><select id="kr" data-zmiana="rodzajKonta" data-id="${esc(k.id)}">${rodzaj ? '' : '<option value="">Oszczędności, wybierz termin</option>'}${opcjeRodzaju(rodzaj)}</select><small>Konto z terminem jest w Oszczędnościach, a nie w „Masz teraz”. Możesz to zmienić w każdej chwili.</small>`}
+    ${mozna ? `<form data-akcja="subkonto" data-id="${esc(k.id)}"><label for="kp">Nowe subkonto</label><input id="kp" name="subkonto" maxlength="30" required placeholder="${okx ? 'np. Pay' : 'np. krótki termin'}" aria-describedby="kp-opis">
+      ${okx ? '' : `<label for="kpr">Rodzaj subkonta</label><select id="kpr" name="subkonto_rodzaj">${opcjeRodzaju('krotko')}${subkonta(k).length ? '' : '<option value="wydziel">Dotychczasowe wpisy i saldo</option>'}</select>`}
+      <div class="obok"><button class="ciemny">Dodaj subkonto</button></div>
+      <small id="kp-opis">${okx ? `Dotychczasowe wpisy i saldo przejdą do subkonta. ${esc(k.nazwa)} zostanie kontem głównym z saldem 0, a operacje krypto zostaną przy nim.` : `Subkonto zacznie od zera, a ${esc(k.nazwa)} zachowa saldo i wpisy. Pieniądze przeniesiesz przelewem.${subkonta(k).length ? '' : ' Przy „Dotychczasowe wpisy i saldo” jest odwrotnie.'}`}</small></form>` : ''}
     <span class="etykieta">Kolor</span><div class="kolory" role="group" aria-label="Kolor konta">${[['', 'Automatyczny'], ...Object.entries(KOLORY)].map(([w, n]) => `<button type="button" class="kol-${w || 'brak'}" aria-pressed="${(k.kolor || '') === w}" aria-label="${n}" title="${n}" data-akcja="kolor" data-id="${esc(k.id)}" data-wartosc="${w}">${(k.kolor || '') === w ? ikona('ptaszek', 20) : w ? '' : 'A'}</button>`).join('')}</div>
     <span class="etykieta">Czyje konto</span>${wybor(wlasciciele(), k.wlasciciel_id, { akcja: 'wlasciciel', id: k.id }, 'Czyje konto')}
     ${przelacznik('Ukryj konto, którego już nie używasz', k.ukryte, { akcja: 'przelacz', id: k.id, pole: 'ukryte' })}
@@ -58,6 +66,7 @@ export const ekran = {
       <label for="nn">Nazwa</label><input id="nn" name="nowa_nazwa" maxlength="60" required placeholder="np. OKX">
       <label for="ns">Saldo na dziś</label><input id="ns" name="nowe_saldo" inputmode="decimal" autocomplete="off" placeholder="0,00">
       <label for="nw">Waluta</label><select id="nw" name="nowa_waluta"><option>PLN</option><option>EUR</option><option>USD</option></select>
+      <label for="nr">Rodzaj</label><select id="nr" name="nowy_rodzaj">${opcjeRodzaju('biezace')}</select>
       <div class="obok"><button class="glowny">Zapisz konto</button>${przycisk('Anuluj', { akcja: 'dodawanie' })}</div></form>`
     : przycisk('Dodaj konto', { akcja: 'dodawanie' }, 'glowny')}
     ${ukryte.length ? `<h2>Ukryte</h2><section class="karta lista">${ukryte.map(konto).join('')}</section>` : ''}`;
@@ -70,7 +79,7 @@ export const ekran = {
       if (!nazwa) throw new Error('Podaj nazwę konta.');
       if (saldo === null) throw new Error('Nie rozumiem kwoty. Wpisz ją na przykład tak: 1250,50.');
       // Saldo z wczoraj, żeby dzisiejsze wydatki dodane za chwilę już je zmniejszały.
-      const pola = { nazwa, waluta: form.nowa_waluta.value, saldo_startowe: saldo, data_salda: dzien(-1), wlasciciel_id: kto.osoba_id, do_wydania: true, ukryte: false, kolejnosc: wiersze('KONTA').length };
+      const pola = { nazwa, waluta: form.nowa_waluta.value, saldo_startowe: saldo, data_salda: dzien(-1), wlasciciel_id: kto.osoba_id, do_wydania: true, ...zmianaRodzaju({}, form.nowy_rodzaj.value), ukryte: false, kolejnosc: wiersze('KONTA').length };
       const { cofnij } = await zapisz([{ tabela: 'KONTA', pola, gdyCofniete: { ukryte: true } }]);
       form.reset();
       dodawanie = false;
@@ -86,6 +95,12 @@ export const ekran = {
     async subkonto(form) {
       const k = znajdz('KONTA', form.dataset.id), nazwa = form.subkonto.value.trim(), id = crypto.randomUUID();
       if (!nazwa) throw new Error('Podaj nazwę subkonta.');
+      const rodzaj = form.subkonto_rodzaj?.value || 'wydziel';
+      if (rodzaj !== 'wydziel') {
+        const { cofnij } = await zapisz([noweSubkonto(k, nazwa, { dzis: dzien(-1), ile: subkonta(k).length, pola: { do_wydania: rodzaj === 'biezace', ...zmianaRodzaju({}, rodzaj) } })]);
+        form.reset();
+        return komunikat(`Dodano ${k.nazwa} ${nazwa}`, cofnij);
+      }
       const zmiany = wydziel(k, nazwa, { id, dzis: dzien(-1), operacje: wiersze('KRYPTO_OPERACJE') });
       if (kontoOkx() === k.id) zmiany.push({ tabela: 'USTAWIENIA', id: 'krypto_konto_okx', pola: { wartosc: JSON.stringify(id) }, gdyCofniete: { wartosc: '""' } });
       const { cofnij } = await zapisz(zmiany);
@@ -102,6 +117,12 @@ export const ekran = {
       const { id, pole } = el.dataset, wlacz = !znajdz('KONTA', id)[pole];
       // Oszczędności nie są też pieniędzmi do wydania.
       await zapisz([{ tabela: 'KONTA', id, pola: { [pole]: wlacz, ...(pole === 'oszczednosci' && wlacz ? { do_wydania: false } : {}) } }]);
+    },
+    async rodzajKonta(el) {
+      const k = znajdz('KONTA', el.dataset.id);
+      if (!el.value) return;
+      const pola = zmianaRodzaju(k, el.value), { cofnij } = await zapisz([{ tabela: 'KONTA', id: k.id, pola }]);
+      komunikat(`${k.nazwa}: ${HORYZONTY[el.value].toLowerCase()}${'do_wydania' in pola ? pola.do_wydania ? ', wlicza się do „bezpiecznie do wydania”' : ', poza „bezpiecznie do wydania”' : ''}`, cofnij);
     },
     async kolor(el) { await zapisz([{ tabela: 'KONTA', id: el.dataset.id, pola: { kolor: el.dataset.wartosc || null } }]); },
     async wlasciciel(el) { await zapisz([{ tabela: 'KONTA', id: el.dataset.id, pola: { wlasciciel_id: el.dataset.wartosc } }]); },

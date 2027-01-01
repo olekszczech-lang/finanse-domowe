@@ -22,7 +22,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/budzet.js` | `budzet(miesiac, dane)`: wpływy, podstawa, wydane i limit każdego filaru; `sasiedni(miesiac, o)`; `zalicz(t, dane)` (gdzie wpis trafia w budżecie i analizie); `miesiacBudzetu(t)`; `naZlote(kwota, t, konta, kursy)` | `pieniadze`, bez DOM |
 | `js/odkladanie.js` | `fundusz(otwarte, dane)` (ile powinno czekać na rzadkie wydatki), `odlozoneW(miesiac, transakcje, dane)`, `czySubskrypcja(p)`, `rocznie(p)` | `budzet`, `planowane`, bez DOM |
 | `js/majatek.js` | `majatek(dane)`: konta, krypto, pożyczone, długi i razem; `podReka(dane)`: salda i suma bez dzieci, oszczędności i celów; `gdzieCel(cel, …, konta)` (na którym koncie leżą pieniądze na cel), `kontaZMonetami(operacje)` | `pieniadze`, `budzet`, `cele`, bez DOM |
-| `js/subkonta.js` | `wydziel(konto, nazwa, dane)`: konto staje się subkontem, a nad nim powstaje nowe konto główne | nic, bez DOM |
+| `js/subkonta.js` | `wydziel(konto, nazwa, dane)`: konto staje się subkontem, a nad nim powstaje nowe konto główne; `noweSubkonto(konto, nazwa, dane)`: puste, konto główne zostaje bez zmian | nic, bez DOM |
 | `js/analiza.js` | `analiza(okres, dane)` i `analizaPlanu(otwarte, dane)` (sumy i słupki wykresów), `potrzebyKont(otwarte, dane)` (ile musi być na każdym koncie), `poprzedni(okres)`, `odcinki(okres, krok)`, `podzialka(min, max)` | `budzet`, `planowane`, `transakcje`, bez DOM |
 | `js/util.js` | `esc`, `dzien(przesuniecie)`, `komunikat(tekst, cofnij)`, `przycisk`, `wybor`, `przelacznik` | nic |
 | `js/ikony.js` | `ikona(nazwa, rozmiar)` | nic |
@@ -49,7 +49,7 @@ ekran → `dane.zapisz()` → IndexedDB (wiersz + kolejka) → ekran rysuje się
 | `js/ekrany/skrzynka.js` | `ekran`, `podziel(id)` (formularz podziału wpisu), `pobierzMost()`, `adresPanelu()`, `kartaSkrzynki()` | `skrzynka`, `wpisy`, `planowane`, `api`, `db` |
 | `js/ekrany/kieszonkowe.js` | `ekran`, `kartaKieszonkowego()` (Start, tylko gdy jest co wypłacić), `wyplac(el)` | `planowane`, `wpisy` |
 | `js/cele.js` | `stanCelu(cel, transakcje, dane)`: odłożone, wydane, ile zostało, procent, wpisy | `pieniadze`, `budzet`, bez DOM |
-| `js/oszczednosci.js` | `pozycje(…)` (cele i rzadkie płatności z planu z horyzontem), `gdzie(…)` (gdzie leżą oszczędności), `plan(lista, wolne, dzis, sposob)` (podział puli na cele, ile brakuje i ile na miesiąc), `wedlugWag(pula, cele)`, `PRIORYTETY`, `podzial(kwota, plan)`, `podpowiedz(kiedy, dzis)`, `zblizaSie(lista, dzis)` (komu zostało mniej czasu, niż mówi termin), `doPrzeniesienia(x, nowy, naKontach)` (ile przełożyć po zmianie terminu), `doZbierania(p, dane)`, `OKRESY` | `budzet`, `cele`, `majatek`, `odkladanie`, `planowane`, bez DOM |
+| `js/oszczednosci.js` | `pozycje(…)` (cele i rzadkie płatności z planu z horyzontem), `gdzie(…)` (gdzie leżą oszczędności), `plan(lista, wolne, dzis, sposob)` (podział puli na cele, ile brakuje i ile na miesiąc), `wedlugWag(pula, cele)`, `PRIORYTETY`, `podzial(kwota, plan)`, `podpowiedz(kiedy, dzis)`, `zblizaSie(lista, dzis)` (komu zostało mniej czasu, niż mówi termin), `doPrzeniesienia(x, nowy, naKontach)` (ile przełożyć po zmianie terminu), `doZbierania(p, dane)`, `rodzajKonta(k)` i `zmianaRodzaju(k, h)` (pola `horyzont`, `oszczednosci` i `do_wydania` zawsze razem), `OKRESY` | `budzet`, `cele`, `majatek`, `odkladanie`, `planowane`, bez DOM |
 | `js/ekrany/oszczednosci.js` | `ekran`: trzy horyzonty, „Najpierw odłóż”, wybór terminu | `oszczednosci`, `okx`, `krypto`, `planowane` |
 | `js/ekrany/cele.js` | `ekran`: cele oszczędnościowe | `cele`, `wpisy`, `planowane`, `dodaj` |
 | `js/krypto.js` | `portfel(operacje, ceny)`, `stanKonta(operacje, konto_id)`, `podatek(operacje)` (lata do PIT-38), `dziennikCsv`, `braki(operacje)` (kontrola przed PIT-38), `rozdzielWplate(monety, wplata)`, `liczba(tekst)`, `RODZAJE` | nic, bez DOM |
@@ -156,7 +156,7 @@ Termin jest zapłacony, gdy suma transakcji z jego `planowana_id` i `planowany_t
 
 ## Reguły, które łatwo zepsuć
 
-- Subkonto to osobne konto z własnym saldem. Saldo konta głównego go nie zawiera, więc każda suma kont liczy je raz.
+- Subkonto to osobne konto z własnym saldem. Saldo konta głównego go nie zawiera, więc każda suma kont liczy je raz. Wydatki i wyciągi idą na to z pary, które jest do wydania: w banku na główne, w OKX na Pay.
 - Waluty: kwota wpisu jest w walucie konta. Sumy w złotych liczy `wZlotych()` po ostatnim kursie, a `null` znaczy, że nie ma kursu, i nie wolno go traktować jak zera.
 - Analiza liczy wpływ w dniu, w którym przyszedł, a Budżet w `miesiacBudzetu()`, więc wpływy obu mogą się różnić o wypłatę z `nastepny_miesiac`.
 - Fundusz i „Najpierw odłóż” tylko zmniejszają „Bezpiecznie do wydania”. Nie tworzą wpisów, a doliczanie ich do salda policzyłoby pieniądze dwa razy.

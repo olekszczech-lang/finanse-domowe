@@ -4,7 +4,7 @@ import { bezSzumu } from '../krypto.js';
 import { grosze, kwotaTxt, przelew, wZlotych } from '../pieniadze.js';
 import { kontaZMonetami } from '../majatek.js';
 import { HORYZONTY, partie, wPay } from '../okx.js';
-import { OKRESY, PRIORYTETY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, zblizaSie, doPrzeniesienia } from '../oszczednosci.js';
+import { OKRESY, PRIORYTETY, podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, zblizaSie, doPrzeniesienia, zmianaRodzaju } from '../oszczednosci.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { odmien } from '../serie.js';
@@ -98,7 +98,7 @@ function kartaPrzenosin() {
   return `<section class="karta"><div class="naglowek"><h2>Przełóż pieniądze</h2></div>
     <p class="cichy">${esc(x.nazwa)} to teraz ${HORYZONTY[nowy].toLowerCase()}. Zebrane ${kwotaTxt(kwota)} leży jeszcze przy poprzednim terminie. Zrób przelew w banku albo na giełdzie, a potem zapisz go tutaj.</p>
     ${ile < kwota ? `<p class="uwaga">Na koncie ${esc(znajdz('KONTA', z).nazwa)} jest z tego ${kwotaTxt(ile)}. Resztę przełożysz osobno, na przykład z monet.</p>` : ''}${zGieldy ? '<p class="uwaga">Najpierw sprzedaj monety. Sprzedaż z OKX pobierze się sama, a w Krypto, OKX, Ruchy wybierzesz, z jakiego terminu była. Ich wartość mogła się zmienić, więc wpisz kwotę, która naprawdę wyszła.</p>' : ''}
-    ${kontoNa(nowy) ? '' : `<p class="uwaga">Nie masz konta na termin ${HORYZONTY[nowy].toLowerCase()}. Dodaj je w <a href="#konta">Kontach</a>, oznacz jako oszczędnościowe i wybierz mu termin tutaj.</p>`}
+    ${kontoNa(nowy) ? '' : `<p class="uwaga">Nie masz konta na termin ${HORYZONTY[nowy].toLowerCase()}. Dodaj je w <a href="#konta">Kontach</a> z tym rodzajem.</p>`}
     <form data-akcja="przeloz" novalidate autocomplete="off"><label for="o-ile">Ile przekładasz</label><input id="o-ile" name="o_ile_${esc(x.id)}" inputmode="decimal" value="${naTekst(ile)}">
       <div class="dwa">${lista('z', 'Z konta', z)}${lista('na', 'Na konto', na)}</div><div class="obok"><button class="glowny">Zapisz przelew</button>${przycisk('Zamknij', { akcja: 'bezPrzenosin' })}</div>
       <small>Ten przelew nie policzy się drugi raz jako odłożony.</small></form></section>`;
@@ -146,9 +146,9 @@ function kartaWyboru({ lista, m }) {
   const czeka = w.filter(x => !x.h).length;
   return `<section class="karta lista"><div class="naglowek"><h2>Terminy i priorytety</h2>${czeka ? `<span class="uwaga">do wyboru: ${czeka}</span>` : ''}</div>
     ${w.map(x => `<div class="operacja"><span class="opis"><b>${esc(x.nazwa)}</b><small>${esc(x.opis)}${x.hint && x.hint !== x.h ? `, z daty wynika: ${HORYZONTY[x.hint].toLowerCase()}` : ''}</small></span><strong>${kwotaTxt(x.kwota)}</strong>
-      <select data-zmiana="horyzont" data-pole="${x.tabela}" data-id="${esc(x.id)}" aria-label="Termin: ${esc(x.nazwa)}">${x.h ? '' : '<option value="">Wybierz</option>'}${Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === x.h ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.priorytet ? `<select data-zmiana="priorytet" data-id="${esc(x.id)}" aria-label="Priorytet: ${esc(x.nazwa)}">${Object.entries(PRIORYTETY).map(([p, n]) => `<option value="${p}"${p === x.priorytet ? ' selected' : ''}>Priorytet: ${n.toLowerCase()}</option>`).join('')}</select>` : ''}</div>`).join('') || '<p class="pusto">Dodaj cel w <a href="#cele">Celach</a> albo oznacz konto oszczędnościowe w <a href="#konta">Kontach</a>.</p>'}
+      <select data-zmiana="horyzont" data-pole="${x.tabela}" data-id="${esc(x.id)}" aria-label="Termin: ${esc(x.nazwa)}">${x.h ? '' : '<option value="">Wybierz</option>'}${Object.entries(HORYZONTY).map(([h, n]) => `<option value="${h}"${h === x.h ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.priorytet ? `<select data-zmiana="priorytet" data-id="${esc(x.id)}" aria-label="Priorytet: ${esc(x.nazwa)}">${Object.entries(PRIORYTETY).map(([p, n]) => `<option value="${p}"${p === x.priorytet ? ' selected' : ''}>Priorytet: ${n.toLowerCase()}</option>`).join('')}</select>` : ''}</div>`).join('') || '<p class="pusto">Dodaj cel w <a href="#cele">Celach</a> albo wybierz kontu termin w <a href="#konta">Kontach</a>.</p>'}
     ${kto.admin && lista.some(x => x.rodzaj === 'cel') ? `<span class="etykieta">Jak dzielić wolne pieniądze na cele</span>${wybor(SPOSOBY, sposob(), { akcja: 'sposob' }, 'Jak dzielić wolne pieniądze na cele')}<small>${sposob() === 'wagi' ? 'Każdy cel z danego terminu coś dostaje: wysoki priorytet 3 części, zwykły 2, niski 1.' : 'Następny cel dostaje pieniądze dopiero wtedy, gdy uzbiera się na ważniejszy.'} Płatności z planu są przed celami.</small>` : ''}
-    <p class="cichy stopka">Bieżące nie liczą się do oszczędności. Termin monet wybierasz w Krypto, w zakładce OKX.</p></section>`;
+    <p class="cichy stopka">Bieżące nie liczą się do oszczędności. Rodzaj konta zmienisz też w <a href="#konta">Kontach</a>. Termin monet wybierasz w Krypto, w zakładce OKX.</p></section>`;
 }
 
 function kartaMiejsc({ m, bezCeny }) {
@@ -194,8 +194,8 @@ export const ekran = {
       const { pole: tabela, id } = el.dataset, nowy = el.dataset.wartosc || el.value, s = policz(), x = tabela !== 'KONTA' && zebrane(s.plan).find(x => x.id === id);
       const p = x && OKRESY.includes(nowy) && doPrzeniesienia(x, nowy, s.m.naKontach);
       if (p?.kwota) przenosiny = { tabela, id, nowy, kwota: p.kwota, z: wybieralne(p.z || kontoNa(x.h)), na: kontoNa(nowy) };
-      const { cofnij } = await zapisz([{ tabela, id, pola: { horyzont: nowy } }]);
-      komunikat(`${znajdz(tabela, id).nazwa}: ${HORYZONTY[nowy].toLowerCase()}`, cofnij);
+      const { cofnij } = await zapisz([{ tabela, id, pola: tabela === 'KONTA' ? zmianaRodzaju(znajdz(tabela, id), nowy) : { horyzont: nowy } }]);
+      komunikat(`${znajdz(tabela, id).nazwa}: ${HORYZONTY[nowy].toLowerCase()}${tabela === 'KONTA' && nowy === 'biezace' ? ', wlicza się do „bezpiecznie do wydania”' : ''}`, cofnij);
     },
     przesun() { przesun = przesun ? null : {}; if (przesun) scrollTo(0, 0); },
     polePrzesun(el) { przesun[el.dataset.pole] = el.value; },
