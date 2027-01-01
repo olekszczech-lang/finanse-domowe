@@ -105,22 +105,30 @@ export const HORYZONTY = { biezace: 'Bieżące', krotko: 'Krótkoterminowe', sre
 /**
  * Ile z każdego zakupu zostało na koncie: [{ id, data, moneta_id, ilosc, horyzont }], horyzont null = jeszcze niewybrany.
  * Ubywa najpierw z horyzontu wybranego przy tym ruchu, potem z bieżących i niewybranych, na końcu od najkrótszego.
+ * Operacja `termin` przepina `ilosc` monet z `z_horyzontu` na `horyzont`; od tej chwili to osobna partia z id tej operacji.
  */
 export function partie(operacje, konto_id) {
   const lista = [], kolejnosc = ['biezace', null, 'krotko', 'srednio', 'dlugo'];
   const zdejmij = (moneta_id, ile, najpierw) => {
-    const miejsce = p => najpierw && p.horyzont === najpierw ? -1 : kolejnosc.indexOf(p.horyzont);
+    const miejsce = p => najpierw !== undefined && p.horyzont === najpierw ? -1 : kolejnosc.indexOf(p.horyzont);
     for (const p of lista.filter(p => p.moneta_id === moneta_id).sort((a, b) => miejsce(a) - miejsce(b))) {
       const x = Math.min(ile, p.ilosc);
       p.ilosc = bezSzumu(p.ilosc - x);
       ile = bezSzumu(ile - x);
     }
   };
+  const zTerminu = (moneta_id, h) => lista.filter(p => p.moneta_id === moneta_id && p.horyzont === h).reduce((s, p) => bezSzumu(s + p.ilosc), 0);
   for (const o of wazne(operacje)) {
     if (o.rodzaj === 'przeniesienie' && o.konto_za_id === konto_id) zdejmij(o.moneta_id, o.ilosc_za);
     if (o.konto_id !== konto_id || o.rodzaj === 'koszty') continue;
-    if (UBYWA.includes(o.rodzaj)) { zdejmij(o.moneta_id, o.ilosc, o.horyzont); continue; }
-    if (o.rodzaj === 'zamiana') zdejmij(o.moneta_za_id, o.ilosc_za);
+    if (o.rodzaj === 'termin') {
+      // Nie więcej, niż w tym terminie jest, bo starszy ruch mógł dojść z OKX później.
+      const ile = o.moneta_id ? Math.min(o.ilosc, zTerminu(o.moneta_id, o.z_horyzontu || null)) : 0;
+      if (ile) { zdejmij(o.moneta_id, ile, o.z_horyzontu || null); lista.push({ id: o.id, data: o.data, moneta_id: o.moneta_id, ilosc: ile, horyzont: o.horyzont || null }); }
+      continue;
+    }
+    if (UBYWA.includes(o.rodzaj)) { zdejmij(o.moneta_id, o.ilosc, o.horyzont || undefined); continue; }
+    if (o.rodzaj === 'zamiana') zdejmij(o.moneta_za_id, o.ilosc_za, o.z_horyzontu || undefined);
     // Odsetki z Earn dołączają do największej partii tej monety, żeby nie pytać o każdy grosz.
     const najwieksza = o.rodzaj === 'nagroda' && !o.horyzont && lista.filter(p => p.moneta_id === o.moneta_id && p.ilosc).sort((a, b) => b.ilosc - a.ilosc)[0];
     if (najwieksza) najwieksza.ilosc = bezSzumu(najwieksza.ilosc + o.ilosc);
@@ -131,14 +139,14 @@ export function partie(operacje, konto_id) {
 
 /**
  * Podział salda Pay w groszach: { biezace, krotko, srednio, dlugo }, suma to saldo. Zasilenie bez wyboru jest bieżące.
- * Wydatki kartą zjadają najpierw bieżące, potem od najkrótszego horyzontu.
+ * Wydatki kartą zjadają najpierw bieżące, potem od najkrótszego horyzontu. Operacja `termin` bez monety przepina kwotę w Pay.
  */
 export function wPay(operacje, konto_id, saldo) {
-  const wynik = {};
+  const wynik = {}, moje = wazne(operacje).filter(o => o.konto_id === konto_id), suma = l => l.reduce((s, o) => s + o.kwota, 0), przepiete = moje.filter(o => o.rodzaj === 'termin' && !o.moneta_id);
   let reszta = saldo;
   for (const h of ['dlugo', 'srednio', 'krotko']) {
-    const zasilenia = wazne(operacje).filter(o => o.rodzaj === 'pay' && o.konto_id === konto_id && o.horyzont === h).reduce((s, o) => s + o.kwota, 0);
-    wynik[h] = Math.min(zasilenia, Math.max(0, reszta));
+    const naTermin = suma([...moje.filter(o => o.rodzaj === 'pay'), ...przepiete].filter(o => o.horyzont === h)) - suma(przepiete.filter(o => o.z_horyzontu === h));
+    wynik[h] = Math.min(Math.max(0, naTermin), Math.max(0, reszta));
     reszta -= wynik[h];
   }
   return { biezace: reszta, ...wynik };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, wedlugWag } from '../js/oszczednosci.js';
+import { podpowiedz, doZbierania, pozycje, gdzie, plan, podzial, wedlugWag, zblizaSie, doPrzeniesienia } from '../js/oszczednosci.js';
 import { przelew } from '../js/pieniadze.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x])), dzis = '2026-01-10';
@@ -9,7 +9,22 @@ const dane = { kategorie: mapa([{ id: 'dom', grupa: 'potrzeby' }, { id: 'lok', g
 const naCel = (na, kwota, cel_id) => { const [a, b] = przelew({ z: 'bank', na, kwota, data: dzis }); return [{ ...a, filar: 'majatek', cel_id }, b]; };
 
 test('data tylko podpowiada, a bez niej nie ma podpowiedzi', () => {
-  assert.deepEqual(['2027-01-31', '2027-02-01', '2031-01-01', '2031-02-01', '2025-01-01', null].map(d => podpowiedz(d, dzis)), ['krotko', 'srednio', 'srednio', 'dlugo', 'krotko', null]);
+  assert.deepEqual(['2027-01-31', '2027-02-01', '2028-07-01', '2028-08-01', '2025-01-01', null].map(d => podpowiedz(d, dzis)), ['krotko', 'srednio', 'srednio', 'dlugo', 'krotko', null]);
+});
+
+test('gdy zostaje mniej czasu, niż mówi termin, pozycja czeka na decyzję, a wybrany termin się nie zmienia', () => {
+  const l = [['a', 'srednio', '2026-12-10'], ['b', 'srednio', '2027-02-01'], ['c', 'dlugo', '2026-06-01'], ['d', 'krotko', '2029-01-01'], ['e', null, '2026-06-01'], ['f', 'biezace', '2026-06-01'], ['g', 'dlugo', null], ['h', 'srednio', '2026-01-09']].map(([id, h, kiedy]) => ({ id, h, kiedy }));
+  assert.deepEqual(zblizaSie(l, dzis).map(x => [x.id, x.h, x.nowy, x.miesiecy]), [['h', 'srednio', 'krotko', -1], ['c', 'dlugo', 'krotko', 5], ['a', 'srednio', 'krotko', 11]]);
+});
+
+test('przełożone pieniądze na cel zmieniają konto, a nie kwotę', () => {
+  const cel = { id: 'c', kwota_celu: 90000, horyzont: 'krotko' }, wplata = naCel('obligacje', 20000, 'c');
+  const przeloz = (kwota, data) => { const [a, b] = przelew({ z: 'obligacje', na: 'lokata', kwota, data }); return [{ ...a, cel_id: 'c' }, b]; };
+  const licz = transakcje => { const m = gdzie({ konta, gieldy: new Set(), monety: [], cele: [cel], transakcje, dane }); return [m.naCele.krotko, doPrzeniesienia({ id: 'c', zWolnych: 500 }, 'krotko', m.naKontach), m.naKontach.get('c').filter(x => x.ile).map(x => [x.konto_id, x.ile])]; };
+  assert.deepEqual(licz(wplata), [20000, { kwota: 20500, z: 'obligacje' }, [['obligacje', 20000]]]);
+  assert.deepEqual(licz([...przeloz(15000, '2026-02-01'), ...wplata]), [20000, { kwota: 5500, z: 'obligacje' }, [['lokata', 15000], ['obligacje', 5000]]]);
+  assert.deepEqual(licz([...wplata, ...przeloz(99000, '2026-02-01')]), [20000, { kwota: 500, z: undefined }, [['lokata', 20000]]]);
+  assert.equal(pozycje({ cele: [cel], otwarte: [], transakcje: [...wplata, ...przeloz(15000, '2026-02-01')], zFunduszu: new Map(), koniec: dzis, dane }).lista[0].odlozone, 20000);
 });
 
 test('zbiera się tylko na rzadkie płatności dorosłych, które nie są już w celu ani odkładaniem', () => {

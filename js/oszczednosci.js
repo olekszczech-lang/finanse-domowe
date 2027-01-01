@@ -9,10 +9,23 @@ import { czyWplyw } from './planowane.js';
 export const OKRESY = ['krotko', 'srednio', 'dlugo'];
 const zera = () => Object.fromEntries(OKRESY.map(h => [h, 0]));
 
-/** Tylko podpowiedź przy wyborze, nigdy sama niczego nie przypisuje: do roku krótko, do 5 lat średnio. Bez daty null. */
+/** Tylko podpowiedź przy wyborze, nigdy sama niczego nie przypisuje: do 12 miesięcy krótko, do 30 średnio. Bez daty null. */
 export function podpowiedz(kiedy, dzis) {
   const n = kiedy && nrMiesiaca(kiedy) - nrMiesiaca(dzis);
-  return !kiedy ? null : n <= 12 ? 'krotko' : n <= 60 ? 'srednio' : 'dlugo';
+  return !kiedy ? null : n <= 12 ? 'krotko' : n <= 30 ? 'srednio' : 'dlugo';
+}
+
+/** Pozycje, którym do daty zostało mniej, niż mówi wybrany termin: [{ …, nowy, miesiecy }], od najbliższej. Ujemne `miesiecy` to data, która minęła. */
+export const zblizaSie = (lista, dzis) => lista.map(x => ({ ...x, nowy: podpowiedz(x.kiedy, dzis), miesiecy: x.kiedy && (x.kiedy < dzis ? -1 : nrMiesiaca(x.kiedy) - nrMiesiaca(dzis)) }))
+  .filter(x => x.nowy && OKRESY.includes(x.h) && OKRESY.indexOf(x.nowy) < OKRESY.indexOf(x.h)).sort((a, b) => a.kiedy < b.kiedy ? -1 : 1);
+
+/**
+ * Ile zebranych pieniędzy trzeba przełożyć, gdy pozycja x (z plan()) zmienia termin na `nowy`: { kwota, z }, z: konto, na którym leży najwięcej.
+ * Z kont na cel liczy się tylko to, co leży przy innym terminie. Zwykłe konto nie ma terminu, więc z niego nic nie trzeba przenosić.
+ */
+export function doPrzeniesienia(x, nowy, naKontach) {
+  const leza = (naKontach.get(x.id) || []).filter(l => l.ile && l.h && l.h !== nowy).sort((a, b) => b.ile - a.ile);
+  return { kwota: leza.reduce((s, l) => s + l.ile, x.zWolnych || 0), z: leza[0]?.konto_id };
 }
 
 /** Płatność z planu, na którą warto zbierać: rzadka, z konta dorosłego. Z celem nie, bo jej kwota jest już w celu. */
@@ -40,17 +53,19 @@ export function pozycje({ cele, otwarte, transakcje, zFunduszu, koniec, dane }) 
 /**
  * Gdzie leżą oszczędności. naCele: odłożone na konkretny cel, wolne: reszta kont oszczędnościowych i monet, obie według horyzontu.
  * konta: [{ …, saldo }] bez ukrytych. gieldy: Set kont, których saldo pomijamy, bo te same pieniądze są w monetach.
+ * naKontach: Map(cel → [{ konto_id, h: termin konta, ile }]); giełda jest na długi termin.
  * monety: [{ horyzont, kwota }] z giełd. Bez wybranego horyzontu wszystko idzie do nieprzypisane, a bieżące nie są oszczędnościami.
  */
 export function gdzie({ konta, gieldy, monety, cele, transakcje, dane }) {
-  const w = { naCele: zera(), wolne: zera(), monety: zera(), konta: [], monetyBez: 0, nieprzypisane: 0, bezKursu: [] }, tu = new Map(), zGieldy = zera();
+  const w = { naCele: zera(), wolne: zera(), monety: zera(), konta: [], monetyBez: 0, nieprzypisane: 0, bezKursu: [], naKontach: new Map() }, tu = new Map(), zGieldy = zera();
   const dopisz = (pole, h, ile) => { if (!h) w.nieprzypisane += ile; else if (h !== 'biezace') w[pole][h] += ile; };
+  const lezy = (cel, konto_id, h, ile) => w.naKontach.set(cel, [...w.naKontach.get(cel) || [], { konto_id, h, ile }]);
   const moje = new Set(konta.filter(k => !k.splata_z && !dziecka({ konto_id: k.id }, dane.konta, dane.osoby)).map(k => k.id));
   for (const c of cele) {
     if (c.status === 'anulowana') continue;
     for (const [id, ile] of gdzieCel(c, transakcje, dane, moje)) {
-      if (gieldy.has(id)) { if (OKRESY.includes(c.horyzont)) zGieldy[c.horyzont] += ile; continue; }
-      tu.set(id, [...tu.get(id) || [], { h: c.horyzont, ile }]);
+      if (gieldy.has(id)) { lezy(c.id, id, 'dlugo', ile); if (OKRESY.includes(c.horyzont)) zGieldy[c.horyzont] += ile; continue; }
+      tu.set(id, [...tu.get(id) || [], { id: c.id, h: c.horyzont, ile }]);
     }
   }
   for (const k of konta) {
@@ -58,7 +73,7 @@ export function gdzie({ konta, gieldy, monety, cele, transakcje, dane }) {
     const zl = wZlotych(k.saldo, k.waluta, dane.kursy);
     if (zl === null) { w.bezKursu.push(k.nazwa); continue; }
     let zostaje = Math.max(0, zl);
-    for (const { h, ile } of tu.get(k.id) || []) { const x = Math.min(zostaje, ile); dopisz('naCele', h, x); zostaje -= x; }
+    for (const { id, h, ile } of tu.get(k.id) || []) { const x = Math.min(zostaje, ile); dopisz('naCele', h, x); lezy(id, k.id, k.oszczednosci ? k.horyzont : null, x); zostaje -= x; }
     if (k.oszczednosci) dopisz('wolne', k.horyzont, zostaje);
     w.konta.push({ k, kwota: k.oszczednosci ? Math.max(0, zl) : Math.max(0, zl) - zostaje });
   }

@@ -18,7 +18,7 @@ addEventListener('hashchange', () => { otwarty = formularz = odkladanie = null; 
 const naTekst = g => g ? (g / 100).toFixed(2).replace('.', ',') : '';
 const aktywny = c => c.status !== 'anulowana';
 /** Złotówkowe konta dorosłych. Konto z odroczoną płatnością to dług, a nie miejsce na oszczędności. */
-const kontaDoOdkladania = () => kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN' && !k.splata_z && znajdz('OSOBY', k.wlasciciel_id)?.rola !== 'dziecko');
+export const kontaDoOdkladania = () => kontaAktywne().filter(k => (k.waluta || 'PLN') === 'PLN' && !k.splata_z && znajdz('OSOBY', k.wlasciciel_id)?.rola !== 'dziecko');
 
 function edycja() {
   const c = znajdz('CELE', formularz.id);

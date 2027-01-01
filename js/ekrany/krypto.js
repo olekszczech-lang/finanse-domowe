@@ -2,6 +2,7 @@
 import { wiersze, znajdz, zapisz, zapiszUstawienie, ustawienie, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
 import { RODZAJE, liczba, portfel, zysk, podatek, zKarty, dziennikCsv, braki, rozdzielWplate } from '../krypto.js';
+import { HORYZONTY } from '../okx.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
@@ -162,7 +163,7 @@ function formularz() {
   const konta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(kontaGield().map(k => [k.id, k.nazwa]), f[pole], 'Wybierz')}</select>`;
   const moneta = (pole, etykieta) => `<label for="kr-${pole}">${etykieta}</label><select id="kr-${pole}" name="kr_${pole}" data-zmiana="pole" data-pole="${pole}">${opcje(lista, f[pole], 'Wybierz')}</select>`;
   return `<section class="karta waska"><h2>Nowa operacja</h2><form data-akcja="zapiszOperacje" novalidate autocomplete="off">
-    ${wybor(Object.entries(RODZAJE).filter(([w]) => !['koszty', 'pay', 'zpay'].includes(w)), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
+    ${wybor(Object.entries(RODZAJE).filter(([w]) => !['koszty', 'pay', 'zpay', 'termin'].includes(w)), r, { akcja: 'rodzaj' }, 'Rodzaj operacji')}
     ${moneta('moneta', { zamiana: 'Dostajesz', sprzedaz: 'Sprzedajesz', platnosc: 'Płacisz monetą' }[r] || 'Moneta')}${r === 'przeniesienie' ? pole('ilosc_za', 'Ilość wysłana, razem z opłatą sieciową') : ''}${pole('ilosc', r === 'przeniesienie' ? 'Ilość, która dotarła' : 'Ilość, bez prowizji', 'np. 0,0125')}
     ${lista.length ? '' : '<small>Najpierw dodaj monetę w zakładce Rynek.</small>'}
     ${r === 'zamiana' ? moneta('za', 'Oddajesz') + pole('ilosc_za', 'Ilość oddana, razem z prowizją') : ''}
@@ -174,8 +175,8 @@ function formularz() {
 
 function wierszOperacji(o) {
   const zamiana = o.rodzaj === 'zamiana', kwota = o.kwota == null ? '' : kwotaTxt(o.kwota);
-  const opis = o.rodzaj === 'koszty' ? 'Koszty do odliczenia z PIT-38 za ' + (o.data.slice(0, 4) - 1) : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : ilosc(o.ilosc, symbol(o.moneta_id));
-  return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}, ${esc(nazwaDnia(o.data))}, ${esc((o.konto_za_id ? [o.konto_za_id, o.konto_id] : [o.konto_id]).map(id => znajdz('KONTA', id)?.nazwa || 'inne konto').join(' → '))}</small></span><strong>${kwota}</strong>
+  const opis = o.rodzaj === 'koszty' ? 'Koszty do odliczenia z PIT-38 za ' + (o.data.slice(0, 4) - 1) : zamiana ? `${ilosc(o.ilosc_za, symbol(o.moneta_za_id))} → ${ilosc(o.ilosc, symbol(o.moneta_id))}` : o.moneta_id ? ilosc(o.ilosc, symbol(o.moneta_id)) : 'OKX Pay';
+  return `<div class="rzad${o.status === 'anulowana' ? ' anulowany' : ''}"><span class="opis"><b>${esc(opis)}</b><small>${RODZAJE[o.rodzaj]}${o.rodzaj === 'termin' ? ` na ${(HORYZONTY[o.horyzont] || 'bez terminu').toLowerCase()}` : ''}, ${esc(nazwaDnia(o.data))}, ${esc((o.konto_za_id ? [o.konto_za_id, o.konto_id] : [o.konto_id]).map(id => znajdz('KONTA', id)?.nazwa || 'inne konto').join(' → '))}</small></span><strong>${kwota}</strong>
     <button type="button" class="kwadrat" data-akcja="anuluj" data-id="${esc(o.id)}" aria-label="${o.status === 'anulowana' ? 'Przywróć' : 'Anuluj'}: ${esc(opis)}">${ikona(o.status === 'anulowana' ? 'wczytaj' : 'krzyzyk', 20)}</button></div>`;
 }
 
