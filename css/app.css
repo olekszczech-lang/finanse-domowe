@@ -50,6 +50,7 @@ input::placeholder{color:#9AA6AA;opacity:1}
 input[readonly]{background:none;padding:0}
 .obok{display:flex;gap:8px;flex-wrap:wrap}
 .obok input{flex:1 1 150px}
+.plik-z-dysku{display:flex;align-items:center;gap:8px}.plik-z-dysku .rzad{background:none;border:0;font-weight:inherit;min-width:0;flex:1}
 .glowny,.ciemny{height:44px;padding:0 16px;font-size:14px;font-weight:700;white-space:nowrap}
 .glowny{background:var(--akcent);color:var(--na-akcencie)}
 .ciemny{background:var(--guzik)}

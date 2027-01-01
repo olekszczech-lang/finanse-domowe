@@ -14,7 +14,7 @@ import { ekran as dodaj } from './ekrany/dodaj.js';
 import { ekran as planowane, ileZaleglych, pieniadzePodReka } from './ekrany/planowane.js';
 import { ekran as pozyczki } from './ekrany/pozyczki.js';
 import { uruchom } from './ekrany/szybkie.js';
-import { ekran as importuj } from './ekrany/import.js';
+import { ekran as importuj, pobierzWyciagi } from './ekrany/import.js';
 import { ekran as budzet } from './ekrany/budzet.js';
 import { ekran as analiza } from './ekrany/analiza.js';
 import { ekran as majatek, zapiszMigawke } from './ekrany/majatek.js';
@@ -156,7 +156,7 @@ try {
   sync.gdyStan(() => razDziennie().catch(e => console.warn(e)));
   await sync.start();
   rysuj();
-  await pobierzMost();
+  await Promise.all([pobierzMost(), pobierzWyciagi()]);
   rysuj();
 } catch (e) {
   widok.textContent = 'Nie udało się otworzyć danych na tym urządzeniu: ' + e.message;

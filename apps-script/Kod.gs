@@ -233,14 +233,17 @@ function most_(kto) {
 }
 
 /** Wyciągi z ostatnich 90 dni na Dysku właściciela, najnowsze pierwsze. Z `id`: treść jednego z nich w base64. */
+/** Ta sama reguła działa w panelu: czego nie ma tutaj, to paragon. */
+function czyWyciag_(nazwa) { return /\.(csv|txt|xlsx?)$|^historia_\d{4}-\d\d-\d\d|(stmt|statement|wyci[aą]g).*\.pdf$/i.test(nazwa.normalize('NFC')); }
 function wyciagi_(id, kto) {
   if (!kto.admin) throw new Error('Wyciągi z Dysku widzi tylko właściciel.');
-  const od = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 19);
-  const p = DriveApp.searchFiles("(mimeType = 'application/pdf' or mimeType contains 'csv' or mimeType contains 'comma-separated' or mimeType contains 'excel' or mimeType = 'text/plain') and 'me' in owners and trashed = false and modifiedDate > '" + od + "'");
-  const pliki = [];
-  // Nazwa decyduje także przy odczycie, żeby token aplikacji nie otwierał innych plików z Dysku.
-  while (p.hasNext()) { const f = p.next(); if (/\.csv$|card-stmt.*\.pdf$/i.test(f.getName())) pliki.push(f); }
-  if (!id) return { pliki: pliki.sort((a, b) => b.getLastUpdated() - a.getLastUpdated()).slice(0, 30).map(f => ({ id: f.getId(), nazwa: f.getName(), czas: f.getLastUpdated().toISOString() })) };
+  // Folder i nazwa decydują także przy odczycie, żeby token aplikacji nie otwierał innych plików z Dysku.
+  const pliki = [], foldery = DriveApp.searchFolders("(title = 'Paragony i wyciągi' or title = 'Paragony do sprawdzenia') and 'me' in owners and trashed = false");
+  while (foldery.hasNext()) {
+    const p = foldery.next().searchFiles("'me' in owners and trashed = false"); // tylko leżące wprost w folderze, odłożone są w podfolderach
+    while (p.hasNext()) { const f = p.next(); if (czyWyciag_(f.getName())) pliki.push(f); }
+  }
+  if (!id) return { pliki: pliki.sort((a, b) => b.getLastUpdated() - a.getLastUpdated()).map(f => ({ id: f.getId(), nazwa: f.getName(), czas: f.getLastUpdated().toISOString() })) };
   const plik = pliki.filter(f => f.getId() === id)[0];
   if (!plik) throw new Error('Nie ma już tego wyciągu na Dysku.');
   if (plik.getSize() > 5e6) throw new Error('Ten plik jest za duży na wyciąg.');

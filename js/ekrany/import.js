@@ -11,11 +11,11 @@ import { kafle, kategorieDla, podkategorie, klasaKonta, osobyRozliczen, osobaZIm
 import { otwarteDlaImportu as otwarte, dataTxt } from './planowane.js';
 
 const opcja = (w, n, wybrana) => `<option value="${esc(w)}"${w === wybrana ? ' selected' : ''}>${esc(n)}</option>`;
-let s = null; // { wyciag, konto_id, pozycje, juz, historia, historiaDo }
+let s = null; // { wyciag, plik: id pliku z Dysku, konto_id, pozycje, juz, historia, historiaDo }
 let otwarta = null; // rozwinięta operacja { id: odcisk, nr: numer części albo null, rodzaj }
-let dysk = null; // wyciągi znalezione na Dysku Google
+let dysk = [], bladDysku = ''; // wyciągi leżące w folderze na Dysku Google
 let ostatniNr = 0;
-const zamknij = () => { s = otwarta = dysk = null; };
+const zamknij = () => { s = otwarta = null; };
 
 const pasujaceKonta = () => kontaAktywne().filter(k => (k.waluta || 'PLN') === s.wyciag.waluta);
 function dopasujDoKonta(konto_id) {
@@ -56,11 +56,12 @@ function brak(p) {
   return p.co === 'pytaj' ? 'wybierz, czy to ten sam zakup' : /^(osoba|winien):$/.test(p.co) ? 'wybierz osobę' : p.co.startsWith('osoba:') && p.znak < 0 && !p.kategoria_id ? 'wybierz kategorię pożyczki' : '';
 }
 
-const tenSam = t => `Ten sam zakup: ${t.nazwa}, ${dataTxt(t.data)}, ${kwotaTxt(Math.abs(t.suma), s.wyciag.waluta)}, ${znajdz('KONTA', t.konto_id)?.nazwa}`;
+const czesci = (w, przed = ', ') => w?.length > 1 ? przed + 'części: ' + w.length : '';
+const tenSam = t => `Ten sam zakup: ${t.nazwa}${czesci(t.wpisy)}, ${dataTxt(t.data)}, ${kwotaTxt(Math.abs(t.suma), s.wyciag.waluta)}, ${znajdz('KONTA', t.konto_id)?.nazwa}`;
 /** Ikona i nazwa wyboru: [ikona, klasa, nazwa, dopisek]. */
 function wybrane(c, p) {
   const [r, id] = c.co.split(/:(.*)/s), t = znajdz('TRANSAKCJE', id), k = znajdz('KATEGORIE', c.co), minus = p.znak < 0;
-  if (r === 'wpis') return ['ptaszek', 'k-majatek', `Już dodane: ${t.nazwa}`, dataTxt(t.data)];
+  if (r === 'wpis') return ['ptaszek', 'k-majatek', `Już dodane: ${t.nazwa}`, dataTxt(t.data) + czesci(p.wpisy)];
   if (r === 'zamien') return ['ptaszek', 'k-majatek', tenSam(p.podobny)];
   if (r === 'para') return ['przelew', 'k-majatek', `Przelew, druga strona: ${znajdz('KONTA', t.konto_id)?.nazwa}`];
   if (r === 'plan') return ['kalendarz', 'k-majatek', 'Zaplanowane: ' + znajdz('PLANOWANE', id.slice(0, id.lastIndexOf(':')))?.nazwa];
@@ -171,18 +172,18 @@ function podglad() {
   return `<section class="karta"><h2>${wyciag.bank}, wyciąg do ${dataTxt(wyciag.doDnia)}</h2>${wyciag.nierozliczone ? `<p class="cichy">Bank jeszcze nie rozliczył: ${wyciag.nierozliczone}. Te operacje wczytasz z następnym wyciągiem.</p>` : ''}
       <label for="i-konto">Konto w aplikacji</label><select id="i-konto" name="i_konto" data-zmiana="konto"><option value="">Wybierz konto</option>${konta.map(k => opcja(k.id, k.nazwa, konto_id)).join('')}</select>
       ${konto_id ? `<p>Nowe wpisy: <b>${n}</b>. ${info}${zostalo ? ` Do wyboru: <b>${zostalo}</b>.` : ''}</p>${porownanie(doZapisu(pozycje, konto_id, otwarte(), mapa('TRANSAKCJE')))}` : ''}
-      <div class="obok">${konto_id && pozycje.length ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
+      <div class="obok">${konto_id && pozycje.length ? przycisk(n ? 'Zapisz wpisy: ' + n : 'Zapisz', { akcja: 'zapisz' }, 'glowny') : konto_id && s.plik ? przycisk('Oznacz jako sprawdzony', { akcja: 'zapisz' }, 'glowny') : ''}${przycisk('Zamknij plik', { akcja: 'zamknij' })}</div></section>
     ${karta('Możliwe duplikaty', 'Masz już podobny zakup z innego konta albo z trochę inną kwotą. „Ten sam zakup” przeniesie go na to konto i wpisze kwotę z banku.', z('pytaj'))}
     ${karta('Do sprawdzenia', 'Tych operacji nie rozpoznaję. Dotknij wiersza i wybierz typ oraz kategorię, a po wyborze otworzy się następna. Wybór zapamiętam na następny raz. Bez wyboru też się zapiszą i znajdziesz je w Transakcjach.', z('sprawdz'))}
     ${karta('Połączone z tym, co już masz', 'Te operacje nie powstaną drugi raz albo zamkną zaplanowaną płatność.', z('apki'))}
     ${karta('Rozpoznane', 'Popraw tylko to, co się nie zgadza.', z('rozpoznane'))}`;
 }
 
-async function wczytaj(bajty) {
+async function wczytaj(bajty, plik) {
   let tekst;
   if (new TextDecoder().decode(bajty.slice(0, 5)) === '%PDF-') tekst = (await liniePdf(new Uint8Array(bajty))).join('\n');
   else try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(bajty); } catch { tekst = new TextDecoder('windows-1250').decode(bajty); }
-  s = { wyciag: wczytajWyciag(tekst) };
+  s = { wyciag: wczytajWyciag(tekst), plik };
   const konta = pasujaceKonta().filter(k => uprosc(k.nazwa).includes(uprosc(s.wyciag.bank)));
   dopasujDoKonta((konta.find(k => k.nadrzedne_id) || konta[0])?.id || ''); // wyciąg karty OKX dotyczy subkonta Pay
 }
@@ -192,14 +193,37 @@ async function wyciagi(id) {
     throw /Nieznana akcja/.test(e.message) ? new Error('Serwer nie zna jeszcze Dysku. Wklej nowy Kod.gs i wdróż nową wersję, kroki są w instrukcji wdrożenia, część 10.') : e;
   }
 }
+/** Zapisane i pominięte nie czekają, nawet gdy skrypt nie zdążył ich jeszcze odłożyć do folderu banku. */
+const czekaja = () => dysk.filter(f => !znajdz('WYCIAGI', f.id)?.status);
+export async function pobierzWyciagi() {
+  if (!kto.admin || !polaczenie()) return;
+  try { dysk = (await wyciagi()).pliki; bladDysku = ''; } catch (e) { bladDysku = e.message; }
+}
+// Plik wrzucony do folderu pojawia się sam po powrocie do aplikacji.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  const stan = () => bladDysku + dysk.map(f => f.id), przed = stan();
+  await pobierzWyciagi();
+  if (stan() !== przed) dispatchEvent(new Event('odrysuj'));
+});
+export function kartaWyciagow() {
+  const n = czekaja().length;
+  return n ? `<section class="karta lista"><a class="rzad" href="#import"><span class="znak">${ikona('wczytaj')}</span><span class="opis"><b>Wyciągi do sprawdzenia: ${n}</b></span>${ikona('prawo', 20)}</a></section>` : '';
+}
+function zDysku() {
+  if (!kto.admin || !polaczenie()) return '';
+  const lista = czekaja();
+  return `<section class="karta lista waska"><div class="naglowek"><h2>Czekają na Dysku</h2>${przycisk('Odśwież', { akcja: 'odswiez' })}</div>
+    ${bladDysku ? `<p class="uwaga">${esc(bladDysku)}</p>` : ''}
+    ${lista.map(f => `<div class="plik-z-dysku"><button type="button" class="rzad" data-akcja="otworzZDysku" data-id="${esc(f.id)}"><span class="opis"><b>${esc(f.nazwa)}</b><small>${new Date(f.czas).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })}</small></span>${ikona('prawo', 20)}</button><button type="button" class="kwadrat" data-akcja="pominPlik" data-id="${esc(f.id)}" aria-label="${esc('Pomiń plik ' + f.nazwa)}">${ikona('krzyzyk', 20)}</button></div>`).join('')}
+    ${lista.length || bladDysku ? '' : '<p class="pusto">Nic nie czeka. Wrzuć wyciąg do folderu „Paragony i wyciągi”, a pojawi się tutaj sam.</p>'}</section>`;
+}
 
 export const ekran = {
   tytul: 'Import wyciągu',
-  render: () => `${s ? podglad() : `<section class="karta waska"><h2>Wybierz wyciąg</h2>
+  render: () => `${s ? podglad() : `${zDysku()}<section class="karta waska"><h2>Wybierz wyciąg</h2>
     <p>Erste: lista operacji w CSV. Revolut: wyciąg z konta albo skonsolidowany w CSV, po polsku. Karta OKX: miesięczny wyciąg w PDF.</p>
     <label class="link">Wybierz plik<input type="file" data-zmiana="plik" class="tylko-czytnik"></label>
-    ${polaczenie() && kto.admin ? `<div class="obok">${przycisk('Pokaż wyciągi z Dysku Google', { akcja: 'zDysku' })}</div>` : ''}
-    ${dysk ? dysk.length ? `<div class="wyciagi">${dysk.map(f => `<button type="button" class="rzad" data-akcja="otworzZDysku" data-id="${esc(f.id)}"><span class="opis"><b>${esc(f.nazwa)}</b><small>${new Date(f.czas).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })}</small></span>${ikona('prawo', 20)}</button>`).join('')}</div>` : '<p class="pusto">Na Dysku nie ma wyciągów z ostatnich 90 dni. Widzę pliki CSV i wyciągi karty OKX, których jesteś właścicielem.</p>' : ''}
     <p class="cichy">Najpierw zobaczysz podgląd. Okresy mogą się nakładać, bo zapisane operacje nie dodadzą się drugi raz. Plik nie trafia do Arkusza, tylko zapisane wpisy.</p></section>`}`,
   akcje: {
     async plik(el) {
@@ -209,8 +233,12 @@ export const ekran = {
       el.value = '';
       await wczytaj(bajty);
     },
-    async zDysku() { dysk = (await wyciagi()).pliki; },
-    async otworzZDysku(el) { await wczytaj(Uint8Array.from(atob((await wyciagi(el.dataset.id)).tresc), z => z.charCodeAt(0)).buffer); },
+    odswiez: pobierzWyciagi,
+    async pominPlik(el) {
+      const { cofnij } = await zapisz([{ tabela: 'WYCIAGI', id: el.dataset.id, pola: { status: 'pominieta' }, gdyCofniete: { status: null } }]);
+      komunikat('Pominięto. Plik zostaje w folderze.', cofnij);
+    },
+    async otworzZDysku(el) { await wczytaj(Uint8Array.from(atob((await wyciagi(el.dataset.id)).tresc), z => z.charCodeAt(0)).buffer, el.dataset.id); },
     konto(el) { dopasujDoKonta(el.value); },
     otworz(el) {
       const nr = Number(el.dataset.wartosc) || null, tu = otwarta?.id === el.dataset.id && otwarta.nr === nr;
@@ -284,9 +312,12 @@ export const ekran = {
         pokazOtwarta();
         throw new Error(`${p.nazwa}: ${brak(p)}.`);
       }
-      const n = nowe().length, { cofnij } = await zapisz(doZapisu(s.pozycje, s.konto_id, terminy, mapa('TRANSAKCJE')));
+      const { wyciag: { bank, odDnia, doDnia, wiersze: operacje }, plik, konto_id } = s, dni = operacje.map(x => x.zaksiegowano || x.data).sort();
+      // Według tego wiersza Skany.gs odkłada plik do folderu miesiąca i banku.
+      const odlozenie = plik ? [{ tabela: 'WYCIAGI', id: plik, pola: { status: 'zapisany', bank, od: odDnia || dni[0] || doDnia, do: doDnia, konto_id }, gdyCofniete: { status: null } }] : [];
+      const n = nowe().length, bylo = s.pozycje.length, { cofnij } = await zapisz([...doZapisu(s.pozycje, konto_id, terminy, mapa('TRANSAKCJE')), ...odlozenie]);
       zamknij();
-      komunikat(n ? 'Zaimportowane wpisy: ' + n : 'Zapisano połączenia', cofnij);
+      komunikat(n ? 'Zaimportowane wpisy: ' + n : bylo ? 'Zapisano połączenia' : 'Wyciąg sprawdzony', cofnij);
     },
   },
 };
