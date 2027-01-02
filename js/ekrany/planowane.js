@@ -249,9 +249,9 @@ export const akcjePlatnosci = {
 
 /** Zaległe na Start. */
 export function kartaZaleglych(ile = Infinity) {
-  const lista = otwarte().filter(zalega);
+  const lista = otwarte().filter(zalega), vat = zwrotyVat().filter(spozniony);
   return `<section class="karta lista"><div class="naglowek"><h2>Zaległe</h2>${lista.length ? `<strong class="uwaga">${sumaTxt(lista)}</strong>` : ''}</div>
-    ${lista.slice(0, ile).map(w => platnosc(w)).join('') || '<p class="pusto">Nic nie zalega.</p>'}
+    ${lista.slice(0, ile).map(w => platnosc(w)).join('') + vat.map(wierszVat).join('') || '<p class="pusto">Nic nie zalega.</p>'}
     ${ile < Infinity ? `<a class="link" href="#planowane">${lista.length > ile ? `Wszystkie zaległe (${lista.length}) i planowane` : 'Planowane płatności'}</a>` : ''}</section>`;
 }
 
@@ -289,7 +289,7 @@ const sekcja = (tytul, w) => w.length ? `<section class="karta lista"><div class
 export let zwrotyVat = () => [];
 export const ustawZwrotyVat = f => { zwrotyVat = f; };
 /** Zwrot VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia z mamą. */
-const wierszVat = w => `<div class="platnosc${w.kiedy < dzien() ? ' zalegle wplywa' : ''}"><a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}`)}</small></span><strong class="wplyw">+${kwotaTxt(w.zostalo)}</strong></a></div>`;
+const wierszVat = w => `<div class="platnosc${w.kiedy < dzien() ? ' zalegle wplywa' : ''}"><a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}. Dotknij, żeby rozliczyć.`)}</small></span><strong class="wplyw">+${kwotaTxt(w.zostalo)}</strong></a></div>`;
 /** Reszta limitu: płaci się ją zwykłymi zakupami, więc nie ma przycisków. */
 function wierszLimitu(w) {
   const { k, kwota } = w.limit, glowna = k.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
@@ -297,7 +297,7 @@ function wierszLimitu(w) {
 }
 const wiersz = (w, gdzie) => w.limit ? wierszLimitu(w) : w.miesiac ? wierszVat(w) : platnosc(w, gdzie);
 const poTerminie = (a, b) => a.kiedy.localeCompare(b.kiedy);
-const zalegleWplywy = () => sekcja('Zaległe wpływy', [...otwarte(), ...zwrotyVat()].filter(spozniony).sort(poTerminie));
+const zalegleWplywy = () => sekcja('Zaległe wpływy', otwarte().filter(spozniony).sort(poTerminie));
 function najblizsze() {
   const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
   return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Zakupy z limitów do ' + dataTxt(koniec), zLimitow(koniec))}${sekcja('Wpływy', [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat()].filter(w => !spozniony(w)).sort(poTerminie))}`;
