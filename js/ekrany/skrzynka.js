@@ -126,7 +126,7 @@ const TYP_OSOBY = { 'pozyczka-udzielona': 'Pożyczył', 'splata-otrzymana': 'Odd
 function naCo(c) {
   const k = znajdz('KATEGORIE', c.co), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k, [rodzaj] = c.co.split(':');
   const osoba = rodzaj === 'osoba' && znajdz('OSOBY', c.co.slice(6)), plan = rodzaj === 'plan' && otwarte().find(w => 'plan:' + w.klucz === c.co);
-  const nazwa = k?.nazwa || (c.pola && rodzaj === 'osoba' && `${TYP_OSOBY[c.pola.typ]}: ${osoba?.nazwa || c.nowaOsoba}`) || (osoba && (c.znak < 0 ? dlaKogo(osoba) : 'Oddaje: ' + osoba.nazwa)) || plan?.p?.nazwa || 'Wybierz kategorię';
+  const nazwa = k?.nazwa || (c.pola?.typ && rodzaj === 'osoba' && `${TYP_OSOBY[c.pola.typ]}: ${osoba?.nazwa || c.nowaOsoba}`) || (osoba && (c.znak < 0 ? dlaKogo(osoba) : 'Oddaje: ' + osoba.nazwa)) || plan?.p?.nazwa || 'Wybierz kategorię';
   return `<button type="button" class="co-wybor" aria-expanded="${s.wybor === c.nr}" data-akcja="wybierz" data-id="${c.nr}"><i class="${k ? 'k-' + esc(glowna?.grupa) : 'uwaga'}">${ikona(k ? glowna?.ikona : osoba || c.nowaOsoba ? 'dlon' : plan ? 'kalendarz' : 'metka', 22)}</i>
     <span>${esc(nazwa)}${k?.rodzic_id ? `<small>${esc(glowna?.nazwa)}</small>` : ''}</span>${ikona('dol', 18)}</button>`;
 }

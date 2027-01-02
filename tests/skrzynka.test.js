@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden, staleZakupy } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
-import { podpowiedz } from '../js/transakcje.js';
+import { podpowiedz, tagZNazwy } from '../js/transakcje.js';
 import { ruch, rozliczenie } from '../js/pieniadze.js';
 import { serwer } from './arkusz-na-niby.js';
 
@@ -252,16 +252,20 @@ test('Allegro Pay: najpierw faktura, potem wyciąg ze spłatą, więc import pyt
   assert.deepEqual(po.map(x => [x.data, x.kwota, x.kategoria_id, !!x.odcisk]), [[p.data, 1000, 'kat-spozywcze', true]]);
 });
 
-const ZWROT = 'kat-inny-dochod-zwrot-za-kaucje';
+const ZWROT = 'wlasna-kategoria';
 test('kaucja z paragonu: zapłacona w kosztach, oddana we wpływach, a nauka sklepu jej nie widzi', () => {
-  const kat = new Map([...kategorie, ['kat-spozywcze-kaucje', { id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze' }], ['d', { id: 'd', grupa: 'przychod' }], [ZWROT, { id: ZWROT, rodzic_id: 'd' }]]);
+  const kat = new Map([...kategorie, ['kat-spozywcze-kaucje', { id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze' }], ['d', { id: 'd', grupa: 'przychod' }], ['stara', { id: 'stara', rodzic_id: 'd', nazwa: 'Zwrot za zakupy/pożyczki' }], [ZWROT, { id: ZWROT, grupa: 'przychod', nazwa: 'Zwrot za zakupy' }]]);
   const czesci = [{ co: 'dom', kat: 'drink', kwota: 1000, opis: 'Woda' }, { co: 'dom', kat: 'kaucja', kwota: 150, opis: 'Kaucja' }, { co: 'dom', kat: 'kaucja', kwota: 300, opis: 'Zwrot kaucji', zwrot: true }];
   const [p] = doZatwierdzenia(wczytajMost(plik({ paragony: [{ id: 'k', data: '2026-01-19', sklep: 'Lidl', kwota: 850, czesci }] })), { ...dane(), kategorie: kat });
   const t = zapisane(rozpisz(p, { konto_id: 'e', data: p.data }, []));
-  assert.deepEqual(t.map(x => [x.typ, x.kategoria_id, x.kwota]), [['wydatek', 'kat-spozywcze', 1000], ['przychod', ZWROT, 300], ['wydatek', 'kat-spozywcze-kaucje', 150]]);
+  assert.deepEqual(t.map(x => [x.typ, x.kategoria_id, x.kwota, x.tagi]), [['wydatek', 'kat-spozywcze', 1000, undefined], ['przychod', ZWROT, 300, 'kaucja'], ['wydatek', 'kat-spozywcze-kaucje', 150, 'kaucja']]);
   assert.equal(suma(t), -850);
   assert.equal(podpowiedz('Lidl', 'wydatek', t.filter(x => x.kwota === 150), kat), 'kat-spozywcze');
   assert.deepEqual(['wydatek', 'przychod'].map(r => podpowiedz('Kaucja za butelki', r, [], kat)), ['kat-spozywcze-kaucje', ZWROT]);
+  assert.equal(podpowiedz('Kaucja butelki', 'przychod', [{ typ: 'przychod', status: 'zapisana', kategoria_id: 'd', nazwa: 'Kaucja butelki', data: '2026-01-01' }], kat), ZWROT, 'dawny wybór nie wygrywa');
+  kat.delete(ZWROT);
+  assert.equal(podpowiedz('Butelkomat', 'przychod', [], kat), 'stara', 'bez dokładnej nazwy');
+  assert.deepEqual(['Kaucja', 'Butelkomat Lidl', 'Lidl', ''].map(tagZNazwy), ['kaucja', 'kaucja', null, null]);
 });
 
 test('kaucja: płatność z banku o trochę innej kwocie to propozycja, a zostaje kwota z banku', () => {
@@ -271,11 +275,11 @@ test('kaucja: płatność z banku o trochę innej kwocie to propozycja, a zostaj
   assert.deepEqual([ile(), ile({ konto_id: 'r' }), ile({ kwota: 950 })], [1, 1, 1]);
   assert.deepEqual([ile({ kwota: 1000 }), ile({ kwota: 1200 }), ile({ data: '2026-01-21' }), ile({ nazwa: 'Biedronka' }), ile({ odcisk: '' }), ile({ platnosc_id: 'paragon:x' }), ile({ typ: 'przychod' })], [0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual([ile({ nazwa: 'Inna' }, { ...p, wybrane: new Map([['b', p.klucz]]) }), ile({}, { ...p, wybrane: new Map([['b', 'paragon:inny']]) })], [1, 0], 'wybór z panelu');
-  const zKaucja = new Map([...kategorie, ['kat-spozywcze-kaucje', { id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze' }], ['d', { id: 'd', grupa: 'przychod' }], [ZWROT, { id: ZWROT, rodzic_id: 'd' }]]);
+  const zKaucja = new Map([...kategorie, ['kat-spozywcze-kaucje', { id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze' }], ['d', { id: 'd', grupa: 'przychod' }], ['stara', { id: 'stara', rodzic_id: 'd', nazwa: 'Zwrot za zakupy/pożyczki' }], [ZWROT, { id: ZWROT, grupa: 'przychod', nazwa: 'Zwrot za zakupy' }]]);
   const po = zapisane(rozpisz({ ...p, czesci: doKwotyBanku(p.czesci, 1050, zKaucja) }, { wpis: bank() }, []), [bank()]);
   assert.deepEqual([suma(po), rozliczenie('o-mama', po).oddaje], [-1050, 400], 'dług mamy bez zmian');
-  assert.deepEqual(po.map(t => [t.kategoria_id, t.kwota]), [['kat-spozywcze', 600], [null, 400], ['kat-spozywcze-kaucje', 50]]);
-  assert.deepEqual(doKwotyBanku(p.czesci, 950, zKaucja).at(-1), { co: ZWROT, znak: 1, kwota: 50, opis: 'Kaucja, różnica z bankiem' });
+  assert.deepEqual(po.map(t => [t.kategoria_id, t.kwota, t.tagi]), [['kat-spozywcze', 600, undefined], [null, 400, undefined], ['kat-spozywcze-kaucje', 50, 'kaucja']]);
+  assert.deepEqual(doKwotyBanku(p.czesci, 950, zKaucja).at(-1), { co: ZWROT, znak: 1, kwota: 50, opis: 'Kaucja, różnica z bankiem', pola: { tagi: 'kaucja' } });
   assert.deepEqual(doKwotyBanku(p.czesci, 1033, zKaucja).map(c => c.kwota), [633, 400], 'inna różnica to nie kaucja');
   assert.deepEqual(doKwotyBanku(p.czesci, 1050, kategorie).map(c => c.kwota), [650, 400], 'bez podkategorii');
   assert.deepEqual(doKwotyBanku([{ co: 'x', znak: -1, kwota: 50, opis: '' }, { co: 'osoba:o', znak: -1, kwota: 950, opis: '' }], 900, new Map()).map(c => c.kwota), [50, 850], 'mała własna część nie znika');

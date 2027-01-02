@@ -49,7 +49,7 @@ export function serwer() {
   const g = vm.createContext({
     console: { log: t => log.push(t) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => wlasc.get(k) ?? null, setProperty: (k, v) => wlasc.set(k, v), getProperties: () => Object.fromEntries(wlasc) }) },
     DriveApp: { searchFiles: () => { const l = dysk.filter(f => !f.kosz); return { hasNext: () => l.length > 0, next: () => l.shift() }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: () => { if (siec.brakZgody) throw new Error('Brak zgody'); }, getProjectTriggers: () => wyzwalacze, newTrigger: f => ({ getHandlerFunction: () => f, timeBased() { return this; }, everyDays() { return this; }, everyMinutes() { return this; }, everyHours() { return this; }, atHour() { return this; }, inTimezone() { return this; }, create() { wyzwalacze.push(this); } }) },

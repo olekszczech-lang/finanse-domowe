@@ -228,7 +228,7 @@ test('paragon z panelu na złym koncie: każda kolejność kończy się jednym p
 });
 
 test('kaucja: różnica z bankiem to osobna część, a przeliczenie z euro i zwykła różnica nie', () => {
-  const [K, Z] = ['kat-spozywcze-kaucje', 'kat-inny-dochod-zwrot-za-kaucje'], kat = new Map([...kategorie, ['kat-inny-dochod', { id: 'kat-inny-dochod', grupa: 'przychod' }], [K, { id: K, rodzic_id: 'kat-spozywcze' }], [Z, { id: Z, rodzic_id: 'kat-inny-dochod' }]]);
+  const [K, Z] = ['kat-spozywcze-kaucje', 'zwrot'], kat = new Map([...kategorie, ['kat-inny-dochod', { id: 'kat-inny-dochod', grupa: 'przychod' }], [K, { id: K, rodzic_id: 'kat-spozywcze' }], [Z, { id: Z, rodzic_id: 'kat-inny-dochod', nazwa: 'Zwrot za zakupy' }]]);
   const wyciag = kwota => ({ bank: 'Erste', waluta: 'PLN', doDnia: '2026-02-28', saldo: null, wiersze: [{ data: '2026-02-10', kwota: -kwota, opis: 'Lidl', nazwa: 'Lidl', odcisk: 'erste|1', sklep: true }] });
   const po = (kwota, r) => {
     const t = { id: 'a', konto_id: 'r', typ: 'wydatek', status: 'zapisana', kategoria_id: 'inna', nazwa: 'Lidl', kwota: 10000, data: '2026-02-10', ...r }, m = new Map([['a', { ...t }]]);
@@ -237,10 +237,10 @@ test('kaucja: różnica z bankiem to osobna część, a przeliczenie z euro i zw
     const l = [...m.values()];
     assert.equal(dopasuj(wyciag(kwota), konta[0], dane(l)).juz, 1);
     assert.equal(new Set(l.map(x => x.platnosc_id + x.odcisk + x.konto_id)).size, 1);
-    return l.map(x => [x.typ, x.kategoria_id, x.kwota]);
+    return l.map(x => [x.typ, x.kategoria_id, x.kwota, ...(x.tagi ? [x.tagi] : [])]);
   };
-  assert.deepEqual(po(10050), [['wydatek', 'inna', 10000], ['wydatek', K, 50]]);
-  assert.deepEqual(po(9900, { platnosc_id: 'paragon:1' }), [['wydatek', 'inna', 10000], ['przychod', Z, 100]]);
+  assert.deepEqual(po(10050), [['wydatek', 'inna', 10000], ['wydatek', K, 50, 'kaucja']]);
+  assert.deepEqual(po(9900, { platnosc_id: 'paragon:1' }), [['wydatek', 'inna', 10000], ['przychod', Z, 100, 'kaucja']]);
   assert.deepEqual(po(10033), [['wydatek', 'inna', 10033]]);
   assert.deepEqual(po(10050, { platnosc_id: 'paragon:okx-1' }), [['wydatek', 'inna', 10050]]);
 });

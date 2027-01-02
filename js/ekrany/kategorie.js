@@ -1,5 +1,5 @@
 import { wiersze, znajdz, zapisz, ustawienie, kto } from '../dane.js';
-import { KAUCJE } from '../transakcje.js';
+import { KAUCJE, kategoriaZwrotu } from '../transakcje.js';
 import { FILARY } from '../pieniadze.js';
 import { esc, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -27,9 +27,9 @@ function kategoria(k) {
   </div>` : ''}</div>`;
 }
 
-/** Podkategorie kaucji w danych sprzed wersji 0.49.0. Po synchronizacji, żeby nie nadpisać zmian z innego urządzenia. */
+/** Podkategorie kaucji, gdy ich brakuje. Po synchronizacji, żeby nie nadpisać zmian z innego urządzenia. */
 export async function zalozKaucje() {
-  const brak = kto.admin ? KAUCJE.filter(k => znajdz('KATEGORIE', k.rodzic_id) && !znajdz('KATEGORIE', k.id)) : [];
+  const brak = kto.admin ? KAUCJE.filter(k => znajdz('KATEGORIE', k.rodzic_id) && !znajdz('KATEGORIE', k.id) && !(k === KAUCJE[1] && kategoriaZwrotu(wiersze('KATEGORIE')))) : [];
   if (brak.length) await zapisz(brak.map(({ id, rodzic_id, nazwa }) => ({ tabela: 'KATEGORIE', id, pola: { nazwa, rodzic_id, ukryta: false, kolejnosc: podkategorie(rodzic_id).length } })));
 }
 const zmien = (id, pola) => zapisz([{ tabela: 'KATEGORIE', id, pola }]);
