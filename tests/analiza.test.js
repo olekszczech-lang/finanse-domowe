@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, planKont, kartkaMiesiaca, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
+import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, planKont, bilansPlanu, kartkaMiesiaca, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
 import { budzet } from '../js/budzet.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x]));
@@ -73,6 +73,12 @@ test('oś ma okrągłe wartości, zero i mieści dane', () => {
     const p = podzialka(min, max);
     assert.ok(p[0] <= min && p.at(-1) >= max && p.includes(0) && p.length <= 7, String(p));
   }
+});
+
+test('bilansPlanu: wpływy minus płatności, zaległe wliczone, bez kursu osobno', () => {
+  const w = (typ, zostalo, kiedy) => ({ p: { typ }, zostalo, kiedy });
+  const lista = [w('wydatek', 30000, '2026-01-01'), w('wydatek', 10000, '2026-01-10'), w('przychod', 15000, '2026-01-05'), w('wydatek', null, '2026-01-10')];
+  assert.deepEqual(bilansPlanu(lista, '2026-01-10', x => x.zostalo), { zaplata: 40000, zaplataPo: 30000, wplywy: 15000, wplywyPo: 15000, bezKursu: 1, bilans: -25000 });
 });
 
 test('planKont: okres razem z zaległymi, obce konta pod pustym kluczem', () => {

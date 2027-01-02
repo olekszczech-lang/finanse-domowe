@@ -165,6 +165,18 @@ export function planKont(otwarte, { od = '', doDnia }, dzis, idy) {
   return w;
 }
 
+/** Sumy planu do podsumowania; `ile(w)` daje grosze w jednej walucie albo null, gdy nie ma kursu. */
+export function bilansPlanu(lista, dzis, ile) {
+  const s = { zaplata: 0, zaplataPo: 0, wplywy: 0, wplywyPo: 0, bezKursu: 0 };
+  for (const w of lista) {
+    const kwota = ile(w), strona = czyWplyw(w.p.typ) ? 'wplywy' : 'zaplata';
+    if (kwota === null) { s.bezKursu++; continue; }
+    s[strona] += kwota;
+    if (w.kiedy < dzis) s[strona + 'Po'] += kwota;
+  }
+  return { ...s, bilans: s.wplywy - s.zaplata };
+}
+
 /** "2027-01" → { puste, dni }: ile pól zostawić przed pierwszym dniem (tydzień od poniedziałku) i wszystkie dni miesiąca. */
 export function kartkaMiesiaca(miesiac) {
   const [r, m] = miesiac.split('-').map(Number), ile = new Date(Date.UTC(r, m, 0)).getUTCDate();
