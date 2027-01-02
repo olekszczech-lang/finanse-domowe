@@ -12,8 +12,8 @@
     { "src": "icons/ikona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "shortcuts": [
+    { "name": "Dodaj głosem", "short_name": "Głosem", "url": "./#nowy-glos", "icons": [{ "src": "icons/skrot-glos.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Dodaj wydatek", "short_name": "Wydatek", "url": "./#nowy-wydatek", "icons": [{ "src": "icons/skrot-wydatek.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Przeksięguj między kontami", "short_name": "Przeksięguj", "url": "./#nowy-przelew", "icons": [{ "src": "icons/skrot-przelew.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Dodaj przychód", "short_name": "Przychód", "url": "./#nowy-przychod", "icons": [{ "src": "icons/skrot-przychod.png", "sizes": "192x192", "type": "image/png" }] }
+    { "name": "Przeksięguj między kontami", "short_name": "Przeksięguj", "url": "./#nowy-przelew", "icons": [{ "src": "icons/skrot-przelew.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

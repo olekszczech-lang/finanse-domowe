@@ -117,6 +117,8 @@ export function podpowiedziNazw(fraza, typy, transakcje, ile = 8) {
 }
 
 const KWOTA = /(?<![\p{L}\d.,])(\+?)\s*(\d{1,3}(?:[ .\u00a0]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:zł|zl|pln))?(?![\p{L}\d]|[.,]\d)/giu;
+/** Wspólne słowo należy do konta, z którego idą wydatki: nie do oszczędności, a z pary główne i subkonto do tego, które jest do wydania (w OKX to Pay). */
+export const ustepuje = (i, k) => i.nadrzedne_id === k.id ? k.do_wydania : i.id === k.nadrzedne_id ? !i.do_wydania : i.oszczednosci && !k.oszczednosci;
 /**
  * "biedronka 84,20 revolut" → { kwota: tekst, rodzaj, nazwa, konto_id, osoba_id }.
  * Kwotą jest ostatnia liczba, plus przed nią oznacza przychód, "dla mamy" osobę z rozliczeń.
@@ -128,8 +130,6 @@ export function rozbierz(tekst, konta, osoby) {
   const osoba = dla && osoby.find(o => o.rola === 'rozliczenia' && uprosc(o.nazwa).length > 2 && dla.startsWith(uprosc(o.nazwa).slice(0, 3)));
   // Konto rozpoznajemy po słowie, które ma tylko ono. Imiona pomijamy, bo prezent dla kogoś to nie zakup z jego portfela.
   const pomin = new Set(['karta', 'konto', 'portfel', ...osoby.flatMap(o => slowa(o.nazwa))]);
-  // Wspólne słowo należy do konta, z którego idą wydatki: nie do oszczędności, a z pary główne i subkonto do tego, które jest do wydania (w OKX to Pay).
-  const ustepuje = (i, k) => i.nadrzedne_id === k.id ? k.do_wydania : i.id === k.nadrzedne_id ? !i.do_wydania : i.oszczednosci && !k.oszczednosci;
   const wlasne = k => slowa(k.nazwa).filter(s => s.length > 2 && !pomin.has(s) && !konta.some(i => i !== k && !ustepuje(i, k) && slowa(i.nazwa).includes(s)));
   const konto = konta.find(k => wlasne(k).some(s => slowa(reszta).includes(s)));
   if (konto) reszta = reszta.split(/\s+/).filter(s => !wlasne(konto).includes(slowa(s)[0])).join(' ');
