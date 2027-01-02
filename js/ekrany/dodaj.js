@@ -38,7 +38,7 @@ export function edytuj(id) {
   }
   edytowany = { t, d };
   s = { ...pusty(), rodzaj: d ? 'przelew' : kierunek(t.typ) < 0 ? 'wydatek' : 'przychod', kwota: naTekst(t.kwota), kwota_na: d ? naTekst(d.kwota) : '',
-    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!t.kategoria_id, konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null,
+    nazwa: t.nazwa || '', data: t.data, kategoria_id: t.kategoria_id || null, reczna: !!(t.kategoria_id || t.korekta), konto_id: t.konto_id, na_id: d?.konto_id, osoba_id: t.osoba_id || null, filar: t.filar || null,
     tryb: d ? 'domyslny' : Object.keys(POZYCZKI).find(k => Object.values(POZYCZKI[k]).includes(t.typ)) || 'domyslny', cel_id: t.cel_id || null, tagi: (t.tagi || '').replaceAll(',', ', '), opis: t.opis || '', nastepny_miesiac: !!t.nastepny_miesiac };
   location.hash = '#dodaj';
 }
@@ -411,6 +411,8 @@ export const ekran = {
         const kategoria_id = zKategoria() ? kategoria() : t?.kategoria_id || null, wyjatek = wyjatekBudzetu(kategoria_id);
         if (kategoriaWymagana() && !kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
         const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...(naNastepny() || t?.nastepny_miesiac ? { nastepny_miesiac: naNastepny() || null } : {}), ...dodatki(t) };
+        // Korekta z wybraną kategorią staje się zwykłym wpisem, bez niej zostaje poza budżetem.
+        if (t?.korekta) Object.assign(pola, kategoria_id || pozycza() ? { korekta: null } : { typ: s.rodzaj === 'wydatek' ? 'przelew-wyplyw' : 'przelew-wplyw', filar: null });
         if (s.w) {
           const w = otwarteDlaParagonow().find(x => x.klucz === s.w.klucz);
           if (!w) throw new Error('Ta płatność jest już załatwiona.');

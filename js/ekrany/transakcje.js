@@ -82,7 +82,7 @@ export const ekran = {
       const lista = znalezione();
       if (!lista.length) throw new Error('Nic nie pasuje do tych filtrów.');
       const TYPY = { wydatek: 'Wydatek', przychod: 'Przychód', 'przelew-wyplyw': 'Przelew', 'przelew-wplyw': 'Przelew', 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od kogoś', 'splata-otrzymana': 'Zwrot dla mnie', 'splata-oddana': 'Oddane' };
-      const tresc = transakcjeCsv(lista, { nazwa: (tabela, id) => znajdz(tabela, id)?.nazwa, waluta: t => znajdz('KONTA', t.konto_id)?.waluta || 'PLN', para: t => t.id_pary && druga(t), rodzaj: t => TYPY[t.typ] });
+      const tresc = transakcjeCsv(lista, { nazwa: (tabela, id) => znajdz(tabela, id)?.nazwa, waluta: t => znajdz('KONTA', t.konto_id)?.waluta || 'PLN', para: t => t.id_pary && druga(t), rodzaj: t => t.korekta ? 'Korekta salda' : TYPY[t.typ] });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([tresc], { type: 'text/csv' }));
       a.download = `transakcje-${dzien()}.csv`;

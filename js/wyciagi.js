@@ -159,7 +159,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
     return [...razem.values()].map(l => ({ ...l[0], suma: l.reduce((s, t) => s + kierunek(t.typ) * t.kwota, 0), wpisy: l.map(t => t.id) }));
   };
   const reczne = platnosci(wolne.filter(t => t.konto_id === konto.id));
-  const strony = transakcje.filter(t => czyLiczySie(t) && t.konto_id !== konto.id && t.typ.startsWith('przelew') && !t.id_pary && waluta(t.konto_id) === waluta(konto.id));
+  const strony = transakcje.filter(t => czyLiczySie(t) && t.konto_id !== konto.id && t.typ.startsWith('przelew') && !t.korekta && !t.id_pary && waluta(t.konto_id) === waluta(konto.id));
   const domownicy = osoby.filter(o => o.rola === 'domownik').map(o => uprosc(o.nazwa)).filter(Boolean);
   const gotowka = konta.find(k => !k.ukryte && k.wlasciciel_id === kto && /portfel|gotowk/.test(uprosc(k.nazwa)));
   const klucz = (nazwa, znak) => uprosc(nazwa) + znak, nauka = new Map(), zHistorii = new Map();

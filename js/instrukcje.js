@@ -190,7 +190,7 @@ export const INSTRUKCJE = {
   konta: { tytul: 'Konta', kroki: [
     ['Nowe konto', 'Podaj nazwę, saldo na dziś, walutę i rodzaj.'],
     ['Rodzaj konta', 'Bieżące to pieniądze na co dzień. Krótko-, średnio- i długoterminowe to oszczędności: konto jest wtedy w Oszczędnościach z tym terminem, a nie w „Masz teraz” ani w „Bezpiecznie do wydania”. Rodzaj zmienisz w każdej chwili, wpisy i saldo zostają. OKX i OKX Pay mają osobne zasady, bo ich termin wybierasz dla części pieniędzy.'],
-    ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Najpierw sprawdź, czy nie brakuje wpisu, bo ta poprawka nie tworzy transakcji.'],
+    ['Saldo się nie zgadza', 'Dotknij konta, wpisz prawdziwe saldo i wybierz „Popraw saldo”. Różnica zapisze się w Transakcjach jako „Korekta salda”, poza budżetem. Gdy później przypomnisz sobie, co to było, dotknij jej i wybierz kategorię, a stanie się zwykłym wydatkiem albo przychodem. Anulowanie korekty przywraca poprzednie saldo.'],
     ['Licz do „bezpiecznie do wydania”', 'Przełącza się samo, gdy zmienisz rodzaj konta z bieżącego na oszczędności albo odwrotnie. Możesz je też ustawić osobno, na przykład dla giełdy.'],
     ['Subkonto', 'Dotknij konta, na przykład banku, wpisz nazwę, wybierz rodzaj i „Dodaj subkonto”. Zacznie od zera, a pieniądze przeniesiesz zwykłym przelewem. Wyciąg z banku dalej trafia na konto główne. W OKX jest inaczej: wpisz „Pay”, a dotychczasowe wpisy i saldo zostaną przy OKX Pay, a OKX zacznie od zera jako konto na resztę. Pieniądze między nimi przenosisz zwykłym przelewem. Wydatki kartą dodawaj na OKX Pay.'],
     ['Kolor', 'Każde konto dostaje kolor samo. Dotknij konta, żeby wybrać inny. Zobaczysz go przy dodawaniu wpisu, na liście transakcji i na Starcie.'],

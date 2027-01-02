@@ -60,12 +60,12 @@ export const tagiTxt = t => t.tagi ? t.tagi.split(',').map(n => '#' + n).join(' 
 export function wpis(t, dane, wybrany) {
   const k = znajdz('KATEGORIE', t.kategoria_id), glowna = k?.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
   const konto = znajdz('KONTA', t.konto_id), nazwaKonta = konto?.nazwa || 'Nieznane konto';
-  const para = t.id_pary && druga(t), osoba = znajdz('OSOBY', t.osoba_id), przelew = t.typ.startsWith('przelew'), plus = kierunek(t.typ) > 0;
+  const para = t.id_pary && druga(t), osoba = znajdz('OSOBY', t.osoba_id), przelew = t.typ.startsWith('przelew') && !t.korekta, plus = kierunek(t.typ) > 0;
   const strony = [nazwaKonta, para ? znajdz('KONTA', para.konto_id)?.nazwa : 'inne konto'];
   const opis = przelew ? (plus ? strony.reverse() : strony).join(' → ')
-    : { 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od', 'splata-otrzymana': 'Oddaje', 'splata-oddana': 'Oddane' }[t.typ]?.concat(' ', osoba?.nazwa || '').trim() || k?.nazwa;
+    : t.korekta ? 'Poza budżetem' : { 'pozyczka-udzielona': 'Pożyczka', 'pozyczka-otrzymana': 'Pożyczka od', 'splata-otrzymana': 'Oddaje', 'splata-oddana': 'Oddane' }[t.typ]?.concat(' ', osoba?.nazwa || '').trim() || k?.nazwa;
   const czesc = czescTxt(t);
-  const znak = przelew ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
+  const znak = przelew || t.korekta ? ['przelew', 'cichy'] : t.typ in { wydatek: 1, przychod: 1 } ? [glowna?.ikona, 'k-' + glowna?.grupa] : ['dlon', 'uwaga'];
   return `<button type="button" class="rzad wpis${czyLiczySie(t) ? '' : ' anulowany'}"${wybrany === undefined ? '' : ` aria-pressed="${wybrany}"`}${Object.entries({ ...dane, id: t.id }).map(([n, v]) => ` data-${n}="${esc(v)}"`).join('')}>
     <span class="znak ${esc(znak[1])}">${ikona(wybrany ? 'ptaszek' : znak[0])}</span>
     <span class="opis"><b>${esc(t.nazwa)}</b><small>${opis ? esc(opis) : '<span class="uwaga">Bez kategorii</span>'}${przelew ? '' : ', ' + kropka(konto) + esc(nazwaKonta)}${czesc && ', ' + esc(czesc)}${t.tagi ? ' ' + esc(tagiTxt(t)) : ''}</small></span>

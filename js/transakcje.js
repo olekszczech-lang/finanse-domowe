@@ -83,6 +83,9 @@ export function uzywaneTagi(transakcje, ile = 10) {
 /** Od najnowszych. `dodano` rozstrzyga kolejność w obrębie dnia. */
 export const poKolei = (a, b) => (b.data || '').localeCompare(a.data || '') || (b.dodano || '').localeCompare(a.dodano || '');
 
+/** Wpis „Korekta salda” na różnicę między prawdziwym saldem a obecnym. Typ przelewu bez pary zostawia go poza budżetem, a `korekta` odróżnia od przelewu. */
+export const korektaSalda = (konto_id, roznica, data) => ({ typ: roznica < 0 ? 'przelew-wyplyw' : 'przelew-wplyw', korekta: true, konto_id, kwota: Math.abs(roznica), data, nazwa: 'Korekta salda' });
+
 /** Przelew, kieszonkowe i zakup dziecka to dwa wiersze. Na liście zostaje strona rodzica, a druga tylko wtedy, gdy pierwszej na niej nie ma. */
 export function bezDrugiejStrony(lista) {
   const ranga = t => kierunek(t.typ) > 0 ? 2 : t.typ === 'wydatek' ? 1 : 0, pierwsza = new Map();
