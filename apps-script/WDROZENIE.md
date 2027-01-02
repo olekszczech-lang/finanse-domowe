@@ -94,13 +94,13 @@ Zrób to, gdy Arkusz zniknął albo ktoś go zepsuł. Pomyłkę w pojedynczym wp
 
 ## 9. Paragony i wyciągi z Dysku
 
-Do folderu „Paragony i wyciągi” na Dysku wrzucasz skany paragonów i wyciągi z banków. Panel sam pobiera zdjęcia i PDF-y paragonów, a wyciągi zostawia dla Importu w aplikacji. Ten skrypt co godzinę przenosi zatwierdzone pliki do podfolderów: paragon na przykład do „2027 → 01 styczeń”, a wyciąg do „2027 → 01 styczeń → Erste”. Paragony i screeny płatności OKX mają osobny folder „Dowody krypto”. Decyduje data na paragonie i ostatni dzień wyciągu. Nowe wdrożenie nie jest potrzebne.
+Do folderu „Paragony i wyciągi” na Dysku wrzucasz skany paragonów i wyciągi z banków. Panel sam pobiera zdjęcia i PDF-y paragonów, a wyciągi zostawia dla Importu w aplikacji. Ten skrypt co godzinę przenosi zatwierdzone pliki do podfolderów: fakturę na przykład do „2027 → 01 styczeń → Faktury”, paragon do „2027 → 01 styczeń → Paragony” z nazwą „brak FV, sklep, data”, a wyciąg do „2027 → 01 styczeń → Erste”. Płatności z OKX mają w nazwie „OKX Pay”. Do osobnego folderu „Dowody krypto” trafiają dopiero po kliknięciu w Panelu „Przygotuj dowody krypto”. Decyduje data na paragonie i ostatni dzień wyciągu. Nowe wdrożenie nie jest potrzebne.
 
 1. W Arkuszu wybierz **Rozszerzenia → Apps Script**. Jeśli po lewej jest już plik `Skany`, otwórz go. Jeśli nie, przy napisie **Pliki** kliknij **+ → Skrypt** i nazwij go `Skany`.
 2. Usuń to, co w nim jest, i wklej [Skany.gs](https://raw.githubusercontent.com/olekszczech-lang/finanse-domowe/main/apps-script/Skany.gs). Zapisz (Ctrl+S).
 3. Wybierz funkcję **wlaczOdkladanieSkanow** i kliknij **Uruchom**. W dzienniku pojawi się „Odkładanie skanów włączone”. Kolejne uruchomienie niczego nie dubluje.
 
-Skrypt rusza tylko pliki leżące wprost w tym folderze. Paragon odrzucony w panelu i niezapisany wyciąg zostają na miejscu.
+Gdy podmienisz w Panelu paragon na fakturę albo zmienisz sklep lub datę, skrypt poprawi folder i nazwę. Rusza tylko pliki z folderu „Paragony i wyciągi” i niczego nie usuwa. Paragon odrzucony w panelu i niezapisany wyciąg zostają na miejscu.
 
 ## 10. Wyciągi z Dysku Google
 
