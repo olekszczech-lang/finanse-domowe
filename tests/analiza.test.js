@@ -85,7 +85,7 @@ test('skadPrzelac: bierze tylko wolne pieniądze w tej samej walucie i nie liczy
 test('bilansPlanu: wpływy minus płatności, zaległe wliczone, bez kursu osobno', () => {
   const w = (typ, zostalo, kiedy) => ({ p: { typ }, zostalo, kiedy });
   const lista = [w('wydatek', 30000, '2026-01-01'), w('wydatek', 10000, '2026-01-10'), w('przychod', 15000, '2026-01-05'), w('wydatek', null, '2026-01-10')];
-  assert.deepEqual(bilansPlanu(lista, '2026-01-10', x => x.zostalo), { zaplata: 40000, zaplataPo: 30000, wplywy: 15000, wplywyPo: 15000, bezKursu: 1, bilans: -25000 });
+  assert.deepEqual(bilansPlanu(lista, '2026-01-10', x => x.zostalo), { zaplata: 40000, zaplataPo: 30000, zLimitow: 0, wplywy: 15000, wplywyPo: 15000, bezKursu: 1, bilans: -25000 });
 });
 
 test('planKont: okres razem z zaległymi, obce konta pod pustym kluczem', () => {
