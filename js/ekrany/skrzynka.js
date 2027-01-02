@@ -1,7 +1,7 @@
 // Do zatwierdzenia: paragony i rozliczenie z mamą z panelu. Ten sam formularz dzieli dowolną płatność na części.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { grosze, kwotaTxt, kierunek } from '../pieniadze.js';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden } from '../skrzynka.js';
+import { staleZakupy, wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, sumaCzesci, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden } from '../skrzynka.js';
 import { uprosc, poKolei } from '../transakcje.js';
 import { polaczenie, wywolaj } from '../api.js';
 import * as db from '../db.js';
@@ -55,6 +55,8 @@ export function zdjeciaParagonu(klucz) {
 }
 /** Adres panelu z aparatem, gdy panel choć raz przysłał dane. */
 export const adresPanelu = () => most?.panel;
+/** Ile miesięcznie kosztują stałe zakupy w kategorii, według paragonów w panelu. */
+export const staleWKategorii = id => staleZakupy(most, id, mapa('KATEGORIE'));
 /** Kupno i sprzedaż monet, które panel odczytał ze screenów OKX. */
 export const screenyGieldy = () => most?.dowody || [];
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));

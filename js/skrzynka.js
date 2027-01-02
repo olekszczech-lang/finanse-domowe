@@ -32,10 +32,17 @@ export function wczytajMost(tekst) {
   if (!Array.isArray(m.serie) || m.serie.some(p => typeof p.id !== 'string' || typeof p.nazwa !== 'string' || zlaData(p.termin) || zlaKwota(p.kwota) || !p.kwota || !['wydatek', 'przychod'].includes(p.typ)
     || ![undefined, 'tydzien', 'miesiac', 'rok'].includes(p.powtarzanie) || !liczba(p.co_ile, 99) || !liczba(p.liczba_rat, 999) || (p.koniec !== undefined && zlaData(p.koniec)))) throw new Error('Plik z panelu ma nieprawidłową planowaną płatność.');
   m.dowody = Array.isArray(m.dowody) ? m.dowody.filter(d => !zlaData(d?.data) && typeof d.symbol === 'string') : []; // screeny z giełdy, tylko podpowiedź
+  m.stale = Array.isArray(m.stale) ? m.stale.filter(x => typeof x?.nazwa === 'string' && typeof x.kat === 'string' && !zlaKwota(x.kwota) && x.kwota) : []; // koszty stałych zakupów, tylko podpowiedź
   m.plan ??= [];
   if (!Array.isArray(m.plan) || m.plan.some(g => !/^[\w:.-]{1,70}$/.test(g.id) || typeof g.nazwa !== 'string' || zlaData(g.termin) || zlaKwota(g.kwota) || !g.kwota)) throw new Error('Plik z panelu ma nieprawidłowy koszt auta.');
   if (!/^https:\/\/claude\.ai\//.test(m.panel)) m.panel = null;
   return m;
+}
+
+/** Stałe zakupy z panelu w tej kategorii albo podkategorii (razem z podkategoriami): { kwota na miesiąc, nazwy }. */
+export function staleZakupy(most, kategoria_id, kategorie) {
+  const w = (most?.stale || []).filter(x => { const id = Z_PANELU[x.kat]; return id && (id === kategoria_id || kategorie.get(id)?.rodzic_id === kategoria_id); });
+  return { kwota: w.reduce((s, x) => s + x.kwota, 0), nazwy: w.map(x => x.nazwa) };
 }
 
 /** Auto i czynność z id kosztu, np. filtr oleju w danym aucie. Dokumenty (OC, przegląd) mają na końcu id zamiast daty i nie zastępują się nawzajem. */

@@ -10,6 +10,7 @@ import { ikona } from '../ikony.js';
 import { kontoDomyslne, osobyRozliczen, podkategorie } from './wpisy.js';
 import { otwarte, daneLimitow, pieniadzePodReka } from './planowane.js';
 import { pokaz, nazwaMiesiaca } from './transakcje.js';
+import { staleWKategorii } from './skrzynka.js';
 import { PODZIAL } from './ustawienia.js';
 
 const teraz = () => dzien().slice(0, 7);
@@ -79,12 +80,13 @@ function limityKategorii(k) {
     ${caly && suma ? `<small${suma > caly ? ' class="uwaga"' : ''}>Limity podkategorii dają razem ${kwotaTxt(suma)}${suma > caly ? ', więcej niż limit całej kategorii' : ''}. W Planowanych liczy się limit całej kategorii.</small>` : ''}`;
 }
 function formularzLimitu(k, limit) {
-  const h = historia(teraz(), dane), ile = srednia(k.id, h), stan = stanLimitow(teraz(), dane).find(x => x.k.id === k.id), konta = kontaLimitow();
+  const h = historia(teraz(), dane), ile = srednia(k.id, h), stan = stanLimitow(teraz(), dane).find(x => x.k.id === k.id), konta = kontaLimitow(), stale = staleWKategorii(k.id);
   const konto_id = [limitW(k, teraz(), dane.limity).konto_id, kontoLimitu(k.id)].find(id => konta.some(x => x.id === id));
   return `<form data-akcja="limit" data-id="${esc(k.id)}" novalidate autocomplete="off"><div class="dwa">
       <div><label for="b-limit">Limit na miesiąc: ${esc(k.nazwa)}</label><input id="b-limit" name="${esc('b_limit_' + k.id)}" inputmode="decimal" placeholder="bez limitu" value="${limit ? naTekst(limit) : ''}"></div>
       <div><label for="b-konto">Z którego konta płacisz</label><select id="b-konto" name="b_konto">${konta.map(x => `<option value="${esc(x.id)}"${x.id === konto_id ? ' selected' : ''}>${esc(x.nazwa)}</option>`).join('')}</select></div></div>
       ${h.length ? `<small>Wydane: ${h.map(x => `${esc(nazwaMiesiaca(x.miesiac))} ${kwotaTxt(x.wezly.get(k.id)?.wydane || 0)}`).join(', ')}.</small>` : ''}
+      ${stale.kwota ? `<small>W tym stałe zakupy z Panelu: ok. ${kwotaTxt(stale.kwota)} na miesiąc (${esc(stale.nazwy.join(', '))}).</small>` : ''}
       ${stan?.otwarte ? `<small>Płatności z Planowanych zajmą z tego limitu jeszcze ${kwotaTxt(stan.otwarte)}, więc na zakupy zostaje ${kwotaTxt(stan.zostalo)}.</small>` : ''}
       <div class="obok"><button class="ciemny">Zapisz</button>${ile && ile !== limit ? przycisk(`Ustaw średnią: ${kwotaTxt(ile)}`, { akcja: 'srednia', kwota: ile }) : ''}</div></form>`;
 }
