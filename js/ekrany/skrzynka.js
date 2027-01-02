@@ -93,7 +93,7 @@ function otworz(p, wpis) {
 
 const czesci = () => s.czesci.map(c => ({ ...c, kwota: grosze(c.kwota) ?? 0 }));
 const zostalo = () => s.kwota - sumaCzesci(czesci());
-const stanSumy = () => s.klucz.startsWith('mama:') ? `Przelew do mamy: ${kwotaTxt(-sumaCzesci(czesci()))}` : zostalo() ? `Do rozpisania: ${kwotaTxt(Math.abs(zostalo()))}${zostalo() * s.kwota < 0 ? ' za dużo' : ''}` : 'Suma się zgadza';
+const stanSumy = () => s.klucz.startsWith('mama:') ? `${sumaCzesci(czesci()) > 0 ? 'Mama oddaje' : 'Przelew do mamy'}: ${kwotaTxt(Math.abs(sumaCzesci(czesci())))}` : zostalo() ? `Do rozpisania: ${kwotaTxt(Math.abs(zostalo()))}${zostalo() * s.kwota < 0 ? ' za dużo' : ''}` : 'Suma się zgadza';
 document.addEventListener('input', z => {
   if (s && z.target.name?.startsWith('au_')) s[{ au_kwota: 'kwota', au_termin: 'termin', au_konto: 'konto_id' }[z.target.name]] = z.target.value;
   if (!s || !z.target.closest('#rozpis')) return;
@@ -168,7 +168,7 @@ function wyborPlatnosci(nazwa, etykieta, cel, pasujace) {
 function formularz() {
   const [pierwsza, druga] = naPlatnosci(), nowy = [s.cel, s.druga?.cel].some(c => c?.startsWith('konto:')), inna = podobne().find(t => 'wpis:' + t.id === s.cel);
   return `<form id="rozpis" class="szczegoly" data-akcja="zatwierdz" novalidate autocomplete="off">${zdjeciaParagonu(s.wpis?.platnosc_id || s.klucz)}
-    ${s.brak?.length ? `<p class="uwaga">W Planowanych nie ma niezapłaconej raty: ${esc(s.brak.join(', '))}. Jeśli to rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
+    ${s.brak?.length ? `<p class="uwaga">Bez rat, które są już zapłacone albo których nie ma w Planowanych: ${esc(s.brak.join(', '))}. Zapisze się tylko to, co widać niżej. Jeśli całe rozliczenie jest już zapisane, wybierz „Pomiń”.</p>` : ''}
     ${s.czesci.map(c => `<div class="czesc">${naCo(c)}
       ${opisCzesci(c)}<span aria-hidden="true">${c.znak > 0 ? '+' : '−'}</span><input name="sk_kwota_${c.nr}" inputmode="decimal" aria-label="Kwota" value="${esc(c.kwota)}">
       <button type="button" class="kwadrat" data-akcja="usunCzesc" data-id="${c.nr}" aria-label="Usuń część"${s.czesci.length > 1 ? '' : ' disabled'}>${ikona('krzyzyk', 20)}</button>${s.wybor === c.nr ? przeznaczenie(c) : ''}</div>`).join('')}
@@ -187,7 +187,7 @@ function pozycja(p) {
   const on = s?.klucz === p.klucz, mama = p.rodzaj === 'mama';
   const opis = mama ? 'za ' + nazwaMiesiaca(p.miesiac) + (p.wToku ? ', jeszcze w toku' : '') : dataTxt(p.data) + (pasujacePlatnosci(p, wiersze('TRANSAKCJE'), dzien()).length ? ', płatność już zapisana' : podobnePlatnosci(p, wiersze('TRANSAKCJE')).length ? ', podobna płatność do sprawdzenia' : p.konto_id && znajdz('KONTA', p.konto_id) ? ', ' + znajdz('KONTA', p.konto_id).nazwa : '');
   return `<div class="pozycja"><button type="button" class="rzad" aria-expanded="${on}" data-akcja="otworz" data-id="${esc(p.klucz)}"><span class="znak${mama ? ' uwaga' : ''}">${ikona(mama ? 'dlon' : p.rodzaj === 'wpis' ? 'portfel' : 'paragon')}</span>
-    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(opis)}</small></span><strong>${p.rodzaj === 'wpis' && p.kwota > 0 ? '+' : ''}${kwotaTxt(Math.abs(p.kwota))}</strong>${ikona('dol', 20)}</button>${on ? formularz() : ''}</div>`;
+    <span class="opis"><b>${esc(p.nazwa)}</b><small>${esc(opis)}</small></span><strong>${p.rodzaj !== 'paragon' && p.kwota > 0 ? '+' : ''}${kwotaTxt(Math.abs(p.kwota))}</strong>${ikona('dol', 20)}</button>${on ? formularz() : ''}</div>`;
 }
 
 /** Koszt auta: nowy do planu albo zmieniony w Garażu. */

@@ -149,11 +149,13 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   });
   const rozliczenia = most.mama.filter(r => nowe('mama:' + r.miesiac)).map(r => {
     const zajete = new Set(), brak = [], czesci = [];
+    // Rozliczenie nie sięga po raty z późniejszych miesięcy: te z tego okresu mogą być już zapłacone w Planowanych.
+    const rataZ = (x, rata) => kierunek(x.p.typ) < 0 && x.termin.slice(0, 7) <= r.miesiac && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa));
     let kategoria = '', konto_id = null;
     for (const rata of r.raty) for (let i = 0; i < (rata.ile || 1); i++) {
       if (!rata.kwota) continue;
-      const w = otwarte.find(x => !zajete.has(x.klucz) && kierunek(x.p.typ) < 0 && x.zostalo === rata.kwota && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa)));
-      const znalezione = w ? [w] : podzielona(otwarte.filter(x => !zajete.has(x.klucz) && kierunek(x.p.typ) < 0 && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa))), rata.kwota);
+      const w = otwarte.find(x => !zajete.has(x.klucz) && x.zostalo === rata.kwota && rataZ(x, rata));
+      const znalezione = w ? [w] : podzielona(otwarte.filter(x => !zajete.has(x.klucz) && rataZ(x, rata)), rata.kwota);
       if (!znalezione.length) { brak.push(rata.nazwa); continue; }
       for (const x of znalezione) {
         zajete.add(x.klucz);
@@ -162,6 +164,10 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
         czesci.push({ co: 'plan:' + x.klucz, znak: -1, kwota: x.zostalo, opis: '' });
       }
     }
+    // Bez niezapłaconych rat kategoria i konto są takie, jak przy ostatnio zapłaconych.
+    const zaplacone = brak.length ? transakcje.filter(t => czyLiczySie(t) && t.planowana_id && kierunek(t.typ) < 0 && r.raty.some(n => uprosc(t.nazwa).includes(uprosc(n.nazwa)))).sort(poKolei) : [];
+    kategoria ||= zaplacone.find(t => t.kategoria_id)?.kategoria_id || '';
+    konto_id ||= zaplacone[0]?.konto_id || null;
     // Zwrot VAT zmniejsza koszt rat, więc ma ich kategorię.
     if (r.vat) czesci.push({ co: kategoria, znak: 1, kwota: r.vat, opis: 'VAT z faktur' });
     if (r.zakupy) czesci.push({ co: mama ? 'osoba:' + mama.id : '', znak: 1, kwota: r.zakupy, opis: 'Zakupy dla mamy' });

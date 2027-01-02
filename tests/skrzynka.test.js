@@ -113,6 +113,19 @@ test('mama: raty z planu minus VAT i zakupy, jeden przelew zamyka obie raty', ()
   assert.deepEqual(doZatwierdzenia(most, dane([], []))[0].brak, ['Auto', 'Auto', 'Remont', 'Remont'], 'raty już zapłacone');
 });
 
+test('mama: raty zapłacone wcześniej w Planowanych nie zabierają następnych miesięcy', () => {
+  const plan = [{ id: 'a', nazwa: 'Rata auto', typ: 'wydatek', kwota: 80000, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e', kategoria_id: 'raty' }], otwarte = t => wystapienia(plan, [], t, '2026-04-30').filter(w => w.otwarte);
+  const most = wczytajMost(plik({ paragony: [], mama: [{ miesiac: '2026-02', stan: 'wyslane', raty: [{ nazwa: 'Auto', kwota: 80000, ile: 2 }], vat: 3000, zakupy: 0 }] }));
+  const zaplata = termin => ({ id: termin, nazwa: 'Rata auto', typ: 'wydatek', kwota: 80000, konto_id: 'g', kategoria_id: 'raty', data: '2026-03-02', status: 'zapisana', planowana_id: 'a', planowany_termin: termin });
+  const wynik = t => doZatwierdzenia(most, dane(t, otwarte(t)))[0];
+  const obie = [zaplata('2026-01-15'), zaplata('2026-02-15')], r = wynik(obie);
+  assert.deepEqual([r.kwota, r.konto_id, r.czesci.map(c => c.co), r.brak.length], [3000, 'g', ['raty'], 2], 'zostaje sam VAT');
+  const po = zapisane(rozpisz(r, { konto_id: 'g', data: '2026-03-02' }, otwarte(obie)), obie);
+  assert.equal(suma(po), -157000);
+  assert.deepEqual(otwarte(po).map(w => w.termin), ['2026-03-15', '2026-04-15'], 'następne raty dalej czekają');
+  assert.deepEqual(wynik([zaplata('2026-01-15')]).czesci.map(c => c.co), ['plan:a:2026-02-15', 'raty'], 'jedna zapłacona, druga w rozliczeniu');
+});
+
 test('mama: zwrot VAT ma termin raty ze swojego miesiąca i znika po rozliczeniu', () => {
   const plan = [{ id: 'a', nazwa: 'Rata auto', typ: 'wydatek', kwota: 80000, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id: 'e' }], otwarte = wystapienia(plan, [], [], '2026-02-28').filter(w => w.otwarte);
   const m = (miesiac, stan, vat) => ({ miesiac, stan, raty: [{ nazwa: 'Auto', kwota: 80000, ile: 1 }], vat, zakupy: 0 });
