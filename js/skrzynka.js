@@ -1,7 +1,7 @@
 // Paragony i rozliczenie z mamą z panelu oraz podział jednej płatności na części. Bez DOM i bazy.
 import { kierunek, czyLiczySie, kwotaTxt, zakupDziecka, TYPY, FILARY } from './pieniadze.js';
 import { ileDni } from './planowane.js';
-import { podpowiedz, uprosc, poKolei, kaucja } from './transakcje.js';
+import { podpowiedz, uprosc, poKolei, kaucja, tagZNazwy, TAG_KAUCJI } from './transakcje.js';
 import { rodzajWpisu } from './wyciagi.js';
 import { splataZakupu } from './odroczone.js';
 
@@ -103,7 +103,7 @@ export const sumaCzesci = czesci => czesci.reduce((s, c) => s + c.znak * c.kwota
 function polacz(czesci, kwota) {
   const m = new Map();
   for (const c of czesci) {
-    const klucz = c.znak + c.co, byla = m.get(klucz);
+    const klucz = c.znak + c.co + (c.pola?.tagi || ''), byla = m.get(klucz);
     if (byla) { byla.kwota += c.kwota; byla.opis = [byla.opis, c.opis].filter(Boolean).join(', '); } else m.set(klucz, { ...c });
   }
   const lista = [...m.values()].filter(c => c.kwota).sort((a, b) => b.kwota - a.kwota), roznica = kwota + sumaCzesci(lista);
@@ -129,14 +129,15 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
   const czekajace = most.paragony.filter(p => p.kwota && nowe('paragon:' + p.id)), wybrane = new Map(czekajace.filter(p => p.transakcja).map(p => [p.transakcja, 'paragon:' + p.id]));
   const paragony = czekajace.map(p => {
     const zgadnij = opis => podpowiedz(p.sklep, 'wydatek', transakcje, kategorie) || podpowiedz(opis, 'wydatek', [], kategorie) || '';
-    const co = c => c.kat === 'kaucja' && c.co !== 'dziecko' ? kaucja(c.zwrot ? 1 : -1, kategorie) || '' : planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
+    const zKaucja = c => c.kat === 'kaucja' && c.co !== 'dziecko';
+    const co = c => zKaucja(c) ? kaucja(c.zwrot ? 1 : -1, kategorie) || '' : planAuta(c.plan, p.data, otwarte) ? 'plan:' + planAuta(c.plan, p.data, otwarte).klucz : c.co === 'dziecko' ? (osoby.some(o => o.id === c.kat && o.rola === 'dziecko') ? 'osoba:' + c.kat : '') : c.co === 'mama' && mama ? 'osoba:' + mama.id : kategorie.has(Z_PANELU[c.co === 'auto' ? 'auto' : c.kat]) ? Z_PANELU[c.co === 'auto' ? 'auto' : c.kat] : zgadnij(c.opis);
     return { klucz: 'paragon:' + p.id, rodzaj: 'paragon', nazwa: p.sklep || 'Paragon', data: p.data, konto_id: typeof p.konto === 'string' ? p.konto : null, kwota: -p.kwota,
-      czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: c.zwrot === true ? 1 : -1, kwota: c.kwota, opis: String(c.opis || '') })), p.kwota) };
+      czesci: polacz(p.czesci.map(c => ({ co: co(c), znak: c.zwrot === true ? 1 : -1, kwota: c.kwota, opis: String(c.opis || ''), ...(zKaucja(c) && { pola: { tagi: TAG_KAUCJI } }) })), p.kwota) };
   });
   const wpisy = most.wpisy.filter(w => nowe('wpis:' + w.id)).map(w => {
     const znak = kierunek(w.typ), zwykly = w.typ === 'wydatek' || w.typ === 'przychod', tekst = k => typeof w[k] === 'string' ? w[k].trim().slice(0, 200) : '';
     // Tylko to, czego nie mówi samo `co`.
-    const pola = { typ: w.typ, ...(w.typ === 'pozyczka-udzielona' && kategorie.has(w.kategoria_id) && { kategoria_id: w.kategoria_id }), ...(tekst('tagi') && { tagi: tekst('tagi') }), ...(w.typ === 'wydatek' && Object.hasOwn(FILARY, w.filar) && { filar: w.filar }), ...(w.typ === 'wydatek' && tekst('cel_id') && { cel_id: tekst('cel_id') }) };
+    const pola = { typ: w.typ, ...(w.typ === 'pozyczka-udzielona' && kategorie.has(w.kategoria_id) && { kategoria_id: w.kategoria_id }), ...((tekst('tagi') || zwykly && tagZNazwy(w.nazwa)) && { tagi: tekst('tagi') || tagZNazwy(w.nazwa) }), ...(w.typ === 'wydatek' && Object.hasOwn(FILARY, w.filar) && { filar: w.filar }), ...(w.typ === 'wydatek' && tekst('cel_id') && { cel_id: tekst('cel_id') }) };
     let co = '', nowaOsoba;
     if (zwykly) co = kategorie.has(w.kategoria_id) ? w.kategoria_id : podpowiedz(w.nazwa, w.typ, transakcje, kategorie) || '';
     else {
@@ -192,7 +193,7 @@ export function podobnePlatnosci(p, transakcje) {
 /** Części z sumą równą kwocie z banku. Wielokrotność 50 gr wygląda na kaucję. Inną różnicę bierze największy własny wydatek, a dopiero bez niego cudzy. */
 export function doKwotyBanku(czesci, kwota, kategorie) {
   const roznica = kwota + sumaCzesci(czesci), obca = c => c.co.startsWith('osoba:'), znak = -Math.sign(roznica), co = roznica % 50 === 0 && kaucja(znak, kategorie);
-  if (co) return [...czesci, { co, znak, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem' }];
+  if (co) return [...czesci, { co, znak, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem', pola: { tagi: TAG_KAUCJI } }];
   const cel = czesci.filter(c => c.znak < 0 && c.kwota + roznica > 0).sort((a, b) => obca(a) - obca(b) || b.kwota - a.kwota)[0];
   return czesci.map(c => c === cel ? { ...c, kwota: c.kwota + roznica, opis: [`różnica z bankiem ${kwotaTxt(Math.abs(roznica))}`, c.opis].filter(Boolean).join(', ') } : c);
 }

@@ -1,7 +1,7 @@
 // Formularz wpisu i planowanej płatności: dodawanie z klawiaturą kwoty i edycja.
 import { wiersze, znajdz, mapa, zapisz, kontaAktywne, kto } from '../dane.js';
 import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from '../pieniadze.js';
-import { podpowiedz, podpowiedziNazw, wczesniejszeKategorie, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi, resztaPlatnosci } from '../transakcje.js';
+import { podpowiedz, podpowiedziNazw, wczesniejszeKategorie, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi, tagZNazwy, resztaPlatnosci } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
 import { dodajDni, czyWplyw } from '../planowane.js';
@@ -181,7 +181,7 @@ function wiecej() {
     <label for="d-opis">Notatka</label><input id="d-opis" name="d_opis" maxlength="500" value="${esc(s.opis)}"></div>`;
 }
 /** Pola niekonieczne. Pusty tylko wtedy, gdy przy edycji trzeba coś wyczyścić. */
-const dodatki = t => Object.fromEntries(Object.entries({ cel_id: zCelem() ? s.cel_id : null, tagi: czytajTagi(s.tagi), opis: s.opis.trim() || null }).filter(([k, v]) => v || t?.[k]));
+const dodatki = t => Object.fromEntries(Object.entries({ cel_id: zCelem() ? s.cel_id : null, tagi: czytajTagi(s.tagi) || (t ? null : tagZNazwy(s.nazwa)), opis: s.opis.trim() || null }).filter(([k, v]) => v || t?.[k]));
 
 const KLAWISZE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
 function klawisz(k) {

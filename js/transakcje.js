@@ -5,9 +5,16 @@ import { ileDni, dodajDni } from './planowane.js';
 export const uprosc = t => String(t ?? '').toLowerCase().replaceAll('ł', 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
 const slowa = t => uprosc(t).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Podkategorie na kaucję za butelki, zapłaconą i oddaną. Zakłada je `zalozKaucje`. */
-export const KAUCJE = [{ id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze', nazwa: 'Kaucje' }, { id: 'kat-inny-dochod-zwrot-za-kaucje', rodzic_id: 'kat-inny-dochod', nazwa: 'Zwrot za kaucje' }];
-export const czyKaucja = id => KAUCJE.some(k => k.id === id);
+/** Podkategorie na kaucję za butelki, zapłaconą i oddaną. Zakłada je `zalozKaucje`, a zwrotu szuka po nazwie, bo można go założyć samemu. */
+export const KAUCJE = [{ id: 'kat-spozywcze-kaucje', rodzic_id: 'kat-spozywcze', nazwa: 'Kaucje' }, { id: 'kat-inny-dochod-zwrot-za-zakupy', rodzic_id: 'kat-inny-dochod', nazwa: 'Zwrot za zakupy' }];
+export const TAG_KAUCJI = 'kaucja';
+/** Kategoria zwrotów: najpierw dokładna nazwa, potem np. „Zwrot za zakupy/pożyczki”. */
+export const kategoriaZwrotu = lista => {
+  const nazwa = uprosc(KAUCJE[1].nazwa);
+  return lista.find(k => uprosc(k.nazwa) === nazwa) || lista.find(k => uprosc(k.nazwa).startsWith(nazwa));
+};
+/** Wpis z kaucją. Kategoria „Zwrot za kaucje” jest z wersji przed 0.58.3. */
+export const czyKaucja = t => [KAUCJE[0].id, 'kat-inny-dochod-zwrot-za-kaucje'].includes(t.kategoria_id) || !!t.tagi?.split(',').includes(TAG_KAUCJI) || t.typ === 'przychod' && !!tagZNazwy(t.nazwa);
 // id kategorii z pliku startowego → początki słów. Krótkie słowa (do 4 liter) muszą pasować w całości.
 const SLOWNIK = {
   [KAUCJE[0].id]: 'kaucj',
@@ -45,7 +52,7 @@ function widoczna(id, rodzaj, kategorie) {
 /** Kategorie używane dotąd z tą nazwą, od ostatnio wybranej. Kaucja to dodatek do zakupów, więc nie jest kategorią sklepu. */
 export function wczesniejszeKategorie(nazwa, rodzaj, transakcje, kategorie) {
   const cel = uprosc(nazwa);
-  return !cel ? [] : [...new Set(transakcje.filter(t => t.kategoria_id && !czyKaucja(t.kategoria_id) && czyLiczySie(t) && uprosc(t.nazwa) === cel).sort(poKolei).map(t => widoczna(t.kategoria_id, rodzaj, kategorie)).filter(Boolean))];
+  return !cel ? [] : [...new Set(transakcje.filter(t => t.kategoria_id && !czyKaucja(t) && czyLiczySie(t) && uprosc(t.nazwa) === cel).sort(poKolei).map(t => widoczna(t.kategoria_id, rodzaj, kategorie)).filter(Boolean))];
 }
 
 /** Id kategorii dla nazwy albo null. Najpierw to, co ostatnio wybrano dla tej nazwy, potem słownik i nazwy kategorii. */
@@ -54,8 +61,11 @@ export function podpowiedz(nazwa, rodzaj, transakcje, kategorie) {
   if (!sl.length) return null;
   const [ostatnia] = wczesniejszeKategorie(nazwa, rodzaj, transakcje, kategorie);
   if (ostatnia) return ostatnia;
-  for (const [id, wzory] of Object.entries(SLOWNIK))
-    if (mozna(id) && wzory.split(' ').some(w => sl.some(s => pasuje(s, w)))) return mozna(id);
+  for (const [klucz, wzory] of Object.entries(SLOWNIK)) {
+    if (!wzory.split(' ').some(w => sl.some(s => pasuje(s, w)))) continue;
+    const id = klucz === KAUCJE[1].id ? kategoriaZwrotu([...kategorie.values()].filter(k => mozna(k.id) === k.id))?.id : klucz;
+    if (mozna(id)) return mozna(id);
+  }
   for (const k of kategorie.values())
     if (mozna(k.id) && slowa(k.nazwa).some(w => w.length > 3 && sl.includes(w))) return mozna(k.id);
   return null;
@@ -162,3 +172,5 @@ export function pozaWyciagiem(t, transakcje) {
 
 /** Kategoria kaucji: zapłacona to koszt, oddana w sklepie to wpływ. */
 export const kaucja = (znak, kategorie) => podpowiedz('kaucja', znak < 0 ? 'wydatek' : 'przychod', [], kategorie);
+/** Tag wpisu o nazwie „Kaucja” albo „Butelkomat”, a dla innych null. */
+export const tagZNazwy = nazwa => slowa(nazwa).some(s => SLOWNIK[KAUCJE[1].id].split(' ').some(w => pasuje(s, w))) ? TAG_KAUCJI : null;

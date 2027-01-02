@@ -1,7 +1,7 @@
 // Wyciągi z banków: odczyt pliku, rozpoznanie operacji i zmiany do zapisania. Bez DOM i bez bazy.
 import { pasujeDoRaty, splata, splataZakupu } from './odroczone.js';
 import { grosze, kierunek, czyLiczySie, przelew } from './pieniadze.js';
-import { podpowiedz, uprosc, poKolei, czyKaucja, kaucja } from './transakcje.js';
+import { podpowiedz, uprosc, poKolei, czyKaucja, kaucja, TAG_KAUCJI } from './transakcje.js';
 import { czyWplyw, ileDni, dodajDni } from './planowane.js';
 
 export function csv(tekst) {
@@ -166,7 +166,7 @@ export function dopasuj(wyciag, konto, { transakcje, konta, osoby, kategorie, ot
   for (const t of [...transakcje].filter(czyLiczySie).sort(poKolei)) {
     const k = klucz(t.nazwa, kierunek(t.typ));
     if (t.odcisk && !nauka.has(k) && !t.planowana_id && !t.platnosc_id && !(t.id_pary && t.osoba_id)) nauka.set(k, t);
-    if (!t.kategoria_id || czyKaucja(t.kategoria_id)) continue;
+    if (!t.kategoria_id || czyKaucja(t)) continue;
     // Najczęstsza kategoria, bo jeden batonik nie robi z marketu sklepu ze słodyczami.
     const h = zHistorii.get(k) || zHistorii.set(k, { razy: new Map(), t }).get(k), razy = (h.razy.get(t.kategoria_id) || 0) + 1;
     h.razy.set(t.kategoria_id, razy);
@@ -296,7 +296,7 @@ export function doZapisu(pozycje, konto_id, otwarte, transakcje = new Map(), kat
       if (kategoria_id) {
         const { data, nazwa } = p.podobny, platnosc_id = p.podobny.platnosc_id || 'podzial:' + id;
         wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, platnosc_id }));
-        return nowy({ id: crypto.randomUUID(), typ: znak < 0 ? 'wydatek' : 'przychod', kategoria_id, konto_id, data, nazwa, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem', platnosc_id, odcisk: p.odcisk, dodano: new Date(teraz - i).toISOString() });
+        return nowy({ id: crypto.randomUUID(), typ: znak < 0 ? 'wydatek' : 'przychod', kategoria_id, konto_id, data, nazwa, kwota: Math.abs(roznica), opis: 'Kaucja, różnica z bankiem', tagi: TAG_KAUCJI, platnosc_id, odcisk: p.odcisk, dodano: new Date(teraz - i).toISOString() });
       }
       return wpisy.forEach(w => popraw(w, { odcisk: p.odcisk, konto_id, ...(splataZakupu(p, p.podobny.data) ? { data: p.data } : {}), ...(roznica && w === czesci[0].id ? { kwota: czesci[0].kwota + roznica } : {}) }));
     }
