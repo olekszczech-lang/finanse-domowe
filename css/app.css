@@ -58,7 +58,7 @@ input[readonly]{background:none;padding:0}
 .kwadrat{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}
 .link{display:flex;align-items:center;min-height:44px;font-weight:600;color:var(--akcent);cursor:pointer;text-align:left;position:relative}
 .link:focus-within{outline:2px solid var(--akcent);border-radius:8px}
-.tylko-czytnik{position:absolute;width:1px;height:1px;opacity:0;padding:0}
+.tylko-czytnik{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;padding:0}
 .wybor,.etykietki{display:flex;flex-wrap:wrap;gap:8px}
 .wybor button,.wybor a{height:44px;padding:0 14px;background:var(--pole);font-size:14px;font-weight:600}
 .wybor a{display:flex;align-items:center;border-radius:14px;color:inherit;text-decoration:none}
@@ -118,6 +118,10 @@ small .kropka{width:8px;height:8px;margin-right:4px}
 .d-kwota{position:relative}
 .d-kwota a,.d-kwota .pytajnik{position:absolute;right:0;align-self:center}
 .d-kwota .pytajnik{left:0;right:auto}
+.d-kwota .d-mow{position:absolute;left:44px;align-self:center;color:var(--akcent)}
+/* Przy wpisanej kwocie mikrofon zasłaniałby cyfry. */
+.d-kwota input:not(:placeholder-shown)~.d-mow{display:none}
+#d-glos{padding:12px 14px;gap:6px}
 .d-gora h1{margin-right:10px}
 .d-kwota input{height:64px;width:7ch;padding:0;background:none;text-align:right;font-size:52px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 @supports(field-sizing:content){.d-kwota input{field-sizing:content;width:auto;min-width:1ch}}
@@ -200,6 +204,14 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
 .i-tresc{overflow-y:auto;padding:4px 20px 22px;display:flex;flex-direction:column;gap:16px}
 .i-tresc h3{margin:0 0 2px;font-size:15px;font-weight:700}
 .i-tresc p{color:var(--etykieta)}
+.gl-tresc{overflow-y:auto;padding:8px 20px 20px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.gl-tresc form{width:100%;display:flex;gap:8px}
+.gl-mikrofon{width:112px;height:112px;border-radius:56px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--guzik);color:var(--akcent)}
+.gl-mikrofon[hidden]{display:none}
+.gl-mikrofon.slucha{background:var(--akcent);color:var(--na-akcencie)}
+@media(prefers-reduced-motion:no-preference){.gl-mikrofon.slucha{animation:slucha 1.4s ease-in-out infinite}}
+@keyframes slucha{50%{box-shadow:0 0 0 12px color-mix(in srgb,var(--akcent) 25%,transparent)}}
+.gl-pomoc{display:flex;align-items:center;gap:6px;text-align:left}
 
 .zg-tresc{white-space:pre-wrap}
 .zg-akcje{padding-bottom:12px}

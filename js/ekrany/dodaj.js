@@ -11,6 +11,8 @@ import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeria
 import { splatyOdroczone, otwarteDlaParagonow, wplata, zwrotyVat, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel, zdjeciaParagonu } from './skrzynka.js';
+import { rozpoznaj } from '../glos.js';
+import { sluchaj, zapiszGlosowke } from './glos.js';
 import { kontoDomyslne, osobyRozliczen, osobaZImienia, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt, uwagaWyciagu } from './wpisy.js';
 
 // Pożyczył i Winien razem z kierunkiem pieniędzy dają cztery typy z pieniadze.js.
@@ -24,6 +26,7 @@ const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
 const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac', co_ile: '1', konczy: '', razy: '', koniec: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', fraza: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null, w: null, calosc: false }); // w: termin z planu, który ten wpis zamyka
 let s = pusty(), edytowany = null, skad = '#start';
 let seria = null; // seria z planu { p, jak, w, nastepny, tryb, kwota }; `p` bez id to nowa z powiązaniem, np. kieszonkowe
+let glos = null; // wpis powiedziany: { id, tekst, w: co rozpoznano, zapisana: czy jest już w GLOSOWKI }
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
 
 export function edytuj(id) {
@@ -58,7 +61,8 @@ export function nowaWPlanie(pola = {}, powiazania) {
 /** Kieszonkowe, spłata Allegro Pay i rata kredytu: rodzaju ani osoby nie wolno zmienić. */
 const powiazana = () => !!seria && ['konto_dziecka_id', 'konto_do_id', 'kredyt_id'].some(k => seria.p[k]);
 
-const zKonta = () => s.konto_id || kontoDomyslne();
+// Powiedziany przelew bez konta źródłowego nie zgaduje go, bo łatwo to przeoczyć.
+const zKonta = () => s.konto_id || (glos && s.rodzaj === 'przelew' ? null : kontoDomyslne());
 const kategoria = () => s.reczna ? s.kategoria_id : podpowiedz(s.nazwa, s.rodzaj, wiersze('TRANSAKCJE'), mapa('KATEGORIE'));
 const planuje = () => PLANOWANE.includes(s.tryb) && s.rodzaj !== 'przelew';
 const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
@@ -79,6 +83,55 @@ function konta(akcja, wybrane, opis) {
   return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa, klasaKonta(k)]), wybrane, { akcja }, opis));
 }
 
+/** Czego brakuje w powiedzianym wpisie. Bez tego się nie zapisze. */
+const brakuje = () => [!(grosze(s.kwota) > 0) && 'kwota', s.rodzaj === 'przelew' && !s.konto_id && 'konto, z którego idą pieniądze', s.rodzaj === 'przelew' && !s.na_id && 'konto, na które idą pieniądze',
+  pozycza() && !(s.osoba_id === NOWA ? s.nowa.trim() : s.osoba_id) && 'osoba', s.rodzaj !== 'przelew' && zKategoria() && !kategoria() && (kategoriaWymagana() || !s.reczna) && 'kategoria'].filter(Boolean);
+function glosHtml() {
+  const brak = brakuje(), domyslne = s.rodzaj !== 'przelew' && !glos.w.konto_id && !s.kontoReczne && znajdz('KONTA', zKonta())?.nazwa;
+  return `<p>„${esc(glos.tekst)}”</p>${glos.w.uwagi.map(u => `<p class="uwaga">${esc(u)}</p>`).join('')}
+    ${brak.length ? `<p class="uwaga">Brakuje: ${esc(brak.join('; '))}.</p>` : '<p class="k-majatek">Jest wszystko, co potrzebne. Sprawdź i zapisz.</p>'}
+    ${domyslne ? `<small>W zdaniu nie było konta. Wybrane: ${esc(domyslne)}.</small>` : ''}
+    <div class="obok">${przycisk('Dopowiedz', { akcja: 'dopowiedz' })}${przycisk('Od nowa', { akcja: 'glos' })}</div>`;
+}
+const odswiezGlos = () => { const el = document.getElementById('d-glos'); if (el) el.innerHTML = glosHtml(); };
+/** Wypełnia formularz zdaniem. Dopowiedzenie zmienia tylko to, co wniosło, więc ręczne poprawki zostają. */
+async function zGlosu(tekst) {
+  const { uwagi, waluta: obca, ...w } = rozpoznaj(tekst, { konta: kontaAktywne(), osoby: wiersze('OSOBY'), transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), dzis: dzien() });
+  if (w.kwota) w.kwota = naTekst(grosze(w.kwota));
+  w.data ||= '';
+  document.getElementById('komunikat').hidden = true; // stare „Brakuje…” zasłaniałoby zdanie
+  const bylo = glos, zmienione = Object.fromEntries(Object.entries(w).filter(([k, v]) => !bylo || bylo.w[k] !== v));
+  if (!bylo) s = pusty();
+  Object.assign(s, zmienione, zmienione.kategoria_id ? { reczna: true } : {});
+  glos = { id: bylo?.id || crypto.randomUUID(), tekst, w: { ...w, uwagi }, zapisana: bylo?.zapisana };
+  // Konto jak przy wyborze nazwy z listy: to z ostatniego razu.
+  if (!s.konto_id && s.rodzaj !== 'przelew' && s.nazwa) s.konto_id = wiersze('TRANSAKCJE').filter(t => t.typ === typ() && czyLiczySie(t) && uprosc(t.nazwa) === uprosc(s.nazwa) && kontaAktywne().some(k => k.id === t.konto_id)).sort(poKolei)[0]?.konto_id || null;
+  if (obca && obca !== waluta(zKonta())) {
+    uwagi.push(`Kwota była w ${obca}, a konto ma walutę ${waluta(zKonta())}. Wpisz kwotę w walucie konta.`);
+    s.kwota = glos.w.kwota = '';
+  }
+  for (const k of ['nazwa', 'kwota', 'data']) { const pole = document.querySelector(`#dodaj [name=d_${k}]`); if (pole && k in zmienione) pole.value = s[k] || (k === 'data' ? dzien() : ''); }
+  dispatchEvent(new Event('odrysuj'));
+  const brak = [...uwagi, ...brakuje().map(b => 'brakuje: ' + b)];
+  if (brak.length) await zglosGlos('niepelne', brak.join(' | '));
+}
+const POLA_GLOSU = ['rodzaj', 'tryb', 'kwota', 'nazwa', 'data', 'konto_id', 'na_id', 'kategoria_id', 'osoba_id'];
+const wybrane = zrodlo => Object.fromEntries(POLA_GLOSU.filter(k => zrodlo[k]).map(k => [k, zrodlo[k]]));
+async function zglosGlos(powod, braki, zapisano) {
+  const g = glos;
+  g.zapisana = true;
+  const konto_id = s.konto_id || kontoDomyslne();
+  await zapiszGlosowke(g.id, { ...(konto_id ? { konto_id } : {}), tekst: g.tekst, powod, rozpoznano: JSON.stringify(wybrane(g.w)), ...(braki ? { brakuje: braki } : {}), ...(zapisano ? { zapisano: JSON.stringify(zapisano) } : {}) });
+}
+/** Po zapisie porównuje zdanie z tym, co naprawdę zapisano. Różnica to materiał do poprawy rozpoznawania. */
+async function rozliczGlos() {
+  const naprawde = wybrane({ ...s, kategoria_id: s.rodzaj === 'przelew' ? null : kategoria(), konto_id: zKonta(), data: s.data || dzien(), kwota: naTekst(grosze(s.kwota)) });
+  const w = wybrane(glos.w), inne = POLA_GLOSU.filter(k => w[k] && w[k] !== naprawde[k] || k === 'nazwa' && !w[k] && naprawde[k]);
+  if (inne.length || glos.zapisana) await zglosGlos(inne.length ? 'poprawione' : 'niepelne', inne.length && !glos.zapisana ? 'zmienione: ' + inne.join(', ') : '', naprawde);
+  glos = null;
+}
+const porzucGlos = () => { if (glos) { zglosGlos('porzucone').catch(e => console.warn(e)); glos = null; } };
+
 /** Nowy wpis może od razu zamknąć termin z planu, także zaległy. */
 function zPlanu() {
   if (edytowany || seria || s.tryb !== 'domyslny' || s.rodzaj === 'przelew') return '';
@@ -93,7 +146,7 @@ const caloscTerminu = () => s.w ? przelacznik('Mniejsza kwota też zamyka ten te
 /** Pod nazwą: przed pisaniem częste zakupy, potem nazwy z przeszłych wpisów. `fraza` to tylko to, co wpisano, więc wybór nie zmienia listy. */
 const nowyWydatek = () => s.rodzaj === 'wydatek' && s.tryb === 'domyslny' && !edytowany;
 const typyNazw = () => s.rodzaj === 'przelew' ? ['przelew-wyplyw'] : typ() === 'pozyczka-udzielona' ? ['wydatek', typ()] : [typ()];
-const nazwy = () => s.fraza.trim() ? podpowiedziNazw(s.fraza, typyNazw(), wiersze('TRANSAKCJE')) : nowyWydatek() ? czeste(wiersze('TRANSAKCJE'), dzien(-90)) : [];
+const nazwy = () => s.fraza.trim() ? podpowiedziNazw(s.fraza, typyNazw(), wiersze('TRANSAKCJE')) : nowyWydatek() && !glos ? czeste(wiersze('TRANSAKCJE'), dzien(-90)) : [];
 const paskiNazw = () => { const l = nazwy(); return l.length ? wybor(l.map(c => [c.nazwa, c.nazwa]), s.nazwa, { akcja: 'nazwa' }, s.fraza.trim() ? 'Nazwy z przeszłych wpisów' : 'Częste zakupy') : ''; };
 
 const wczesniejsze = () => wczesniejszeKategorie(s.nazwa, s.rodzaj, wiersze('TRANSAKCJE'), mapa('KATEGORIE'));
@@ -187,12 +240,13 @@ const KLAWISZE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
 function klawisz(k) {
   const pole = document.getElementById('d-kwota');
   if (pole.disabled) return;
-  // Przy edycji i kwocie z planu pierwsza cyfra zaczyna kwotę od nowa.
-  let v = k !== '⌫' && (edytowany || seria?.kwota || s.w) && s.kwota === (seria?.kwota ?? naTekst(s.w ? s.w.zostalo : edytowany.t.kwota)) ? '' : s.kwota;
+  // Przy edycji, kwocie z planu i powiedzianej pierwsza cyfra zaczyna kwotę od nowa.
+  let v = k !== '⌫' && (edytowany || seria?.kwota || s.w || glos?.w.kwota) && s.kwota === (seria?.kwota ?? (s.w ? naTekst(s.w.zostalo) : edytowany ? naTekst(edytowany.t.kwota) : glos.w.kwota)) ? '' : s.kwota;
   if (k === '⌫') v = v.slice(0, -1);
   else if (k === ',') v = v.includes(',') ? v : (v || '0') + ',';
   else if (!/,\d\d$/.test(v) && v.length < 9) v = v === '0' ? k : v + k;
   pole.value = s.kwota = v;
+  odswiezGlos();
 }
 // Klawisze i pisanie nie przerysowują ekranu: przy szybkim stukaniu ginęłyby dotknięcia, a na telefonie klawiatura.
 document.addEventListener('click', z => { const k = z.target.closest('#dodaj [data-klawisz]'); if (k) klawisz(k.dataset.klawisz); });
@@ -203,20 +257,23 @@ document.addEventListener('input', z => {
   if (!['d_nazwa', 'd_nowa', 'd_data'].includes(z.target.name) || s.rodzaj === 'przelew') return;
   if (z.target.name === 'd_nazwa' && zKategoria()) document.getElementById('d-kategorie').innerHTML = kategorie();
   document.getElementById('d-razem').textContent = podsumowanie();
+  odswiezGlos();
 });
-/** Skróty z ikony aplikacji (manifest): #nowy-wydatek, #nowy-przychod i #nowy-przelew otwierają czysty formularz. */
-const SKROT = /^#nowy-(wydatek|przychod|przelew)$/;
+/** Skróty z ikony aplikacji (manifest): #nowy-wydatek, #nowy-przychod i #nowy-przelew otwierają czysty formularz, a #nowy-glos także nagrywanie. */
+const SKROT = /^#nowy-(wydatek|przychod|przelew|glos)$/;
+let nagraj = false; // otworzyć nagrywanie, gdy formularz już będzie na ekranie
 function zeSkrotu() {
   const rodzaj = SKROT.exec(location.hash)?.[1];
-  if (rodzaj) { s = { ...pusty(), rodzaj }; location.replace('#dodaj'); }
+  if (rodzaj) { s = { ...pusty(), ...(rodzaj === 'glos' ? {} : { rodzaj }) }; nagraj = rodzaj === 'glos'; location.replace('#dodaj'); }
 }
 addEventListener('hashchange', z => {
   if (location.hash === '#dodaj') {
     const stad = new URL(z.oldURL).hash;
     skad = !stad || SKROT.test(stad) ? '#start' : stad;
     document.getElementById('komunikat').hidden = true; // zasłaniałby przyciski formularza
+    if (nagraj) { nagraj = false; setTimeout(() => sluchaj(zGlosu)); } // po innych hashchange, które zamykają okna
   }
-  else { s = pusty(); edytowany = seria = null; zeSkrotu(); }
+  else { porzucGlos(); s = pusty(); edytowany = seria = null; zeSkrotu(); }
 });
 zeSkrotu();
 const zamknij = () => location.replace(skad === '#dodaj' ? '#start' : skad);
@@ -241,10 +298,11 @@ export const ekran = {
     <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${(edytowany && !pozycza()) || seria ? '' : 'tylko-czytnik'}">${seria?.p.konto_dziecka_id ? 'Kieszonkowe' : zmianaSerii || edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
       ${rodzaje.length ? wybor(rodzaje, s.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj') : ''}</div>
     <div class="d-srodek"><div class="d-kol">
+      ${glos ? `<div id="d-glos" class="karta">${glosHtml()}</div>` : ''}
       <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Wpisz nazwę" maxlength="120" value="${esc(s.nazwa)}">${wybierzZPlanu ? '' : data}</div>
       ${pasek('d-nazwy', paskiNazw())}
       ${wybierzZPlanu ? `<div class="d-pola">${data}${wybierzZPlanu}</div>${caloscTerminu()}` : ''}
-      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"${zamrozone}><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek() ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
+      <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"${zamrozone}><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek() ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}${edytowany || seria ? '' : `<button type="button" class="kwadrat d-mow" aria-label="Dodaj głosem" data-akcja="glos">${ikona('mikrofon', 26)}</button>`}</div>
       ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
     </div><div class="d-kol">
       ${przelewam || powiazana() || ['termin', 'opis'].includes(seria?.jak) ? '' : pasek('d-tryb', wybor(Object.entries(TRYBY).filter(([t]) => seria ? PLANOWANE.includes(t) : !edytowany || !PLANOWANE.includes(t)).map(([t, n]) => [t, n, 'kol kol-' + BARWY[t]]), s.tryb, { akcja: 'tryb' }, 'Rodzaj wpisu'))}
@@ -271,6 +329,8 @@ export const ekran = {
   },
   akcje: {
     zamknij,
+    glos() { porzucGlos(); sluchaj(zGlosu); },
+    dopowiedz() { sluchaj(zGlosu, glos.tekst); },
     rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.filar = s.cel_id = s.w = null; },
     tryb(el) {
       const kierunek = s.rodzaj, byla = pozycza();
@@ -320,7 +380,7 @@ export const ekran = {
     wczesniejsza(el) { s.kategoria_id = el.dataset.wartosc; s.reczna = true; },
     wybierz: wybierzKategorie,
     podkategoria(el) { s.kategoria_id = kategoria() === el.dataset.wartosc ? el.dataset.id : el.dataset.wartosc; s.reczna = true; },
-    konto(el) { s.konto_id = el.dataset.wartosc; },
+    konto(el) { s.konto_id = el.dataset.wartosc; s.kontoReczne = true; },
     na(el) { s.na_id = el.dataset.wartosc; },
     osoba(el) { s.osoba_id = s.osoba_id === el.dataset.wartosc ? null : el.dataset.wartosc; },
     odkladam() { s.filar = s.filar ? null : 'majatek'; if (!s.filar) s.cel_id = null; },
@@ -328,7 +388,8 @@ export const ekran = {
     podziel() { podziel(edytowany.t.id); },
     async status() { await ustawStatus([edytowany.t.id], czyLiczySie(edytowany.t) ? 'anulowana' : 'zapisana'); zamknij(); },
     async zapisz() {
-      if (planuje()) { await zapiszWPlanie(); return zamknij(); }
+      if (glos && brakuje().length) throw new Error(`Brakuje: ${brakuje().join('; ')}.`);
+      if (planuje()) { await zapiszWPlanie(); if (glos) await rozliczGlos(); return zamknij(); }
       const kwota = grosze(s.kwota), data = s.data || dzien(), konto_id = zKonta();
       if (!(kwota > 0)) throw new Error('Wpisz kwotę większą od zera.');
       if (data > dzien()) throw new Error('Ta data jest w przyszłości. Wybierz dzisiejszą albo wcześniejszą, a dla przyszłej płatności rodzaj „Nadchodzące”.');
@@ -361,6 +422,7 @@ export const ekran = {
         }
         else await dodajWpisy([pola], inne);
       }
+      if (glos) await rozliczGlos();
       zamknij();
     },
   },
