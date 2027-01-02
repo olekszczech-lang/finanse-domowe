@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden } from '../js/skrzynka.js';
+import { wczytajMost, doZatwierdzenia, pasujacePlatnosci, podobnePlatnosci, doKwotyBanku, wiekszeSplaty, zeSplaty, rozpisz, rozpiszNaKonta, kosztyAuta, serieZPanelu, stanGarazu, przyjmijZmiane, zostawJeden, staleZakupy } from '../js/skrzynka.js';
 import { wczytajWyciag, dopasuj, doZapisu } from '../js/wyciagi.js';
 import { wystapienia } from '../js/planowane.js';
 import { podpowiedz } from '../js/transakcje.js';
@@ -287,4 +287,12 @@ test('mama: rata podzielona na dwa konta nadal pasuje do kwoty z panelu', () => 
   const most = wczytajMost(plik({ paragony: [], mama: [{ miesiac: '2026-02', stan: 'wyslane', raty: [{ nazwa: 'Auto', kwota: 80000, ile: 2 }], vat: 0, zakupy: 0 }] }));
   const [r] = doZatwierdzenia(most, dane([], otwarte));
   assert.deepEqual([r.kwota, r.brak, r.czesci.length], [-160000, [], 4]);
+});
+
+test('koszt stałych zakupów trafia do kategorii i jej nadrzędnej', () => {
+  const slodycze = 'kat-jedzenie-na-miescie-i-przekaski-slodycze-i-przekaski', kat = new Map([[slodycze, { id: slodycze, rodzic_id: 'jedzenie' }]]);
+  const m = wczytajMost(plik({ stale: [{ nazwa: 'Kawa', kat: 'dry', kwota: 5000 }, { nazwa: 'Mleko', kat: 'dairy', kwota: 2000 }, { nazwa: 'Chipsy', kat: 'sweet', kwota: 900 }, { nazwa: 'Zła', kat: 'dry', kwota: -1 }] }));
+  assert.deepEqual(staleZakupy(m, 'kat-spozywcze', kat), { kwota: 7000, nazwy: ['Kawa', 'Mleko'] });
+  assert.equal(staleZakupy(m, 'jedzenie', kat).kwota, 900);
+  assert.equal(staleZakupy(wczytajMost(plik({})), 'kat-spozywcze', kat).kwota, 0, 'starszy panel');
 });
