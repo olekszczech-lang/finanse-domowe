@@ -7,6 +7,7 @@ import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
 import { podReka } from '../majatek.js';
 import { planKont, bilansPlanu, potrzebyKont, skadPrzelac, kartkaMiesiaca } from '../analiza.js';
 import { sasiedni } from '../budzet.js';
+import { terminyLimitow } from '../limity.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { kontoDomyslne, dodajWpisy, kropka, nazwaMiesiaca, zakresTxt } from './wpisy.js';
@@ -24,6 +25,11 @@ export const wszystkieTerminy = (lista, doDnia = '9999-12-31') => wszystkie(doDn
 export const splatyOdroczone = konto_id => otwarte('9999-12-31', wiersze('PLANOWANE').filter(p => konto_id ? p.konto_do_id === konto_id : p.konto_do_id));
 /** Pierwszy termin razem z drugą częścią, gdy rata idzie z dwóch kont. */
 export const naRaz = lista => lista.filter(w => w.kiedy === lista[0].kiedy);
+/** Dane dla limity.js z terminami do dnia `doDnia`, także zapłaconymi. */
+export const daneLimitow = doDnia => ({ transakcje: wiersze('TRANSAKCJE'), limity: wiersze('LIMITY'), planowane: wiersze('PLANOWANE'), terminy: wszystkie(doDnia), kategorie: mapa('KATEGORIE'), konta: mapa('KONTA'), osoby: mapa('OSOBY'), kursy: kursy(), dzis: dzien() });
+/** Niewykorzystane limity z Budżetu do dnia `doDnia`. To tylko widok: w PLANOWANE nie ma dla nich wierszy. */
+const zLimitow = doDnia => terminyLimitow(doDnia, daneLimitow(koniecMiesiaca(doDnia)));
+const koniecMiesiaca = d => dodajDni(sasiedni(d.slice(0, 7), 1) + '-01', -1);
 const danePlanu = () => ({ wyjatki: wiersze('PLANOWANE_WYJATKI'), transakcje: wiersze('TRANSAKCJE'), dzis: dzien() });
 const spozniony = w => w.kiedy < dzien() && czyWplyw(w.p.typ);
 const zalega = w => w.kiedy < dzien() && !czyWplyw(w.p.typ);
@@ -63,7 +69,7 @@ function sumyPlanu(lista, konto_id, zostanie = null) {
   const s = bilansPlanu(lista, dzien(), konto_id ? w => w.zostalo : zl);
   const linia = (napis, kwota, klasa) => `<span class="linia ${klasa}"><span>${napis}</span><span>${kwota > 0 ? '+' : ''}${kwotaTxt(kwota, waluta({ konto_id }))}</span></span>`;
   const zal = (kwota, klasa) => kwota ? linia('w tym zaległe', kwota, klasa + ' zal') : '';
-  return `<span class="sumy">${linia('Do zapłaty', 0 - s.zaplata, 'wyplyw')}${zal(-s.zaplataPo, 'wyplyw')}${linia('Wpłynie', s.wplywy, 'wplyw')}${zal(s.wplywyPo, 'wplyw')}${linia('Bilans planu', s.bilans, 'bilans' + (s.bilans < 0 ? ' wyplyw' : s.bilans ? ' wplyw' : ''))}${zostanie === null ? '' : `<span class="linia zostanie${zostanie < 0 ? ' wyplyw' : ''}"><span>Zostanie po planie</span><span>${kwotaTxt(zostanie, waluta({ konto_id }))}</span></span>`}</span>${s.bezKursu ? `<small>Bez kursu, poza bilansem: ${s.bezKursu}.</small>` : ''}`;
+  return `<span class="sumy">${linia('Do zapłaty', 0 - s.zaplata, 'wyplyw')}${zal(-s.zaplataPo, 'wyplyw')}${s.zLimitow ? linia('w tym limity', -s.zLimitow, 'wyplyw zal') : ''}${linia('Wpłynie', s.wplywy, 'wplyw')}${zal(s.wplywyPo, 'wplyw')}${linia('Bilans planu', s.bilans, 'bilans' + (s.bilans < 0 ? ' wyplyw' : s.bilans ? ' wplyw' : ''))}${zostanie === null ? '' : `<span class="linia zostanie${zostanie < 0 ? ' wyplyw' : ''}"><span>Zostanie po planie</span><span>${kwotaTxt(zostanie, waluta({ konto_id }))}</span></span>`}</span>${s.bezKursu ? `<small>Bez kursu, poza bilansem: ${s.bezKursu}.</small>` : ''}`;
 }
 /** Co zostanie na kontach po wszystkich terminach do podanego dnia: id → { zostanie, uwaga }. uwaga: gdzie, kiedy i ile zabraknie. */
 function poPlanie(konta, terminy, doDnia) {
@@ -78,7 +84,7 @@ function poPlanie(konta, terminy, doDnia) {
   }));
 }
 function saldaKont(konta, jestPlan) {
-  const o = okres ? zakres() : { doDnia: doKonca() }, terminy = [...otwarte(o.doDnia), ...zwrotyVat()], plan = planKont(terminy, o, dzien(), konta.map(({ k }) => k.id)), po = poPlanie(konta, terminy, o.doDnia), inne = plan.get('')?.zaplata || [];
+  const o = okres ? zakres() : { doDnia: doKonca() }, terminy = [...otwarte(o.doDnia), ...zwrotyVat(), ...zLimitow(o.doDnia)], plan = planKont(terminy, o, dzien(), konta.map(({ k }) => k.id)), po = poPlanie(konta, terminy, o.doDnia), inne = plan.get('')?.zaplata || [];
   const naKoncie = id => [...plan.get(id).zaplata, ...plan.get(id).wplywy].sort(poTerminie);
   const konto = ({ k, naCele, kwota }) => {
     const lista = naKoncie(k.id), on = jestPlan && kontoPlanu === k.id, tresc = `<span class="linia"><span>${kropka(k)}${esc(k.nazwa)}</span><strong>${kwotaTxt(kwota, k.waluta)}</strong></span>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`, { zostanie, uwaga } = po.get(k.id);
@@ -86,7 +92,7 @@ function saldaKont(konta, jestPlan) {
     return `<button type="button" class="konto" aria-expanded="${on}" data-akcja="kontoPlanu" data-id="${esc(k.id)}">${tresc}${sumyPlanu(lista, k.id, zostanie)}${uwaga}</button>${on ? `<div class="konto-lista">${lista.map(w => wiersz(w, 'konto ')).join('')}</div>` : ''}`;
   };
   const wszystko = konta.flatMap(({ k }) => naKoncie(k.id));
-  return `${jestPlan ? `${wyborOkresu()}<small>Plan ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}, razem z zaległymi. Dotknij konta, żeby zobaczyć płatności.</small>` : ''}
+  return `${jestPlan ? `${wyborOkresu()}<small>Plan ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}, razem z zaległymi i resztą limitów z Budżetu. Dotknij konta, żeby zobaczyć płatności.</small>` : ''}
     <div class="konta-planu">${konta.map(konto).join('')}</div>
     ${jestPlan ? `<div class="razem"><h2>Wszystkie konta</h2>${sumyPlanu(wszystko, undefined, konta.reduce((s, { k }) => s + (wZlotych(po.get(k.id).zostanie, k.waluta, kursy()) ?? 0), 0))}</div>` : ''}
     ${inne.length ? `<small>Na innych kontach czeka jeszcze ${sumaTxt(inne)}: ${esc([...new Set(inne.map(w => znajdz('KONTA', w.p.konto_id)?.nazwa || 'bez konta'))].join(', '))}.</small>` : ''}`;
@@ -97,6 +103,7 @@ const wyborOkresu = () => `<div class="pasek" id="p-okresy">${wybor(OKRESY, okre
 /** Niezapłacone terminy na kartce miesiąca. Kwoty w polach są w pełnych złotych, dokładne widać po dotknięciu dnia. */
 function kalendarz() {
   const m = miesiac || dzien().slice(0, 7), { puste, dni: dniMiesiaca } = kartkaMiesiaca(m), lista = [...otwarte(dniMiesiaca.at(-1)), ...zwrotyVat()].filter(w => w.kiedy.startsWith(m)).sort(poTerminie);
+  const limity = zLimitow(dniMiesiaca.at(-1)).filter(w => w.miesiacLimitu === m);
   const wplywy = lista.filter(wplywa), wydatki = lista.filter(w => !wplywa(w)), dnia = lista.filter(w => w.kiedy === dzienPlanu);
   const pole = d => {
     const teraz = d === dzien() ? ' aria-current="date"' : '', nr = Number(d.slice(8)), z = wydatki.filter(w => w.kiedy === d), do_ = wplywy.filter(w => w.kiedy === d);
@@ -110,7 +117,7 @@ function kalendarz() {
     <div class="kalendarz">${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map(d => `<b>${d}</b>`).join('')}${'<i></i>'.repeat(puste)}${dniMiesiaca.map(pole).join('')}</div>
     <small>${lista.length ? 'Dotknij dnia z kwotą, żeby zobaczyć płatności. Zaległe są bledsze.' : 'W tym miesiącu nic nie czeka.'}</small>
     ${dzienPlanu ? `<div><div class="naglowek"><h2>${esc(dataTxt(dzienPlanu))}</h2></div>${dnia.map(w => wiersz(w, 'dzien ')).join('') || '<p class="pusto">Tego dnia nic już nie czeka.</p>'}</div>` : ''}
-    ${lista.length ? `<div class="razem"><h2>Cały miesiąc</h2>${sumyPlanu(lista)}</div>` : ''}`;
+    ${lista.length || limity.length ? `<div class="razem"><h2>Cały miesiąc</h2>${sumyPlanu([...lista, ...limity])}</div>` : ''}`;
 }
 
 export const dataTxt = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', ...(Math.abs(ileDni(dzien(), d)) < 180 ? {} : { year: 'numeric' }) });
@@ -283,18 +290,23 @@ export let zwrotyVat = () => [];
 export const ustawZwrotyVat = f => { zwrotyVat = f; };
 /** Zwrot VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia z mamą. */
 const wierszVat = w => `<div class="platnosc${w.kiedy < dzien() ? ' zalegle wplywa' : ''}"><a class="rzad" href="#skrzynka"><span class="znak uwaga">${ikona('dlon')}</span><span class="opis"><b>Zwrot VAT od mamy</b><small>${esc(kiedyTxt(w.kiedy))}<br>${esc(`Obniży przelew za ${nazwaMiesiaca(w.miesiac)}${w.wToku ? ', jeszcze w toku' : ''}`)}</small></span><strong class="wplyw">+${kwotaTxt(w.zostalo)}</strong></a></div>`;
-const wiersz = (w, gdzie) => w.miesiac ? wierszVat(w) : platnosc(w, gdzie);
+/** Reszta limitu: płaci się ją zwykłymi zakupami, więc nie ma przycisków. */
+function wierszLimitu(w) {
+  const { k, kwota } = w.limit, glowna = k.rodzic_id ? znajdz('KATEGORIE', k.rodzic_id) : k;
+  return `<div class="platnosc"><a class="rzad" href="#budzet"><span class="znak k-${esc(glowna.grupa)}">${ikona(glowna.ikona)}</span><span class="opis"><b>${esc(k.nazwa)}</b><small>${w.czesc ? 'Część limitu' : 'Zostało z limitu'} ${kwotaTxt(kwota)}<br>${esc(w.czesc ? 'na dni do ' + dataTxt(w.kiedy) : nazwaMiesiaca(w.miesiacLimitu))}</small></span><strong class="wyplyw">${kwotaTxt(w.zostalo, waluta(w.p))}</strong></a></div>`;
+}
+const wiersz = (w, gdzie) => w.limit ? wierszLimitu(w) : w.miesiac ? wierszVat(w) : platnosc(w, gdzie);
 const poTerminie = (a, b) => a.kiedy.localeCompare(b.kiedy);
 const zalegleWplywy = () => sekcja('Zaległe wpływy', [...otwarte(), ...zwrotyVat()].filter(spozniony).sort(poTerminie));
 function najblizsze() {
   const lista = otwarte(), { wyplata, koniec } = doWyplaty(lista, dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ) && !zalega(w));
-  return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Wpływy', [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat()].filter(w => !spozniony(w)).sort(poTerminie))}`;
+  return `${sekcja(wyplata ? 'Do wypłaty ' + dataTxt(wyplata) : 'Najbliższe 30 dni', wydatki.filter(w => w.kiedy <= koniec))}${sekcja('Później', wydatki.filter(w => w.kiedy > koniec))}${sekcja('Zakupy z limitów do ' + dataTxt(koniec), zLimitow(koniec))}${sekcja('Wpływy', [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat()].filter(w => !spozniony(w)).sort(poTerminie))}`;
 }
 /** Płatności z wybranego zakresu, osobno na każdy miesiąc. Zaległe mają swoją kartę. */
 function zZakresu() {
-  const o = zakres(), lista = otwarte(o.doDnia).filter(w => w.kiedy >= o.od && w.kiedy >= dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ)), wplywy = [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat().filter(w => w.kiedy >= o.od && w.kiedy >= dzien() && w.kiedy <= o.doDnia)].sort(poTerminie);
-  return `${wydatki.length || wplywy.length ? '' : `<section class="karta"><h2>${esc(zakresTxt(o))}</h2><p class="pusto">W tym okresie nic nie czeka.</p></section>`}${kartaZaleglych()}${zalegleWplywy()}
-    ${[...new Set(wydatki.map(w => w.kiedy.slice(0, 7)))].map(m => sekcja('Do zapłaty: ' + nazwaMiesiaca(m), wydatki.filter(w => w.kiedy.startsWith(m)))).join('')}${sekcja('Wpływy', wplywy)}`;
+  const o = zakres(), lista = otwarte(o.doDnia).filter(w => w.kiedy >= o.od && w.kiedy >= dzien()), wydatki = lista.filter(w => !czyWplyw(w.p.typ)), wplywy = [...lista.filter(w => czyWplyw(w.p.typ)), ...zwrotyVat().filter(w => w.kiedy >= o.od && w.kiedy >= dzien() && w.kiedy <= o.doDnia)].sort(poTerminie), limity = zLimitow(o.doDnia).filter(w => w.kiedy >= o.od);
+  return `${wydatki.length || wplywy.length || limity.length ? '' : `<section class="karta"><h2>${esc(zakresTxt(o))}</h2><p class="pusto">W tym okresie nic nie czeka.</p></section>`}${kartaZaleglych()}${zalegleWplywy()}
+    ${[...new Set(wydatki.map(w => w.kiedy.slice(0, 7)))].map(m => sekcja('Do zapłaty: ' + nazwaMiesiaca(m), wydatki.filter(w => w.kiedy.startsWith(m)))).join('')}${sekcja('Zakupy z limitów', limity)}${sekcja('Wpływy', wplywy)}`;
 }
 
 export const ekran = {
