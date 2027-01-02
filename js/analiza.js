@@ -157,7 +157,7 @@ export function planKont(otwarte, { od = '', doDnia }, dzis, idy) {
   const w = new Map(idy.map(id => [id, { zaplata: [], wplywy: [] }]));
   for (const o of otwarte) {
     const wplyw = czyWplyw(o.p.typ);
-    if (o.kiedy > doDnia || (o.kiedy < od && (wplyw || o.kiedy >= dzis))) continue;
+    if (o.kiedy > doDnia || (o.kiedy < od && o.kiedy >= dzis)) continue;
     const id = w.has(o.p.konto_id) ? o.p.konto_id : '';
     if (!w.has(id)) w.set(id, { zaplata: [], wplywy: [] });
     w.get(id)[wplyw ? 'wplywy' : 'zaplata'].push(o);

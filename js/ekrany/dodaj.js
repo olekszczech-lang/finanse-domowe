@@ -4,11 +4,11 @@ import { FILARY, filar, grosze, kwotaTxt, przelew, kierunek, czyLiczySie } from 
 import { podpowiedz, podpowiedziNazw, wczesniejszeKategorie, czeste, poKolei, uprosc, czytajTagi, uzywaneTagi, resztaPlatnosci } from '../transakcje.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
-import { dodajDni } from '../planowane.js';
+import { dodajDni, czyWplyw } from '../planowane.js';
 import { splata, poEdycji } from '../odroczone.js';
 import { czySubskrypcja } from '../odkladanie.js';
 import { miary, doPol, harmonogram, stanSerii, planSerii, zmianySerii, nowaSeriaDoZapisu } from '../serie.js';
-import { splatyOdroczone, dataTxt } from './planowane.js';
+import { splatyOdroczone, otwarteDlaParagonow, wplata, zwrotyVat, dataTxt } from './planowane.js';
 import { pytajnik } from './instrukcje.js';
 import { adresPanelu, podziel, zdjeciaParagonu } from './skrzynka.js';
 import { kontoDomyslne, osobyRozliczen, osobaZImienia, dlaKogo, kafle, klasaKonta, kategorieDla, podkategorie, dodajWpisy, mimoPowtorki, ustawStatus, druga, czescTxt, uwagaWyciagu } from './wpisy.js';
@@ -21,7 +21,7 @@ const BARWY = { domyslny: 'turkusowy', nadchodzace: 'pomaranczowy', subskrypcja:
 const PLANOWANE = ['nadchodzace', 'subskrypcja', 'powtarzalne'];
 const NOWA = 'nowa'; // zamiast osoba_id, gdy wpisujesz nową osobę
 
-const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac', co_ile: '1', konczy: '', razy: '', koniec: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', fraza: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null });
+const pusty = () => ({ rodzaj: 'wydatek', tryb: 'domyslny', nowa: '', powtarzanie: 'miesiac', co_ile: '1', konczy: '', razy: '', koniec: '', cel_id: null, tagi: '', opis: '', wiecej: false, kwota: '', kwota_na: '', nazwa: '', fraza: '', data: '', kategoria_id: null, reczna: false, nastepny_miesiac: false, konto_id: null, na_id: null, osoba_id: null, filar: null, w: null, calosc: false }); // w: termin z planu, który ten wpis zamyka
 let s = pusty(), edytowany = null, skad = '#start';
 let seria = null; // seria z planu { p, jak, w, nastepny, tryb, kwota }; `p` bez id to nowa z powiązaniem, np. kieszonkowe
 const naTekst = g => (g / 100).toFixed(2).replace('.', ',');
@@ -64,7 +64,7 @@ const planuje = () => PLANOWANE.includes(s.tryb) && s.rodzaj !== 'przelew';
 const pozycza = () => s.rodzaj !== 'przelew' && s.tryb in POZYCZKI;
 /** Pożyczka z terminem: rata od osoby albo dla niej. */
 const rataOsoby = () => planuje() && !!s.osoba_id;
-const typ = () => pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : planuje() && seria?.p.konto_do_id ? 'przelew-wyplyw' : rataOsoby() ? (s.rodzaj === 'wydatek' ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj;
+const typ = () => s.w ? s.w.p.typ : pozycza() ? POZYCZKI[s.tryb][s.rodzaj] : planuje() && seria?.p.konto_do_id ? 'przelew-wyplyw' : rataOsoby() ? (s.rodzaj === 'wydatek' ? 'splata-oddana' : 'splata-otrzymana') : s.rodzaj;
 const zKategoria = () => ['wydatek', 'przychod', 'pozyczka-udzielona'].includes(typ());
 const kategoriaWymagana = () => typ() === 'pozyczka-udzielona';
 const naNastepny = () => typ() === 'przychod' && s.nastepny_miesiac;
@@ -77,6 +77,17 @@ function konta(akcja, wybrane, opis) {
   const lista = kontaAktywne().filter(k => k.id !== seria?.p.konto_dziecka_id && !(seria?.p.konto_do_id && k.splata_z)), obecne = znajdz('KONTA', wybrane);
   if (obecne && !lista.includes(obecne)) lista.push(obecne);
   return pasek('d-' + akcja, wybor(lista.map(k => [k.id, k.nazwa, klasaKonta(k)]), wybrane, { akcja }, opis));
+}
+
+/** Nowy wpis może od razu zamknąć termin z planu, także zaległy. */
+function zPlanu() {
+  if (edytowany || seria || s.tryb !== 'domyslny' || s.rodzaj === 'przelew') return '';
+  const wplyw = s.rodzaj === 'przychod', lista = [...otwarteDlaParagonow().filter(w => czyWplyw(w.p.typ) === wplyw), ...(wplyw ? zwrotyVat() : [])].sort((a, b) => a.kiedy.localeCompare(b.kiedy));
+  if (!lista.length) return '';
+  const opcja = w => `<option value="${esc(w.klucz)}"${w.klucz === s.w?.klucz ? ' selected' : ''}>${esc(`${w.miesiac ? 'Zwrot VAT od mamy' : w.p.nazwa}, ${dataTxt(w.kiedy)}, ${kwotaTxt(w.zostalo, waluta(w.p.konto_id))}`)}</option>`;
+  const grupa = (napis, l) => l.length ? `<optgroup label="${napis}">${l.map(opcja).join('')}</optgroup>` : '';
+  return `<select name="d_plan" aria-label="Z planowanych" data-zmiana="zPlanu"><option value="">${s.w ? 'Bez połączenia z planem' : 'Wybierz z planowanych'}</option>${grupa('Zaległe', lista.filter(w => w.kiedy < dzien()))}${grupa('Nadchodzące', lista.filter(w => w.kiedy >= dzien()))}</select>
+    ${s.w ? przelacznik('Mniejsza kwota też zamyka ten termin', s.calosc, { akcja: 'calosc' }) : ''}`;
 }
 
 /** Pod nazwą: przed pisaniem częste zakupy, potem nazwy z przeszłych wpisów. `fraza` to tylko to, co wpisano, więc wybór nie zmienia listy. */
@@ -118,6 +129,7 @@ addEventListener('hashchange', () => okno.close());
 function podsumowanie() {
   const z = znajdz('KONTA', zKonta())?.nazwa || 'brak konta';
   if (s.rodzaj === 'przelew') return `${z} → ${znajdz('KONTA', s.na_id)?.nazwa || 'wybierz konto'}`;
+  if (s.w) return `Z planu: ${s.w.p.nazwa}, ${z}`;
   if (pozycza()) return `${tytulPozyczki(s.osoba_id === NOWA ? s.nowa.trim() || 'nowa osoba' : znajdz('OSOBY', s.osoba_id)?.nazwa || 'wybierz osobę')}, ${z}`;
   return [planuje() && 'Termin ' + dataTxt(s.data || dzien()), rataOsoby() ? tytulPozyczki(znajdz('OSOBY', s.osoba_id)?.nazwa || '') : typ() === 'przelew-wyplyw' ? 'Spłata: ' + (znajdz('KONTA', seria.p.konto_do_id)?.nazwa || '') : znajdz('KATEGORIE', kategoria())?.nazwa || 'Bez kategorii', z].filter(Boolean).join(', ');
 }
@@ -175,8 +187,8 @@ const KLAWISZE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
 function klawisz(k) {
   const pole = document.getElementById('d-kwota');
   if (pole.disabled) return;
-  // Przy edycji pierwsza cyfra zaczyna kwotę od nowa.
-  let v = k !== '⌫' && (edytowany || seria?.kwota) && s.kwota === (seria?.kwota ?? naTekst(edytowany.t.kwota)) ? '' : s.kwota;
+  // Przy edycji i kwocie z planu pierwsza cyfra zaczyna kwotę od nowa.
+  let v = k !== '⌫' && (edytowany || seria?.kwota || s.w) && s.kwota === (seria?.kwota ?? naTekst(s.w ? s.w.zostalo : edytowany.t.kwota)) ? '' : s.kwota;
   if (k === '⌫') v = v.slice(0, -1);
   else if (k === ',') v = v.includes(',') ? v : (v || '0') + ',';
   else if (!/,\d\d$/.test(v) && v.length < 9) v = v === '0' ? k : v + k;
@@ -230,6 +242,7 @@ export const ekran = {
     <div class="d-srodek"><div class="d-kol">
       <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"${zamrozone}></div>
       ${pasek('d-nazwy', paskiNazw())}
+      ${zPlanu()}
       <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"${zamrozone}><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek() ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
       ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
     </div><div class="d-kol">
@@ -257,17 +270,29 @@ export const ekran = {
   },
   akcje: {
     zamknij,
-    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.filar = s.cel_id = null; },
+    rodzaj(el) { s.rodzaj = el.dataset.wartosc; s.kategoria_id = null; s.reczna = false; s.filar = s.cel_id = s.w = null; },
     tryb(el) {
       const kierunek = s.rodzaj, byla = pozycza();
       if (byla !== (el.dataset.wartosc in POZYCZKI)) s.osoba_id = null;
-      s.tryb = el.dataset.wartosc;
+      s.tryb = el.dataset.wartosc; s.w = null;
       if (pozycza()) s.rodzaj = KIERUNKI[s.tryb][0][0];
       else if (byla) s.rodzaj = 'wydatek';
       if (s.rodzaj !== kierunek) { s.kategoria_id = null; s.reczna = false; }
       if (typ() !== 'wydatek') s.filar = s.cel_id = null;
     },
     odswiez() {},
+    calosc() { s.calosc = !s.calosc; },
+    zPlanu(el) {
+      // VAT zapisuje się razem z ratami, przy zatwierdzeniu rozliczenia.
+      if (el.value.startsWith('mama:')) { location.hash = '#skrzynka'; return; }
+      s.w = otwarteDlaParagonow().find(w => w.klucz === el.value) || null;
+      s.calosc = false;
+      if (!s.w) return;
+      const { p, zostalo } = s.w, f = el.form;
+      Object.assign(s, { nazwa: p.nazwa || '', fraza: '', kwota: naTekst(zostalo), kategoria_id: p.kategoria_id || null, reczna: true, konto_id: kontaAktywne().some(k => k.id === p.konto_id) ? p.konto_id : null,
+        filar: p.filar || null, cel_id: p.cel_id || null, tagi: (p.tagi || '').replaceAll(',', ', '), opis: p.opis || '' });
+      for (const k of ['nazwa', 'kwota', 'tagi', 'opis']) f['d_' + k].value = s[k];
+    },
     async zakoncz() {
       const { p, nastepny } = seria, { cofnij } = await zapisz([{ tabela: 'PLANOWANE', id: p.id, pola: { koniec: dodajDni(nastepny.termin, -1) } }]);
       komunikat(`${p.nazwa}: bez kolejnych terminów. Zaległe zostają.`, cofnij);
@@ -324,7 +349,12 @@ export const ekran = {
         const kategoria_id = zKategoria() ? kategoria() : t?.kategoria_id || null, wyjatek = wyjatekBudzetu(kategoria_id);
         if (kategoriaWymagana() && !kategoria_id) throw new Error('Wybierz kategorię. Pożyczka i tak nie wejdzie do budżetu.');
         const pola = { typ: typ(), kwota, data, konto_id, kategoria_id, osoba_id, nazwa: s.nazwa.trim() || (pozycza() ? tytulPozyczki(imie) : nazwaZastepcza(s.rodzaj, null, kategoria_id)), ...(wyjatek || t?.filar ? { filar: wyjatek } : {}), ...(naNastepny() || t?.nastepny_miesiac ? { nastepny_miesiac: naNastepny() || null } : {}), ...dodatki(t) };
-        if (t) {
+        if (s.w) {
+          const w = otwarteDlaParagonow().find(x => x.klucz === s.w.klucz);
+          if (!w) throw new Error('Ta płatność jest już załatwiona.');
+          const { wpisy: [z], wyjatki } = wplata(w, { kwota, data, konto_id }, s.calosc || kwota > w.zostalo);
+          await dodajWpisy([{ ...pola, osoba_id: z.osoba_id, kategoria_id: zKategoria() ? kategoria_id : z.kategoria_id, planowana_id: z.planowana_id, planowany_termin: z.planowany_termin }], wyjatki);
+        } else if (t) {
           const e = poEdycji(t, pola, { transakcje: wiersze('TRANSAKCJE'), planowane: wiersze('PLANOWANE'), konta: mapa('KONTA'), otwarte: t.splata_id ? splatyOdroczone(t.konto_id) : [] });
           await popraw([[t, e.pola], ...resztaPlatnosci(t, pola, wiersze('TRANSAKCJE'))], [...e.inne, ...inne], e.uwaga);
         }

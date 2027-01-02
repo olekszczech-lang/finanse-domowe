@@ -24,3 +24,8 @@ test('kapitał: w dniu stanu liczą się tylko wpłaty zapisane po nim', () => {
 });
 
 test('procent z polskim zapisem', () => assert.deepEqual(['7,25%', '0', ' 12.5 ', 'x', ''].map(procent), [7.25, 0, 12.5, null, null]));
+
+test('rata z dwóch kont: odsetki z jednego terminu liczą się raz', () => {
+  const k = { id: 'k', kwota: 100000, data_stanu: '2026-01-01', oprocentowanie: 12 }, plan = [{ id: 'p', kredyt_id: 'k' }, { id: 'r', kredyt_id: 'k' }];
+  assert.equal(kapital(k, plan, ['p', 'r'].map(planowana_id => ({ planowana_id, planowany_termin: '2026-02-01', data: '2026-02-01', kwota: 5500 }))), 90000);
+});

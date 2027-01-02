@@ -280,3 +280,11 @@ test('kaucja: płatność z banku o trochę innej kwocie to propozycja, a zostaj
   assert.deepEqual(doKwotyBanku(p.czesci, 1050, kategorie).map(c => c.kwota), [650, 400], 'bez podkategorii');
   assert.deepEqual(doKwotyBanku([{ co: 'x', znak: -1, kwota: 50, opis: '' }, { co: 'osoba:o', znak: -1, kwota: 950, opis: '' }], 900, new Map()).map(c => c.kwota), [50, 850], 'mała własna część nie znika');
 });
+
+test('mama: rata podzielona na dwa konta nadal pasuje do kwoty z panelu', () => {
+  const seria = (id, kwota, konto_id) => ({ id, nazwa: 'Rata Auto', typ: 'wydatek', kwota, termin: '2026-01-15', powtarzanie: 'miesiac', konto_id, seria_id: 'a' });
+  const otwarte = wystapienia([seria('a', 50000, 'e'), seria('b', 30000, 'x')], [], [], '2026-02-28');
+  const most = wczytajMost(plik({ paragony: [], mama: [{ miesiac: '2026-02', stan: 'wyslane', raty: [{ nazwa: 'Auto', kwota: 80000, ile: 2 }], vat: 0, zakupy: 0 }] }));
+  const [r] = doZatwierdzenia(most, dane([], otwarte));
+  assert.deepEqual([r.kwota, r.brak, r.czesci.length], [-160000, [], 4]);
+});
