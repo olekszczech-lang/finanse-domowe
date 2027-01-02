@@ -120,8 +120,8 @@ export function analizaPlanu(otwarte, { dzis, doDnia, naKontach, kategorie, kont
 }
 
 /**
- * Ile pieniędzy musi być na każdym koncie, z którego plan coś płaci: [{ id, zaplata, wplywy, jest, brakuje, kiedyBrak, terminy }].
- * saldo(konto_id) → grosze albo null, gdy konta nie widać. brakuje: tyle dołożyć, żeby starczyło w każdym dniu; kwoty w walucie konta.
+ * Ile pieniędzy musi być na każdym koncie, z którego plan coś płaci: [{ id, zaplata, wplywy, jest, brakuje, wolne, kiedyBrak, terminy }].
+ * saldo(konto_id) → grosze albo null, gdy konta nie widać. brakuje: tyle dołożyć, żeby starczyło w każdym dniu; wolne: tyle można zabrać i nadal starczy; kwoty w walucie konta.
  * Tego samego dnia najpierw schodzą płatności, bo wpływ może przyjść później.
  */
 export function potrzebyKont(otwarte, { dzis, doDnia, saldo, konta, osoby }) {
@@ -139,14 +139,37 @@ export function potrzebyKont(otwarte, { dzis, doDnia, saldo, konta, osoby }) {
     k.terminy.sort((a, b) => a.kiedy.localeCompare(b.kiedy) || czyWplyw(a.p.typ) - czyWplyw(b.p.typ));
     if (k.jest == null) continue;
     let stan = k.jest;
+    k.wolne = Math.max(0, stan);
     for (const o of k.terminy) {
       stan += czyWplyw(o.p.typ) ? o.zostalo : -o.zostalo;
+      k.wolne = Math.max(0, Math.min(k.wolne, stan));
       if (stan >= 0) continue;
       k.kiedyBrak ||= o.kiedy < dzis ? dzis : o.kiedy;
       k.brakuje = Math.max(k.brakuje, -stan);
     }
   }
   return wynik;
+}
+
+/**
+ * Skąd przelać na konta, na których zabraknie: Map(id → { z: [{ id, kwota }], brakuje }), brakuje: tego nie ma skąd wziąć.
+ * konta: [{ id, waluta, wolne, brakuje }]. Najpierw konto, na którym zostaje najwięcej, i tylko w tej samej walucie.
+ */
+export function skadPrzelac(konta) {
+  const wolne = new Map(konta.map(k => [k.id, k.wolne])), w = new Map();
+  for (const k of konta.filter(k => k.brakuje)) {
+    const z = [];
+    let brakuje = k.brakuje;
+    for (const x of konta.filter(x => x.id !== k.id && x.waluta === k.waluta).sort((a, b) => wolne.get(b.id) - wolne.get(a.id))) {
+      const kwota = Math.min(brakuje, wolne.get(x.id));
+      if (!kwota) break;
+      z.push({ id: x.id, kwota });
+      wolne.set(x.id, wolne.get(x.id) - kwota);
+      brakuje -= kwota;
+    }
+    w.set(k.id, { z, brakuje });
+  }
+  return w;
 }
 
 /**

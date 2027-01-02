@@ -227,6 +227,9 @@ dialog>.naglowek{align-items:center;padding:14px 14px 10px 20px}
 .sumy{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:18px;font-weight:600}
 .sumy .zal{padding-left:12px;font-weight:500}
 .sumy .bilans{margin-top:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--cichy) 25%,transparent);font-size:14px;line-height:20px;font-weight:800}
+.zostanie{font-size:14px;line-height:20px;font-weight:700}
+.razem .zostanie{font-size:15px;line-height:22px}
+.konto .brak{color:var(--tekst);padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--uwaga) 18%,transparent)}
 .razem{display:flex;flex-direction:column;gap:8px;max-width:420px;padding:6px 14px 0}
 .razem .sumy{font-size:15px;line-height:22px}
 .razem .bilans{font-size:17px;line-height:24px}

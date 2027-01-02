@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, planKont, bilansPlanu, kartkaMiesiaca, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
+import { analiza, analizaPlanu, idKategoriiPlanu, potrzebyKont, skadPrzelac, planKont, bilansPlanu, kartkaMiesiaca, poprzedni, odcinki, dobierzKrok, podzialka } from '../js/analiza.js';
 import { budzet } from '../js/budzet.js';
 
 const mapa = l => new Map(l.map(x => [x.id, x]));
@@ -38,6 +38,7 @@ test('konta: dołożyć trzeba na najgorszy dzień, a nie na sam koniec', () => 
   const [k, eur, bez, ...reszta] = potrzebyKont([w('przychod', 900, '2026-01-20'), w('wydatek', 500, '2026-01-20'), w('wydatek', 100, '2026-01-02'), w('przychod', 70, '2026-01-02'), w('wydatek', 300, '2026-01-25'), w('wydatek', 200, '2026-01-12', 'eur'), w('przychod', 5, '2026-01-20', 'o'), w('wydatek', 5, '2026-01-20', 'd'), w('wydatek', 6, '2026-01-20', 'brak'), w('wydatek', 5, '2026-03-01')],
     { dzis: '2026-01-10', doDnia: '2026-01-31', saldo: id => id === 'k' ? 350 : 200, ...dane });
   assert.deepEqual([k.id, k.zaplata, k.wplywy, k.jest, k.brakuje, k.kiedyBrak, k.terminy.length], ['k', 900, 900, 350, 250, '2026-01-20', 4]);
+  assert.deepEqual([k.wolne, eur.wolne], [0, 0]);
   assert.deepEqual([eur.id, eur.brakuje, eur.kiedyBrak, bez.id, bez.jest, bez.zaplata, reszta.length], ['eur', 0, null, '', null, 6, 0]);
 });
 
@@ -73,6 +74,12 @@ test('oś ma okrągłe wartości, zero i mieści dane', () => {
     const p = podzialka(min, max);
     assert.ok(p[0] <= min && p.at(-1) >= max && p.includes(0) && p.length <= 7, String(p));
   }
+});
+
+test('skadPrzelac: bierze tylko wolne pieniądze w tej samej walucie i nie liczy ich dwa razy', () => {
+  const k = (id, wolne, brakuje = 0, waluta = 'PLN') => ({ id, waluta, wolne, brakuje });
+  const w = skadPrzelac([k('a', 0, 70), k('b', 0, 50), k('c', 60), k('d', 40), k('e', 900, 0, 'EUR')]);
+  assert.deepEqual([...w], [['a', { z: [{ id: 'c', kwota: 60 }, { id: 'd', kwota: 10 }], brakuje: 0 }], ['b', { z: [{ id: 'd', kwota: 30 }], brakuje: 20 }]]);
 });
 
 test('bilansPlanu: wpływy minus płatności, zaległe wliczone, bez kursu osobno', () => {

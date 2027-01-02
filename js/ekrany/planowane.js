@@ -5,7 +5,7 @@ import { wystapienia, doWyplaty, bezpiecznie, czyWplyw, dodajDni, ileDni } from 
 import { DALEKO, odstepTxt, podzialNaKonta, skonczona, stanSerii, zakresPlanu, zmianySerii } from '../serie.js';
 import { fundusz, odlozoneW, czySubskrypcja, rocznie } from '../odkladanie.js';
 import { podReka } from '../majatek.js';
-import { planKont, bilansPlanu, kartkaMiesiaca } from '../analiza.js';
+import { planKont, bilansPlanu, potrzebyKont, skadPrzelac, kartkaMiesiaca } from '../analiza.js';
 import { sasiedni } from '../budzet.js';
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
@@ -58,25 +58,37 @@ function kartaPieniedzy(jestPlan = true) {
     ${jestPlan && naKarcie ? kalendarz() : saldaKont(konta, jestPlan)}</section>`;
 }
 const wplywa = w => czyWplyw(w.p.typ), zl = w => wZlotych(w.zostalo, waluta(w.p), kursy());
-/** Do zapłaty, wpływy i bilans planu. Na koncie w jego walucie, a bez konto_id razem w złotówkach. */
-function sumyPlanu(lista, konto_id) {
+/** Do zapłaty, wpływy i bilans planu. Na koncie w jego walucie, a bez konto_id razem w złotówkach. zostanie: saldo po planie, gdy można je policzyć. */
+function sumyPlanu(lista, konto_id, zostanie = null) {
   const s = bilansPlanu(lista, dzien(), konto_id ? w => w.zostalo : zl);
   const linia = (napis, kwota, klasa) => `<span class="linia ${klasa}"><span>${napis}</span><span>${kwota > 0 ? '+' : ''}${kwotaTxt(kwota, waluta({ konto_id }))}</span></span>`;
   const zal = (kwota, klasa) => kwota ? linia('w tym zaległe', kwota, klasa + ' zal') : '';
-  return `<span class="sumy">${linia('Do zapłaty', 0 - s.zaplata, 'wyplyw')}${zal(-s.zaplataPo, 'wyplyw')}${linia('Wpłynie', s.wplywy, 'wplyw')}${zal(s.wplywyPo, 'wplyw')}${linia('Bilans planu', s.bilans, 'bilans' + (s.bilans < 0 ? ' wyplyw' : s.bilans ? ' wplyw' : ''))}</span>${s.bezKursu ? `<small>Bez kursu, poza bilansem: ${s.bezKursu}.</small>` : ''}`;
+  return `<span class="sumy">${linia('Do zapłaty', 0 - s.zaplata, 'wyplyw')}${zal(-s.zaplataPo, 'wyplyw')}${linia('Wpłynie', s.wplywy, 'wplyw')}${zal(s.wplywyPo, 'wplyw')}${linia('Bilans planu', s.bilans, 'bilans' + (s.bilans < 0 ? ' wyplyw' : s.bilans ? ' wplyw' : ''))}${zostanie === null ? '' : `<span class="linia zostanie${zostanie < 0 ? ' wyplyw' : ''}"><span>Zostanie po planie</span><span>${kwotaTxt(zostanie, waluta({ konto_id }))}</span></span>`}</span>${s.bezKursu ? `<small>Bez kursu, poza bilansem: ${s.bezKursu}.</small>` : ''}`;
+}
+/** Co zostanie na kontach po wszystkich terminach do podanego dnia: id → { zostanie, uwaga }. uwaga: gdzie, kiedy i ile zabraknie. */
+function poPlanie(konta, terminy, doDnia) {
+  const plan = planKont(terminy, { doDnia }, dzien(), konta.map(({ k }) => k.id)), kwoty = new Map(konta.map(({ k, kwota }) => [k.id, kwota]));
+  const potrzeby = new Map(potrzebyKont(terminy, { dzis: dzien(), doDnia, saldo: id => kwoty.get(id) ?? null, konta: mapa('KONTA'), osoby: mapa('OSOBY') }).map(p => [p.id, p]));
+  const skad = skadPrzelac(konta.map(({ k, kwota }) => ({ id: k.id, waluta: k.waluta || 'PLN', wolne: potrzeby.get(k.id)?.wolne ?? Math.max(0, kwota), brakuje: potrzeby.get(k.id)?.brakuje || 0 })));
+  return new Map(konta.map(({ k, kwota }) => {
+    const { zaplata, wplywy } = plan.get(k.id), p = potrzeby.get(k.id), s = skad.get(k.id), txt = ile => kwotaTxt(ile, k.waluta);
+    const skadTxt = s?.z.map(x => `${esc(znajdz('KONTA', x.id).nazwa)} ${txt(x.kwota)}`).join(', ');
+    const uwaga = !s ? '' : `<small class="brak">Zabraknie ${txt(p.brakuje)}, pierwszy raz ${p.kiedyBrak === dzien() ? 'już dziś' : esc(dataTxt(p.kiedyBrak))}. ${skadTxt ? `Możesz teraz przelać: ${skadTxt}.` : ''}${s.brakuje ? ` Na ${skadTxt ? `resztę, ${txt(s.brakuje)},` : 'to'} nie ma teraz wolnych pieniędzy na innych kontach.` : ''}</small>`;
+    return [k.id, { zostanie: kwota + bilansPlanu([...zaplata, ...wplywy], dzien(), w => w.zostalo).bilans, uwaga }];
+  }));
 }
 function saldaKont(konta, jestPlan) {
-  const o = okres ? zakres() : { doDnia: doKonca() }, plan = planKont([...otwarte(o.doDnia), ...zwrotyVat()], o, dzien(), konta.map(({ k }) => k.id)), inne = plan.get('')?.zaplata || [];
+  const o = okres ? zakres() : { doDnia: doKonca() }, terminy = [...otwarte(o.doDnia), ...zwrotyVat()], plan = planKont(terminy, o, dzien(), konta.map(({ k }) => k.id)), po = poPlanie(konta, terminy, o.doDnia), inne = plan.get('')?.zaplata || [];
   const naKoncie = id => [...plan.get(id).zaplata, ...plan.get(id).wplywy].sort(poTerminie);
   const konto = ({ k, naCele, kwota }) => {
-    const lista = naKoncie(k.id), on = jestPlan && kontoPlanu === k.id, tresc = `<span class="linia"><span>${kropka(k)}${esc(k.nazwa)}</span><strong>${kwotaTxt(kwota, k.waluta)}</strong></span>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`;
-    if (!jestPlan || !lista.length) return `<div class="konto">${tresc}</div>`;
-    return `<button type="button" class="konto" aria-expanded="${on}" data-akcja="kontoPlanu" data-id="${esc(k.id)}">${tresc}${sumyPlanu(lista, k.id)}</button>${on ? `<div class="konto-lista">${lista.map(w => wiersz(w, 'konto ')).join('')}</div>` : ''}`;
+    const lista = naKoncie(k.id), on = jestPlan && kontoPlanu === k.id, tresc = `<span class="linia"><span>${kropka(k)}${esc(k.nazwa)}</span><strong>${kwotaTxt(kwota, k.waluta)}</strong></span>${naCele ? `<small>i ${kwotaTxt(naCele)} na cele</small>` : ''}`, { zostanie, uwaga } = po.get(k.id);
+    if (!jestPlan || !lista.length) return `<div class="konto">${tresc}${jestPlan ? uwaga : ''}</div>`;
+    return `<button type="button" class="konto" aria-expanded="${on}" data-akcja="kontoPlanu" data-id="${esc(k.id)}">${tresc}${sumyPlanu(lista, k.id, zostanie)}${uwaga}</button>${on ? `<div class="konto-lista">${lista.map(w => wiersz(w, 'konto ')).join('')}</div>` : ''}`;
   };
   const wszystko = konta.flatMap(({ k }) => naKoncie(k.id));
   return `${jestPlan ? `${wyborOkresu()}<small>Plan ${okres ? `z okresu ${esc(zakresTxt(o))}` : `do ${esc(dataTxt(o.doDnia))}`}, razem z zaległymi. Dotknij konta, żeby zobaczyć płatności.</small>` : ''}
     <div class="konta-planu">${konta.map(konto).join('')}</div>
-    ${jestPlan ? `<div class="razem"><h2>Wszystkie konta</h2>${sumyPlanu(wszystko)}</div>` : ''}
+    ${jestPlan ? `<div class="razem"><h2>Wszystkie konta</h2>${sumyPlanu(wszystko, undefined, konta.reduce((s, { k }) => s + (wZlotych(po.get(k.id).zostanie, k.waluta, kursy()) ?? 0), 0))}</div>` : ''}
     ${inne.length ? `<small>Na innych kontach czeka jeszcze ${sumaTxt(inne)}: ${esc([...new Set(inne.map(w => znajdz('KONTA', w.p.konto_id)?.nazwa || 'bez konta'))].join(', '))}.</small>` : ''}`;
 }
 /** Zakres dat zmienia kwoty przy kontach i listy pod spodem. */
