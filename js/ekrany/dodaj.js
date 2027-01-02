@@ -86,9 +86,9 @@ function zPlanu() {
   if (!lista.length) return '';
   const opcja = w => `<option value="${esc(w.klucz)}"${w.klucz === s.w?.klucz ? ' selected' : ''}>${esc(`${w.miesiac ? 'Zwrot VAT od mamy' : w.p.nazwa}, ${dataTxt(w.kiedy)}, ${kwotaTxt(w.zostalo, waluta(w.p.konto_id))}`)}</option>`;
   const grupa = (napis, l) => l.length ? `<optgroup label="${napis}">${l.map(opcja).join('')}</optgroup>` : '';
-  return `<select name="d_plan" aria-label="Z planowanych" data-zmiana="zPlanu"><option value="">${s.w ? 'Bez połączenia z planem' : 'Wybierz z planowanych'}</option>${grupa('Zaległe', lista.filter(w => w.kiedy < dzien()))}${grupa('Nadchodzące', lista.filter(w => w.kiedy >= dzien()))}</select>
-    ${s.w ? przelacznik('Mniejsza kwota też zamyka ten termin', s.calosc, { akcja: 'calosc' }) : ''}`;
+  return `<select name="d_plan" aria-label="Z planowanych" data-zmiana="zPlanu"><option value="">${s.w ? 'Bez połączenia z planem' : 'Albo z planu'}</option>${grupa('Zaległe', lista.filter(w => w.kiedy < dzien()))}${grupa('Nadchodzące', lista.filter(w => w.kiedy >= dzien()))}</select>`;
 }
+const caloscTerminu = () => s.w ? przelacznik('Mniejsza kwota też zamyka ten termin', s.calosc, { akcja: 'calosc' }) : '';
 
 /** Pod nazwą: przed pisaniem częste zakupy, potem nazwy z przeszłych wpisów. `fraza` to tylko to, co wpisano, więc wybór nie zmienia listy. */
 const nowyWydatek = () => s.rodzaj === 'wydatek' && s.tryb === 'domyslny' && !edytowany;
@@ -236,13 +236,14 @@ export const ekran = {
     const rodzaje = edytowany?.d || seria && (powiazana() || seria.jak !== 'cala') ? [] : pozycza() ? KIERUNKI[s.tryb] : [['wydatek', 'Wydatek'], ['przychod', 'Przychód'], ...(edytowany || seria ? [] : [['przelew', 'Przelew']])];
     const zmianaSerii = !!seria?.p.id, zamrozone = seria?.jak === 'opis' ? ' disabled' : '';
     const anulowany = edytowany && !czyLiczySie(edytowany.t);
+    const data = `<input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"${zamrozone}>`, wybierzZPlanu = zPlanu();
     return `<form id="dodaj" data-akcja="zapisz" novalidate autocomplete="off">
     <div class="d-gora"><button type="button" class="kwadrat" aria-label="Zamknij" data-akcja="zamknij">${ikona('krzyzyk', 26)}</button><h1 class="${(edytowany && !pozycza()) || seria ? '' : 'tylko-czytnik'}">${seria?.p.konto_dziecka_id ? 'Kieszonkowe' : zmianaSerii || edytowany ? 'Edycja' : 'Dodaj transakcję'}</h1>
       ${rodzaje.length ? wybor(rodzaje, s.rodzaj, { akcja: 'rodzaj' }, 'Rodzaj') : ''}</div>
     <div class="d-srodek"><div class="d-kol">
-      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Nazwa, niekonieczna" maxlength="120" value="${esc(s.nazwa)}"><input name="d_data" type="date" aria-label="${plan ? 'Termin' : 'Data'}"${plan ? '' : ` max="${dzien()}"`} value="${esc(s.data || dzien())}"${zamrozone}></div>
+      <div class="d-pola"><input name="d_nazwa" aria-label="Nazwa" placeholder="Wpisz nazwę" maxlength="120" value="${esc(s.nazwa)}">${wybierzZPlanu ? '' : data}</div>
       ${pasek('d-nazwy', paskiNazw())}
-      ${zPlanu()}
+      ${wybierzZPlanu ? `<div class="d-pola">${data}${wybierzZPlanu}</div>${caloscTerminu()}` : ''}
       <div class="d-kwota">${pytajnik('dodaj')}<input id="d-kwota" name="d_kwota" inputmode="none" aria-label="Kwota" placeholder="0" maxlength="14" value="${esc(s.kwota)}"${zamrozone}><span>${esc(waluta(zKonta()) === 'PLN' ? 'zł' : waluta(zKonta()))}</span>${adresPanelu() && nowyWydatek() ? `<a class="kwadrat" href="${esc(adresPanelu())}" target="_blank" rel="noopener" aria-label="Zdjęcie paragonu w panelu">${ikona('aparat', 26)}</a>` : ''}</div>
       ${!przelewam && zKategoria() ? `<div id="d-kategorie">${kategorie()}</div>` : ''}
     </div><div class="d-kol">
