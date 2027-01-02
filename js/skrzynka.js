@@ -111,6 +111,10 @@ function polacz(czesci, kwota) {
  * Pozycje do zatwierdzenia: { klucz, rodzaj, nazwa, data, kwota (ze znakiem), czesci, brak }.
  * Część: { co, znak, kwota, opis }, gdzie `co` znaczy to samo co w imporcie. Wpis ręczny ma też `pola` (typ, tagi, filar, cel_id) i ewentualnie `nowaOsoba`. Klucz trafia do `platnosc_id`, więc zatwierdzona pozycja znika sama.
  */
+/** Rata podzielona na dwa konta: terminy z jednego dnia, które razem dają jej kwotę. */
+function podzielona(terminy, kwota) {
+  return [...new Set(terminy.map(w => w.kiedy))].map(d => terminy.filter(w => w.kiedy === d)).find(l => l.reduce((s, w) => s + w.zostalo, 0) === kwota) || [];
+}
 export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete, otwarte }) {
   if (!most) return [];
   const gotowe = new Set(transakcje.filter(czyLiczySie).map(t => t.platnosc_id).filter(Boolean)), nowe = k => !gotowe.has(k) && !pominiete.has(k);
@@ -141,11 +145,14 @@ export function doZatwierdzenia(most, { transakcje, kategorie, osoby, pominiete,
     for (const rata of r.raty) for (let i = 0; i < (rata.ile || 1); i++) {
       if (!rata.kwota) continue;
       const w = otwarte.find(x => !zajete.has(x.klucz) && kierunek(x.p.typ) < 0 && x.zostalo === rata.kwota && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa)));
-      if (!w) { brak.push(rata.nazwa); continue; }
-      zajete.add(w.klucz);
-      kategoria ||= w.p.kategoria_id || '';
-      konto_id ||= w.p.konto_id;
-      czesci.push({ co: 'plan:' + w.klucz, znak: -1, kwota: rata.kwota, opis: '' });
+      const znalezione = w ? [w] : podzielona(otwarte.filter(x => !zajete.has(x.klucz) && kierunek(x.p.typ) < 0 && uprosc(x.p.nazwa).includes(uprosc(rata.nazwa))), rata.kwota);
+      if (!znalezione.length) { brak.push(rata.nazwa); continue; }
+      for (const x of znalezione) {
+        zajete.add(x.klucz);
+        kategoria ||= x.p.kategoria_id || '';
+        konto_id ||= x.p.konto_id;
+        czesci.push({ co: 'plan:' + x.klucz, znak: -1, kwota: x.zostalo, opis: '' });
+      }
     }
     // Zwrot VAT zmniejsza koszt rat, więc ma ich kategorię.
     if (r.vat) czesci.push({ co: kategoria, znak: 1, kwota: r.vat, opis: 'VAT z faktur' });

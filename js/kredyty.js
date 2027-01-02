@@ -26,7 +26,7 @@ export function kapital(kredyt, planowane, transakcje) {
   let zostalo = kredyt.kwota;
   const wplaty = transakcje.filter(t => czyLiczySie(t) && poStanie(t, kredyt) && (serie.has(t.planowana_id) || t.kredyt_id === kredyt.id)).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   for (const t of wplaty) {
-    const termin = t.planowana_id && t.planowana_id + t.planowany_termin;
+    const termin = t.planowana_id && t.planowany_termin; // rata podzielona na dwa konta to dwie serie, a odsetki są jedne
     if (termin && !terminy.has(termin)) { terminy.add(termin); zostalo += odsetki(zostalo, kredyt.oprocentowanie); }
     zostalo = Math.max(0, zostalo - t.kwota);
   }

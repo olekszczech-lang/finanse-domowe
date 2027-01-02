@@ -60,7 +60,7 @@ export const screenyGieldy = () => most?.dowody || [];
 const pominiete = () => new Set(wiersze('SKRZYNKA').filter(w => w.status === 'pominieta').map(w => w.id));
 export const doDecyzji = (bez = pominiete()) => doZatwierdzenia(most, { transakcje: wiersze('TRANSAKCJE'), kategorie: mapa('KATEGORIE'), osoby: wiersze('OSOBY'), pominiete: bez, otwarte: otwarte() });
 /** Zwrot VAT z niezatwierdzonych rozliczeń z mamą, w kształcie terminu z planu. Kwota jest zawsze z panelu, więc nic się tu nie zapisuje. */
-ustawZwrotyVat(() => doDecyzji().filter(p => p.vat).map(p => ({ klucz: p.klucz, miesiac: p.miesiac, wToku: p.wToku, kiedy: p.termin, zostalo: p.vat, p: { konto_id: null } })));
+ustawZwrotyVat(() => doDecyzji().filter(p => p.vat).map(p => ({ klucz: p.klucz, miesiac: p.miesiac, wToku: p.wToku, kiedy: p.termin, zostalo: p.vat, p: { typ: 'przychod', konto_id: p.konto_id } })));
 const auta = (bez = pominiete()) => kosztyAuta(most, { planowane: wiersze('PLANOWANE'), terminy: autaWPlanie(), pominiete: bez });
 const serie = (bez = pominiete()) => serieZPanelu(most, { planowane: wiersze('PLANOWANE'), kategorie: mapa('KATEGORIE'), pominiete: bez });
 /** Pominięte, które nadal są w danych z panelu. */

@@ -4,7 +4,7 @@ import { ZWROT, pokrycie, postep, rozliczoneWczesniej, wybraneW, calyZakup, zmia
 import { esc, dzien, komunikat, przycisk, wybor } from '../util.js';
 import { ikona } from '../ikony.js';
 import { osobyRozliczen, kontoDomyslne, kategorieDla, opcjeKategorii, dodajWpisy } from './wpisy.js';
-import { ekran as planowane, otwarte, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
+import { naRaz, ekran as planowane, otwarte, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
 import { kartaDlugu } from './dlug.js';
 import { edytuj } from './dodaj.js';
 import { kartyOdroczonych, dodajOdroczone, akcjeOdroczonych } from './odroczone.js';
@@ -33,7 +33,7 @@ function kartyRat() {
   return [...grupy].map(([id, serie]) => {
     // Bez liczby rat nie ma całości, więc liczy się tylko to, co już zalega.
     const bezKonca = serie.some(p => p.powtarzanie && !p.liczba_rat && !p.koniec), terminy = wszystkieTerminy(serie, bezKonca ? dzien() : undefined), w = postep(terminy, dzien());
-    const p = serie.at(-1), o = znajdz('OSOBY', p.osoba_id), nastepna = otwarte(dzien(400), serie)[0], idy = new Set(serie.map(x => x.id));
+    const p = serie.at(-1), o = znajdz('OSOBY', p.osoba_id), raty = naRaz(otwarte(dzien(400), serie)), nastepna = raty[0] && { ...raty[0], zostalo: raty.reduce((x, y) => x + y.zostalo, 0) }, idy = new Set(serie.map(x => x.id));
     const opis = [o?.nazwa, w.zalega && 'zaległe ' + kwotaTxt(w.zalega), nastepna && `rata ${kwotaTxt(nastepna.zostalo)}, ${dataTxt(nastepna.kiedy)}`, bezKonca ? 'nie wiadomo, ile zostało' : w.zostalo && 'ostatnia ' + dataTxt(terminy.filter(x => x.otwarte).at(-1).kiedy)].filter(Boolean).join(', ');
     const wplaty = () => wiersze('TRANSAKCJE').filter(t => idy.has(t.planowana_id) && czyLiczySie(t)).sort((a, b) => b.data.localeCompare(a.data));
     const tresc = () => `<div><span class="etykieta">Wpłaty</span>${wplaty().slice(0, 12).map(t => `<button type="button" class="rzad" data-akcja="edytuj" data-id="${esc(t.id)}"><span class="opis"><b>${esc(t.nazwa)}</b><small>${esc(gdzie(t))}</small></span><strong>${kwotaTxt(t.kwota)}</strong></button>`).join('') || '<p class="cichy">Nie ma jeszcze zapisanych wpłat.</p>'}</div>

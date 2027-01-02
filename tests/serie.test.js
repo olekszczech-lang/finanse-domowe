@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { harmonogram, doPol, stanSerii, planSerii, zmianySerii, zakresPlanu, odstepTxt, skonczona } from '../js/serie.js';
+import { harmonogram, doPol, stanSerii, planSerii, zmianySerii, podzialNaKonta, zakresPlanu, odstepTxt, skonczona } from '../js/serie.js';
 import { wystapienia } from '../js/planowane.js';
 
 const dzis = '2026-03-10', p = { id: 's', nazwa: 'Rata', typ: 'wydatek', kwota: 10000, termin: '2026-01-15', powtarzanie: 'miesiac', co_ile: 1, konto_id: 'e', status: 'aktywna', tagi: 'x' };
@@ -62,4 +62,20 @@ test('zmiana samego konta obejmuje serię i jej wyjątki, a plan zostaje', () =>
   const wyjatki = [{ id: 'r:2026-11-15', planowana_id: 'r', termin: '2026-11-15', konto_id: 'a', kwota: 100 }], transakcje = [{ status: 'zapisana', planowana_id: 'r', planowany_termin: '2026-11-15', kwota: 40 }];
   for (const dane of [{ wyjatki: [], transakcje: [] }, { wyjatki, transakcje }]) assert.deepEqual(zmianySerii(p, { konto_id: 'b' }, null, { ...dane, dzis: '2027-01-01' }),
     [{ tabela: 'PLANOWANE', id: 'r', pola: { konto_id: 'b' } }, ...dane.wyjatki.map(x => ({ tabela: 'PLANOWANE_WYJATKI', id: x.id, pola: { konto_id: 'b' } }))]);
+});
+
+test('podział na dwa konta: suma każdego terminu zostaje, a dzieli się jeden termin albo wszystkie nieruszone', () => {
+  const termin = (d, t) => wystapienia([p], d.wyjatki, d.transakcje, '2026-06-30').find(w => w.termin === t);
+  const podziel = (d, t, pola) => podzialNaKonta(termin(d, t), { konto_id: 'x', ...pola }, d);
+  const sumy = l => Object.entries(l.reduce((s, [d, k]) => ({ ...s, [d]: (s[d] || 0) + k }), {})).sort();
+  let d = dane();
+  assert.deepEqual(sumy(po(p, podziel(d, '2026-02-15', { kwota: 4000 }), d)), sumy(po(p, [], d)));
+  assert.deepEqual(po(p, podziel(d, '2026-02-15', { kwota: 4000 }), d).filter(w => w[0] === '2026-02-15').map(w => w[1]).sort(), [4000, 6000]);
+  assert.deepEqual(po(p, podziel(d, '2026-02-15', { kwota: 4000, caly: true }), d).map(w => w[1]).sort(), [...Array(6).fill(4000), ...Array(6).fill(6000)]);
+  // Styczeń zapłacony w części: dzieli się tylko to, co zostało, a wszystkie dopiero od następnego terminu.
+  d = dane([wplata('2026-01-15', 3000)]);
+  assert.deepEqual(po(p, podziel(d, '2026-01-15', { kwota: 2000 }), d).filter(w => w[0] === '2026-01-15').map(w => w[1]).sort(), [2000, 5000]);
+  const nowe = podziel(d, '2026-03-15', { kwota: 4000, caly: true }).filter(z => !z.id).map(z => [z.pola.termin, z.pola.kwota, z.pola.konto_id, z.pola.seria_id]);
+  assert.deepEqual(nowe, [['2026-03-15', 6000, 'e', 's'], ['2026-03-15', 4000, 'x', 's']]);
+  for (const pola of [{ kwota: 10000 }, { kwota: 0 }, { kwota: 1, konto_id: 'e' }]) assert.throws(() => podziel(dane(), '2026-02-15', pola));
 });

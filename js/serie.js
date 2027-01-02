@@ -66,6 +66,22 @@ export function zmianySerii(p, opis, plan, dane) {
   return zmiany;
 }
 
+/**
+ * Część płatności idzie z drugiego konta. caly: od najbliższego terminu, którego nikt jeszcze nie ruszył; inaczej tylko termin `w`.
+ * Druga część to osobna seria z tym samym `seria_id`, więc każdą płaci się i przekłada osobno.
+ */
+export function podzialNaKonta(w, { kwota, konto_id, caly }, dane) {
+  const { p } = w, razem = caly ? p.kwota : w.zostalo;
+  if (!(kwota > 0)) throw new Error('Wpisz, ile idzie z drugiego konta.');
+  if (kwota >= razem) throw new Error('Ta część musi być mniejsza niż cała kwota.');
+  if (!konto_id || konto_id === p.konto_id) throw new Error('Wybierz drugie konto.');
+  const wspolne = Object.fromEntries(['nazwa', 'typ', 'kategoria_id', 'osoba_id', 'kredyt_id', 'subskrypcja', 'filar', 'cel_id', 'horyzont', 'tagi', 'opis'].filter(k => p[k] != null).map(k => [k, p[k]]));
+  const druga = plan => nowaSeriaDoZapisu({ ...wspolne, ...plan, kwota, konto_id, seria_id: p.seria_id || p.id });
+  if (!caly) return [{ tabela: 'PLANOWANE_WYJATKI', id: w.klucz, pola: { planowana_id: p.id, termin: w.termin, konto_id: p.konto_id, kwota: w.kwota - kwota }, gdyCofniete: { kwota: null } }, druga({ termin: w.kiedy, powtarzanie: null, co_ile: null, liczba_rat: null, koniec: null })];
+  const plan = planSerii(p, stanSerii(p, dane));
+  return [...zmianySerii(p, { nazwa: p.nazwa, typ: p.typ, konto_id: p.konto_id, kategoria_id: p.kategoria_id ?? null, osoba_id: p.osoba_id ?? null }, { ...plan, kwota: p.kwota - kwota }, dane), druga(plan)];
+}
+
 /** Szybkie zakresy dat w Planowanych → { od, doDnia }. */
 export function zakresPlanu(rodzaj, dzis) {
   const [r, m] = dzis.split('-').map(Number), pierwszy = n => new Date(Date.UTC(r, m - 1 + n, 1)).toISOString().slice(0, 10);

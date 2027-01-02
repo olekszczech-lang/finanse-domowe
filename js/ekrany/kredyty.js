@@ -6,7 +6,7 @@ import { postep } from '../pozyczki.js';
 import { czyWplyw } from '../planowane.js';
 import { esc, dzien, komunikat, przycisk } from '../util.js';
 import { kategorieDla, opcjeKategorii, osobyRozliczen, dodajWpisy } from './wpisy.js';
-import { otwarte, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
+import { otwarte, naRaz, wszystkieTerminy, dataTxt, wierszSerii } from './planowane.js';
 import { kontaSplaty } from './odroczone.js';
 import { kartaDlugu } from './dlug.js';
 
@@ -20,8 +20,9 @@ const serie = id => wiersze('PLANOWANE').filter(p => p.kredyt_id === id && p.sta
 const dni400 = () => dzien(400);
 const ileRat = r => `${r} ${r === 1 ? 'rata' : r % 10 > 1 && r % 10 < 5 && (r % 100 < 12 || r % 100 > 14) ? 'raty' : 'rat'}`;
 
+const suma = (lista, ile) => lista.reduce((s, w) => s + ile(w), 0);
 function stan(k) {
-  const zostalo = kapital(k, wiersze('PLANOWANE'), wiersze('TRANSAKCJE')), nastepna = otwarte(dni400(), serie(k.id))[0], rata = nastepna?.p.kwota || 0;
+  const zostalo = kapital(k, wiersze('PLANOWANE'), wiersze('TRANSAKCJE')), terminy = naRaz(otwarte(dni400(), serie(k.id))), stale = terminy.filter(w => w.p.powtarzanie), nastepna = terminy.length ? { ...(stale[0] || terminy[0]), zostalo: suma(terminy, w => w.zostalo) } : undefined, rata = suma(stale.length ? stale : terminy, w => w.p.kwota);
   return { zostalo, nastepna, rata, reszta: rata && nastepna.p.powtarzanie === 'miesiac' && (nastepna.p.co_ile || 1) === 1 ? reszta(zostalo, k.oprocentowanie, rata) : undefined };
 }
 function koniec(data, raty) {
