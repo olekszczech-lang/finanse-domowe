@@ -3,11 +3,12 @@ import { polaczenie, wywolaj } from '../api.js';
 import { grosze, kwotaTxt } from '../pieniadze.js';
 import { esc, dzien, komunikat, przycisk, wybor, przelacznik } from '../util.js';
 import { ikona } from '../ikony.js';
-import { KOLORY, kropka, subkonta, wciecie, razemZSubkontem } from './wpisy.js';
+import { KOLORY, dodajWpisy, kropka, subkonta, wciecie, razemZSubkontem } from './wpisy.js';
 import { kontoOkx, kontoPay } from './okx.js';
 import { wydziel, noweSubkonto } from '../subkonta.js';
 import { HORYZONTY } from '../okx.js';
 import { rodzajKonta, zmianaRodzaju } from '../oszczednosci.js';
+import { korektaSalda } from '../transakcje.js';
 
 let otwarte = null, dodawanie = false;
 
@@ -109,9 +110,13 @@ export const ekran = {
     async popraw(form) {
       const k = znajdz('KONTA', form.dataset.id), cel = grosze(form.saldo.value);
       if (cel === null) throw new Error('Nie rozumiem kwoty. Wpisz ją na przykład tak: 1250,50.');
-      const { cofnij } = await zapisz([{ tabela: 'KONTA', id: k.id, pola: { saldo_startowe: (k.saldo_startowe || 0) + cel - saldoKonta(k) } }]);
+      const roznica = cel - saldoKonta(k), tresc = `Saldo ${k.nazwa} poprawione na ${kwotaTxt(cel, k.waluta)}`;
       form.reset();
-      komunikat(`Saldo ${k.nazwa} poprawione na ${kwotaTxt(cel, k.waluta)}`, cofnij);
+      if (!roznica) return komunikat('Saldo już się zgadza');
+      if (!k.data_salda || k.data_salda < dzien()) return dodajWpisy([korektaSalda(k.id, roznica, dzien())], [], `${tresc}. Dodano wpis „Korekta salda”`);
+      // Dzisiejszy wpis nie zmieniłby salda, które jest podane na dziś albo później.
+      const { cofnij } = await zapisz([{ tabela: 'KONTA', id: k.id, pola: { saldo_startowe: (k.saldo_startowe || 0) + roznica } }]);
+      komunikat(tresc, cofnij);
     },
     async przelacz(el) {
       const { id, pole } = el.dataset, wlacz = !znajdz('KONTA', id)[pole];

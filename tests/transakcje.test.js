@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { podpowiedziNazw, wczesniejszeKategorie, czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci, pozaWyciagiem } from '../js/transakcje.js';
+import { podpowiedziNazw, wczesniejszeKategorie, czytajTagi, uzywaneTagi, rozbierz, podpowiedz, czeste, bezDrugiejStrony, poKolei, resztaPlatnosci, pozaWyciagiem, korektaSalda } from '../js/transakcje.js';
+import { saldo, filar } from '../js/pieniadze.js';
 
 const konta = [{ id: 'a', nazwa: 'Bank Zielony' }, { id: 'b', nazwa: 'Karta Krypto' }, { id: 'c', nazwa: 'Portfel Ewa' }];
 const osoby = [{ id: 'm', nazwa: 'Mama', rola: 'rozliczenia' }, { id: 'e', nazwa: 'Ewa', rola: 'domownik' }];
@@ -80,4 +81,12 @@ test('podpowiedzi nazw z przeszłych wpisów i ich kategorie', () => {
   assert.deepEqual([n(' '), n('abka')], [[], []]);
   assert.deepEqual(wczesniejszeKategorie('Żabka', 'wydatek', t, kategorie), ['rower', 'kat-spozywcze']);
   assert.deepEqual(wczesniejszeKategorie('Żabka', 'przychod', t, kategorie), []);
+});
+
+test('korekta salda: wpis wyrównuje saldo w obie strony i jest poza budżetem', () => {
+  const k = { id: 'a', saldo_startowe: 5000, data_salda: '2026-01-01' };
+  for (const cel of [3000, 8000, -100]) {
+    const t = { ...korektaSalda('a', cel - saldo(k, []), '2026-01-05'), status: 'zapisana' };
+    assert.deepEqual([saldo(k, [t]), t.kwota > 0, filar(t, new Map()), saldo(k, [{ ...t, status: 'anulowana' }])], [cel, true, null, 5000]);
+  }
 });
